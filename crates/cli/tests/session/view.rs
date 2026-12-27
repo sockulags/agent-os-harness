@@ -35,10 +35,7 @@ async fn stored_visuals_survive_restart_without_forwarding_old_console_output() 
     });
     session.send("check the chart").await.unwrap();
     session.send("next message").await.unwrap();
-    let sent = std::fs::read_dir(&world.agent_state)
-        .unwrap()
-        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
-        .collect::<String>();
+    let sent = work::prompts(&world).concat();
     assert_eq!(sent.matches("Bearer fixture-private-value").count(), 0);
     session.close().await;
 }
@@ -107,15 +104,7 @@ async fn spec_68_attachments_reach_the_agent_and_its_media_and_diffs_reach_the_v
         )
         .await
         .unwrap();
-    let events: Vec<ThreadEvent> = deps
-        .store()
-        .open(&session.id())
-        .unwrap()
-        .replay()
-        .unwrap()
-        .into_iter()
-        .map(|entry| entry.event)
-        .collect();
+    let events = world::events(&deps, &session.id());
     assert!(events.iter().any(|event| matches!(
         event,
         ThreadEvent::UserMessage { attachments, .. } if attachments == std::slice::from_ref(&attached)
@@ -188,18 +177,7 @@ async fn spec_68_attachments_reach_the_agent_and_its_media_and_diffs_reach_the_v
 async fn spec_69_the_words_on_their_way_reach_the_view_before_the_ledger() {
     let world = World::new();
     let mut deps = world.harness().await;
-    let (sent, mut heard) = tokio::sync::mpsc::unbounded_channel::<LiveText>();
-    deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
-        let _ = sent.send(words.clone());
-    }));
-    let (mut session, _) = ThreadSession::start(
-        deps.clone(),
-        "fake",
-        Some(world.project.clone()),
-        "say ready",
-    )
-    .await
-    .unwrap();
+    let (mut session, mut heard) = world::live_session(&world, &mut deps).await;
     while heard.try_recv().is_ok() {}
     let id = session.id();
     let words = session.live_slot();

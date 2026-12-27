@@ -5,6 +5,9 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Searching the sidebar for words in your threads answers much sooner, most of all with a long
+  history. It finds the same threads as before.
+
 ## 0.21.3 · 2026-12-27
 
 - Archived copies keep ignored files like .env outside target and node_modules. When removing a

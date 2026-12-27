@@ -38,12 +38,12 @@ async fn a_stale_edit_cannot_remove_the_next_message_even_when_text_is_identical
     });
     threads.queued.push(&id, message("Check this")).unwrap();
     threads.queued.push(&id, next.clone()).unwrap();
-    let stale = open_view(&threads, id.clone()).await.unwrap();
+    let stale = read_view(&threads, id.clone()).unwrap();
     let revision = stale.queue_revision;
     assert_eq!(stale.queued, ["Check this", "Check this"]);
     assert!(second_window.remove(&id, 0, revision).unwrap().is_some());
     assert!(threads.queued.remove(&id, 0, revision).unwrap().is_none());
-    let current = open_view(&threads, id.clone()).await.unwrap();
+    let current = read_view(&threads, id.clone()).unwrap();
     assert_ne!(current.queue_revision, revision);
     assert_eq!(
         threads

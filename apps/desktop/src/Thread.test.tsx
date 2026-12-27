@@ -120,7 +120,7 @@ describe("thread view", () => {
   });
 });
 
-describe("spec 68: media in the thread", () => {
+describe("live turns and earlier messages", () => {
   it("spec 69: shows the words on their way and what the turn is doing", async () => {
     render(<App api={api({ ...SAMPLE_THREAD, items: SAMPLE_THREAD.items.filter((item) => item.type !== "card"), live: { thought: false, text: "The postcode is dropped in **serialize**" } })} initial={thread} />);
     expect(await screen.findByText("serialize")).toBeTruthy();

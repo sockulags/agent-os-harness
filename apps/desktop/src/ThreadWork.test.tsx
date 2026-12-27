@@ -148,7 +148,7 @@ describe("thread view", () => {
   });
 });
 
-describe("spec 68: media in the thread", () => {
+describe("running worker activity", () => {
   it("spec 70: the work card shows what a running worker is doing", async () => {
     render(<App api={api()} initial={thread} />);
     const card = await screen.findByRole("region", { name: "Workers" });

@@ -49,7 +49,7 @@ impl Unsaved {
     ) {
         // A pending timer can outlive a flush. Replace its sequence together with the text.
         {
-            let mut current = lock_words(&slot);
+            let mut current = lock(&slot);
             *current = Some(words.clone());
             if waiting.swap(next_seq, Ordering::SeqCst) != 0 {
                 return;
@@ -57,7 +57,7 @@ impl Unsaved {
         }
         tokio::spawn(async move {
             tokio::time::sleep(EVERY).await;
-            let words = lock_words(&slot);
+            let words = lock(&slot);
             let next_seq = waiting.swap(0, Ordering::SeqCst);
             if let Some(words) = words.as_ref() {
                 self.save(words, next_seq);

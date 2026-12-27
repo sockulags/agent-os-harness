@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, openSync } from "node:fs";
+import { closeSync, existsSync, openSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -21,6 +21,9 @@ export { chromium, devices };
 const exe = windows ? ".exe" : "";
 export const bin = name => join(root, "target/debug", name + exe);
 const secret = text => createHash("sha256").update(text).digest("hex");
+
+export const create = (name, text) => `Create a file named ${name} containing exactly the text: ${text}`;
+export const tool = (name, args) => `Quietly: Call the tool ${name} of the MCP server named harness with arguments ${JSON.stringify(args)}`;
 
 export async function freePort() {
   const probe = createServer().listen(0, "127.0.0.1");
@@ -92,9 +95,14 @@ async function endpoint(folder) {
 
 /** Starts the app. What the page has saved is there again the next time. `page` is its window, `kill` ends it the way a crash does. */
 export async function launch({ dir, env, address }, name) {
-  const output = openSync(join(dir, name + ".log"), "a");
   const start = extra => {
-    const child = spawn(bin("harness-desktop"), [], { cwd: dir, windowsHide: true, stdio: ["ignore", output, output], env: { ...env, ...extra } });
+    const output = openSync(join(dir, name + ".log"), "a");
+    let child;
+    try {
+      child = spawn(bin("harness-desktop"), [], { cwd: dir, windowsHide: true, stdio: ["ignore", output, output], env: { ...env, ...extra } });
+    } finally {
+      closeSync(output);
+    }
     const exited = once(child, "exit");
     return { child, exited, early: exited.then(() => { throw Error("The app exited early"); }) };
   };
@@ -149,13 +157,23 @@ async function display() {
 async function inBrowser(start, address, folder) {
   const { child, exited, early } = start({ DISPLAY: await display(), DBUS_SESSION_BUS_ADDRESS: "disabled:" });
   early.catch(() => {});
-  await Promise.race([until("the page", () => fetch(address).then(() => true, () => false)), early]);
-  const context = await chromium.launchPersistentContext(folder, { viewport: { width: 1100, height: 760 } });
-  await context.addCookies([{ name: "harness_device", value: "key", url: address, httpOnly: true, sameSite: "Strict" }]);
-  await context.addInitScript(() => localStorage.setItem("harness.remote.proof", "proof"));
-  const page = context.pages()[0] ?? await context.newPage();
-  await page.goto(address);
-  return { page, child, problems: [], async kill() { child.kill("SIGKILL"); await exited; await context.close(); } };
+  let context;
+  const kill = async () => {
+    child.kill("SIGKILL");
+    await Promise.all([exited, context?.close()]);
+  };
+  try {
+    await Promise.race([until("the page", () => fetch(address).then(() => true, () => false)), early]);
+    context = await chromium.launchPersistentContext(folder, { viewport: { width: 1100, height: 760 } });
+    await context.addCookies([{ name: "harness_device", value: "key", url: address, httpOnly: true, sameSite: "Strict" }]);
+    await context.addInitScript(() => localStorage.setItem("harness.remote.proof", "proof"));
+    const page = context.pages()[0] ?? await context.newPage();
+    await page.goto(address);
+    return { page, child, problems: [], kill };
+  } catch (error) {
+    await kill();
+    throw error;
+  }
 }
 
 /** Asks the app directly, for what the check needs but does not test. */

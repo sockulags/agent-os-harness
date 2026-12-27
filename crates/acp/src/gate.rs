@@ -86,6 +86,7 @@ mod tests {
     fn refusal_prefers_reject_once() {
         let opts = options(&[
             ("always", acp::PermissionOptionKind::AllowAlways),
+            ("never", acp::PermissionOptionKind::RejectAlways),
             ("no", acp::PermissionOptionKind::RejectOnce),
         ]);
         let outcome = outcome_for(

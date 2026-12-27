@@ -18,19 +18,22 @@ function InlineCode({ children }: { children?: ReactNode }) {
 
 const RichMarkdown = lazy(() => import("./rich-markdown"));
 
+function codeRenderer(live: boolean): Components["code"] {
+  return ({ className, children, node }) => {
+    const raw = String(children);
+    const language = /language-(\S+)/.exec(className ?? "")?.[1];
+    if (!language && !raw.endsWith("\n")) return <InlineCode>{children}</InlineCode>;
+    const text = raw.replace(/\n$/, "");
+    if (live) return <CodeBlock language={language ?? ""} code={text} plain />;
+    if (language === "mermaid" || language === "svg" || language === "diagram") return <Diagram source={text} language={language} />;
+    const meta = (node?.data as { meta?: string } | undefined)?.meta ?? null;
+    return <CodeBlock language={language ?? ""} file={meta} code={text} />;
+  };
+}
+
 const components: Components = {
   pre: ({ children }) => <>{children}</>,
-  code: ({ className, children, node }) => {
-    const text = String(children).replace(/\n$/, "");
-    const language = /language-(\S+)/.exec(className ?? "")?.[1];
-    if (language === "mermaid" || language === "svg" || language === "diagram") return <Diagram source={text} language={language} />;
-    // A fenced block, with or without a language; inline code has no newline and no language.
-    if (language || String(children).endsWith("\n")) {
-      const meta = (node?.data as { meta?: string } | undefined)?.meta ?? null;
-      return <CodeBlock language={language ?? ""} file={meta} code={text} />;
-    }
-    return <InlineCode>{children}</InlineCode>;
-  },
+  code: codeRenderer(false),
   // Spec 75: a link to a local file goes nowhere in the app; the file shows under the message.
   a: ({ children, href }) =>
     href && /^(https?:|mailto:)/i.test(href) ? (
@@ -55,15 +58,7 @@ const components: Components = {
 // Streamed words are parsed again on every update, so a half-written diagram or code block
 // would redraw with Mermaid or Shiki several times a second. Until the message is complete,
 // fenced blocks show as plain text.
-const liveComponents: Components = {
-  ...components,
-  code: ({ className, children }) => {
-    const text = String(children).replace(/\n$/, "");
-    const language = /language-(\S+)/.exec(className ?? "")?.[1];
-    if (language || String(children).endsWith("\n")) return <CodeBlock language={language ?? ""} code={text} plain />;
-    return <InlineCode>{children}</InlineCode>;
-  },
-};
+const liveComponents: Components = { ...components, code: codeRenderer(true) };
 
 type Plugins = NonNullable<Options["remarkPlugins"]>;
 const LIVE_PLUGINS: Plugins = [remarkGfm];

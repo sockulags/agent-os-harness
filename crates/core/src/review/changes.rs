@@ -190,13 +190,7 @@ pub fn thread_changes(
     wanted: Option<&str>,
 ) -> Result<ChangeList, String> {
     let project = root(store, id)?;
-    let state = match live {
-        Some(state) => state,
-        None => store
-            .run_state(id)
-            .map_err(|e| e.to_string())?
-            .unwrap_or_default(),
-    };
+    let state = review_state(store, id, live)?;
     let base = base(&project, &state, wanted)?;
     let head = run(&project, &["rev-parse", "HEAD"])?.trim().to_owned();
     let (mut files, whole) = list(&project, &base, None)?;

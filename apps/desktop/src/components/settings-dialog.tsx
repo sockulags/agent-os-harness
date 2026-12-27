@@ -90,7 +90,7 @@ export function SettingsDialog({ section, onSection, onClose, phone, notificatio
               <IconX className="size-4" />
             </DialogClose>
           </div>
-          <div ref={body} tabIndex={-1} className={cn("thin-scrollbar relative min-h-0 flex-1 overflow-y-auto pt-1 outline-none max-md:pt-2", section === "system" ? "[&>:not(:first-child)_[data-page]>h2]:text-base [&>:first-child_[data-page]]:sr-only" : "[&_[data-page]>h2]:sr-only [&_[data-page]:not(:has(p))]:sr-only")}>{children}</div>
+          <div ref={body} tabIndex={-1} className={cn("relative min-h-0 flex-1 overflow-y-auto pt-1 outline-none max-md:pt-2", section === "system" ? "[&>:not(:first-child)_[data-page]>h2]:text-base [&>:first-child_[data-page]]:sr-only" : "[&_[data-page]>h2]:sr-only [&_[data-page]:not(:has(p))]:sr-only")}>{children}</div>
         </div>
       </DialogContent>
     </Dialog>

@@ -82,17 +82,19 @@ fn user_decisions_invalidate_old_evidence_and_worker_authority() {
     );
 }
 
+fn approve_work(hub: &RunHub, acceptance: &str) {
+    let mut gate = hub.0.lock();
+    gate.state.phase = RunPhase::Begun;
+    gate.state.run = Some("work".into());
+    gate.state.acceptance = Some(acceptance.into());
+    gate.state.plan_approved = true;
+}
+
 #[test]
 fn active_plan_only_continues_on_progress_with_current_authority() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub(dir.path());
-    {
-        let mut gate = hub.0.lock();
-        gate.state.phase = RunPhase::Begun;
-        gate.state.run = Some("work".into());
-        gate.state.acceptance = Some("test the change".into());
-        gate.state.plan_approved = true;
-    }
+    approve_work(&hub, "test the change");
     let report = || hub.plan_progress(["completed".to_string(), "pending".to_string()].into_iter());
     report();
     assert!(matches!(hub.turn_ended(), TurnCheck::FollowUp(_)));
@@ -116,14 +118,8 @@ fn active_plan_only_continues_on_progress_with_current_authority() {
 fn a_status_turn_and_a_spent_budget_never_complete_an_unfinished_plan() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub(dir.path());
-    {
-        let mut gate = hub.0.lock();
-        gate.state.phase = RunPhase::Begun;
-        gate.state.run = Some("work".into());
-        gate.state.acceptance = Some("check".into());
-        gate.state.plan_approved = true;
-        gate.config.settings.follow_up_limit = 1;
-    }
+    approve_work(&hub, "check");
+    hub.0.lock().config.settings.follow_up_limit = 1;
     let report = || hub.plan_progress(["completed".to_string(), "pending".to_string()].into_iter());
     report();
     assert!(matches!(hub.turn_ended(), TurnCheck::FollowUp(_)));
@@ -142,13 +138,7 @@ fn a_status_turn_and_a_spent_budget_never_complete_an_unfinished_plan() {
 fn no_automatic_prompt_for_held_tasks() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub(dir.path());
-    {
-        let mut gate = hub.0.lock();
-        gate.state.phase = RunPhase::Begun;
-        gate.state.run = Some("work".into());
-        gate.state.acceptance = Some("test the change".into());
-        gate.state.plan_approved = true;
-    }
+    approve_work(&hub, "test the change");
     hub.hold_tasks(vec![harness_contracts::TaskLink {
         take_over_from: None,
         id: "b".into(),
@@ -180,12 +170,9 @@ fn delegated_results_obey_pauses_questions_and_budget() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub(dir.path());
     assert_eq!(hub.result_follow_up(None), None);
+    approve_work(&hub, "test the change");
     {
         let mut gate = hub.0.lock();
-        gate.state.phase = RunPhase::Begun;
-        gate.state.run = Some("work".into());
-        gate.state.acceptance = Some("test the change".into());
-        gate.state.plan_approved = true;
         gate.state.blocked = Some(crate::run_gate::blocker("Evidence pending".into(), false));
         gate.config.settings.follow_up_limit = 1;
     }

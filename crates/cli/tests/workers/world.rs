@@ -24,9 +24,6 @@ impl World {
             )
             .unwrap();
         }
-        let project = root.path().join("my-store");
-        std::fs::create_dir_all(&project).unwrap();
-        std::fs::write(project.join("README.md"), "my-store\n").unwrap();
         std::fs::create_dir_all(work.join("playbooks")).unwrap();
         std::fs::write(work.join("playbooks").join("feature.md"), "# feature").unwrap();
         std::fs::create_dir_all(work.join("tools")).unwrap();
@@ -37,30 +34,7 @@ impl World {
             )
             .unwrap();
         }
-        for args in [
-            &["init", "-q"][..],
-            &["add", "."],
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@example.test",
-                "commit",
-                "-q",
-                "-m",
-                "start",
-            ],
-        ] {
-            assert!(
-                std::process::Command::new("git")
-                    .arg("-C")
-                    .arg(&project)
-                    .args(args)
-                    .status()
-                    .unwrap()
-                    .success()
-            );
-        }
+        let project = support::project(root.path());
         let agent_state = root.path().join("agent-state");
         std::fs::create_dir_all(&agent_state).unwrap();
         Self {
@@ -69,6 +43,16 @@ impl World {
             project,
             agent_state,
         }
+    }
+
+    pub(super) fn project_settings(&self, settings: Value) {
+        let folder = self.project.join(".harness");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("settings.json"), settings.to_string()).unwrap();
+    }
+
+    pub(super) fn keep_models(&self, models: &[&str]) {
+        self.project_settings(json!({"pickers":{"fake":{"models":models}}}));
     }
 
     pub(super) async fn harness(&self, tune: impl FnOnce(&mut Settings)) -> SessionDeps {
@@ -98,12 +82,7 @@ impl World {
                 fake("fake", &self.agent_state),
                 fake("other", &self.agent_state),
             ],
-            probe: Some(CapabilityMatrix {
-                date: "2026-12-08".into(),
-                os: std::env::consts::OS.into(),
-                harness_version: "test".into(),
-                providers: vec![ready("fake"), ready("other")],
-            }),
+            probe: Some(support::matrix(vec![ready("fake"), ready("other")])),
             notify: None,
             live: None,
         }
@@ -167,4 +146,40 @@ pub(super) fn approve_latest_plan(world: &World, session: &ThreadSession) {
         .unwrap();
     let _ = session.card_answerer().answer(&card, "Run it");
     assert_eq!(session.hub().plan_refusal("builder"), None);
+}
+
+pub(super) async fn block_slot(
+    workers: &harness_core::workers::Workers,
+    role: &str,
+) -> harness_contracts::WorkerStatus {
+    let blocker = workers.delegate(role, "wait").unwrap();
+    let running = workers
+        .wait_until(
+            std::slice::from_ref(&blocker.id),
+            Duration::from_secs(10),
+            |rows| rows[0].as_ref().unwrap().state == WorkerState::Running,
+        )
+        .await;
+    assert_eq!(running[0].as_ref().unwrap().state, WorkerState::Running);
+    blocker
+}
+
+pub(super) fn assert_no_prompt(
+    refused: &harness_contracts::WorkerStatus,
+    id: &str,
+    entries: &[LedgerEntry],
+) {
+    assert_eq!(refused.id, id);
+    assert_eq!(refused.state, WorkerState::Failed, "{:?}", refused.report);
+    assert!(
+        refused
+            .report
+            .as_deref()
+            .unwrap()
+            .contains("No prompt sent"),
+        "{:?}",
+        refused.report
+    );
+    assert!(!entries.iter().any(|entry| matches!(&entry.event,
+        ThreadEvent::WorkerStarted{worker,..} if worker==id)));
 }

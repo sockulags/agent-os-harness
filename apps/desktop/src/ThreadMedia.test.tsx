@@ -70,6 +70,7 @@ describe("spec 76e: pictures back to the agent", () => {
 });
 
 describe("spec 68: media in the thread", () => {
+  afterEach(() => vi.unstubAllGlobals());
   it("shows a folder as thumbnails and +N, and opens the viewer that pages, reveals and closes", async () => {
     const calls = api(SAMPLE_MEDIA_THREAD);
     render(<App api={calls} initial={thread} />);
@@ -123,7 +124,7 @@ describe("spec 68: media in the thread", () => {
   });
 
   it("attaches a pasted or picked file and sends it with the message, or alone", async () => {
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:preview", revokeObjectURL: () => undefined }));
+    vi.stubGlobal("URL", class extends URL { static createObjectURL() { return "blob:preview"; } static revokeObjectURL() {} });
     const calls = api({ ...SAMPLE_THREAD, turnRunning: false });
     render(<App api={calls} initial={thread} />);
     const box = await screen.findByLabelText("Message");
@@ -150,7 +151,6 @@ describe("spec 68: media in the thread", () => {
     await screen.findByRole("img", { name: "notes.png" });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(calls.sendMessage).toHaveBeenLastCalledWith(SAMPLE_META.id, "", [{ path: "C:\\media\\notes.png", kind: "image", bytes: 5 }]);
-    vi.unstubAllGlobals();
   });
 
   it("says why a file could not be attached", async () => {

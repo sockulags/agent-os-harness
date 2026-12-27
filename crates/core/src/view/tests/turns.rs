@@ -3,13 +3,6 @@ use super::*;
 #[test]
 fn folds_a_finished_turn_under_one_line_above_its_last_message() {
     let meta = meta();
-    let tool = |id: &str, kind: &str| ThreadEvent::ToolCall {
-        id: id.into(),
-        title: format!("{kind} {id}"),
-        kind: kind.into(),
-        status: "completed".into(),
-        diffs: Vec::new(),
-    };
     let harness = |name: &str| ThreadEvent::ToolUse {
         tool: name.into(),
         arguments: "{}".into(),
@@ -49,11 +42,7 @@ fn folds_a_finished_turn_under_one_line_above_its_last_message() {
         },
         tool("x1", "execute"),
     ];
-    let entries: Vec<LedgerEntry> = events
-        .into_iter()
-        .enumerate()
-        .map(|(index, event)| entry(index as u64 + 1, event))
-        .collect();
+    let entries = entries(events);
     let view = thread_view(meta, &entries, RunState::default(), false);
     let shape: Vec<String> = view
         .items
@@ -141,11 +130,7 @@ fn spec_68_media_joins_its_message_and_a_turns_diffs_join_its_last_message() {
             stop_reason: "end_turn".into(),
         },
     ];
-    let entries: Vec<LedgerEntry> = events
-        .into_iter()
-        .enumerate()
-        .map(|(index, event)| entry(index as u64 + 1, event))
-        .collect();
+    let entries = entries(events);
     let view = thread_view(meta, &entries, RunState::default(), false);
     let ThreadItem::User { attachments, .. } = &view.items[0] else {
         panic!("a user message first");

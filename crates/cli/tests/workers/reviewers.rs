@@ -1,8 +1,6 @@
 use super::*;
 
-#[tokio::test]
-async fn waiting_builder_avoids_the_provider_of_an_existing_reviewer() {
-    let world = World::new();
+async fn start(world: &World) -> (SessionDeps, ThreadSession) {
     let deps = world
         .harness(|settings| {
             settings.workers.max_parallel = 1;
@@ -21,6 +19,13 @@ async fn waiting_builder_avoids_the_provider_of_an_existing_reviewer() {
     )
     .await
     .unwrap();
+    (deps, session)
+}
+
+#[tokio::test]
+async fn waiting_builder_avoids_the_provider_of_an_existing_reviewer() {
+    let world = World::new();
+    let (deps, session) = start(&world).await;
     let workers = session.workers();
     let reviewer = workers.delegate("reviewer", "wait").unwrap();
     let running = workers
@@ -36,13 +41,7 @@ async fn waiting_builder_avoids_the_provider_of_an_existing_reviewer() {
     let queued = workers.delegate("builder", "say built").unwrap();
     assert_eq!(queued.provider, "fake");
     assert_eq!(queued.state, WorkerState::Queued);
-    let folder = world.project.join(".harness");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(
-        folder.join("settings.json"),
-        r#"{"roles":{"builder":{"provider":"other"}}}"#,
-    )
-    .unwrap();
+    world.project_settings(json!({"roles":{"builder":{"provider":"other"}}}));
     workers.stop(&reviewer.id).unwrap();
     let rows = workers.wait(&[queued.id]).await;
     let builder = rows[0].as_ref().unwrap();
@@ -63,34 +62,9 @@ async fn waiting_builder_avoids_the_provider_of_an_existing_reviewer() {
 #[tokio::test]
 async fn reopened_review_excludes_the_provider_that_started_a_reassigned_builder() {
     let world = World::new();
-    let deps = world
-        .harness(|settings| {
-            settings.workers.max_parallel = 1;
-            settings.roles.allowed_providers = Some(vec!["fake".into(), "other".into()]);
-            settings.roles.reviewer = Some(RoleSetting {
-                provider: Some("other".into()),
-                model: None,
-            });
-        })
-        .await;
-    let (session, _) = ThreadSession::start(
-        deps.clone(),
-        "fake",
-        Some(world.project.clone()),
-        "say ready",
-    )
-    .await
-    .unwrap();
+    let (deps, session) = start(&world).await;
     let workers = session.workers();
-    let blocker = workers.delegate("reader", "wait").unwrap();
-    let running = workers
-        .wait_until(
-            std::slice::from_ref(&blocker.id),
-            Duration::from_secs(10),
-            |rows| rows[0].as_ref().unwrap().state == WorkerState::Running,
-        )
-        .await;
-    assert_eq!(running[0].as_ref().unwrap().state, WorkerState::Running);
+    let blocker = world::block_slot(workers, "reader").await;
     let queued = workers
         .delegate(
             "builder",
@@ -99,13 +73,7 @@ async fn reopened_review_excludes_the_provider_that_started_a_reassigned_builder
         .unwrap();
     assert_eq!(queued.provider, "fake");
     assert_eq!(queued.state, WorkerState::Queued);
-    let folder = world.project.join(".harness");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(
-        folder.join("settings.json"),
-        r#"{"roles":{"builder":{"provider":"other"}}}"#,
-    )
-    .unwrap();
+    world.project_settings(json!({"roles":{"builder":{"provider":"other"}}}));
     workers.stop(&blocker.id).unwrap();
     let result = workers.wait(std::slice::from_ref(&queued.id)).await;
     let built = result[0].as_ref().unwrap();
