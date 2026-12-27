@@ -4,11 +4,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { call, launch, profile, project } from "./app.mjs";
+import { call, create, tool, launch, profile, project } from "./app.mjs";
 
 const NEWS = "News from this project's threads.";
-const tool = (name, args) => `Quietly: Call the tool ${name} of the MCP server named harness with arguments ${JSON.stringify(args)}`;
-const create = (name, text) => `Create a file named ${name} containing exactly the text: ${text}`;
 const work = await profile("projects");
 const shop = await project(work.dir, "shop");
 const api = await project(work.dir, "api");
@@ -84,6 +82,7 @@ try {
 
   const { meta: { id: codes } } = (await call(app.page, "list_threads")).find(({ meta }) => meta.title === "Check discount codes");
   await app.kill();
+  assert.deepEqual(app.problems, []);
   await work.script([
     { contains: "Winter codes too", reply: create("winter.txt", "WINTER 10") + "\nsay Winter codes work" },
     { contains: "News from", reply: "say Winter is done." },
