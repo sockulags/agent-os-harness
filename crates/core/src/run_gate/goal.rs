@@ -143,10 +143,7 @@ pub(crate) fn matches_checkout(project: &Path, summary: &str, state: &RunState) 
     let tree = snapshot(project)?;
     let commit = tree.commit.as_deref()?;
     let stamp = beta_stamp(&tree.root, Some(commit)).ok()?;
-    let actual = summary.lines().rev().find_map(|line| {
-        line.strip_prefix("<!-- agent-os-evidence: ")?
-            .strip_suffix(" -->")
-    })?;
+    let actual = report_stamp(summary)?;
     if stamp != actual || ReviewScope::stale(project, state) {
         return Some(false);
     }

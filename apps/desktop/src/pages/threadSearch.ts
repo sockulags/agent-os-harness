@@ -1,7 +1,8 @@
 import type { Approval } from "../contracts/Approval";
 import type { MediaGroup } from "../contracts/MediaGroup";
 import type { ThreadItem } from "../contracts/ThreadItem";
-import { fileName, size } from "@/components/media";
+import { size } from "@/components/media";
+import { baseName } from "@/lib/utils";
 import { markdownText } from "@/lib/markdownText";
 import { plain } from "@/lib/plain";
 import { approvalTitle, permissionAnswer, pressed, reason } from "./ApprovalDetails";
@@ -70,7 +71,7 @@ export function bookmarkId(author: string, at: string, text: string) {
 const mediaText = (groups: MediaGroup[]) => groups.flatMap(({ folder, files, total }) => {
   const pictures = files.filter(({ kind }) => kind !== "file").length;
   return [folder && pictures > 1 ? `${folder}· ${total} images` : "",
-    ...files.filter(({ kind }) => kind === "file").flatMap(({ path, bytes }) => [fileName(path), size(bytes)])];
+    ...files.filter(({ kind }) => kind === "file").flatMap(({ path, bytes }) => [baseName(path), size(bytes)])];
 });
 
 const stepText = (steps: string[]) => steps.flatMap((step) => {

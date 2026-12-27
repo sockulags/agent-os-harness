@@ -2,9 +2,8 @@
 // answer, review a change, start a thread and run a project. Everything there must be large enough for a finger.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { call, chromium, devices, launch, profile, project } from "./app.mjs";
+import { call, tool, chromium, devices, launch, profile, project } from "./app.mjs";
 
-const tool = (name, args) => `Quietly: Call the tool ${name} of the MCP server named harness with arguments ${JSON.stringify(args)}`;
 const work = await profile("phone-work", {
   // The phone is paired from the start. phone.mjs does the pairing itself.
   remote: (port, device) => ({ enabled: true, port, address: "http://localhost:" + port, devices: [device] }),

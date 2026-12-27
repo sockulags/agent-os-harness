@@ -65,6 +65,10 @@ impl Viewers {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    fn closed(&self, label: &str) {
+        self.entries().remove(label);
+    }
+
     fn get(&self, label: &str) -> Result<Arc<Selection>, String> {
         self.entries()
             .get(label)
@@ -127,7 +131,7 @@ pub async fn open_viewer(window: WebviewWindow, request: ViewerRequest) -> Resul
         .disable_drag_drop_handler()
         .build();
     if let Err(error) = result {
-        registry.entries().remove(&label);
+        registry.closed(&label);
         return Err(error.to_string());
     }
     Ok(())
@@ -193,7 +197,7 @@ pub fn cleanup<R: Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent
             }
         }
     } else {
-        viewers.entries().remove(window.label());
+        viewers.closed(window.label());
     }
 }
 
@@ -221,8 +225,21 @@ mod tests {
         assert!(Selection::new(file("secret.pdf"), &files, &pages).is_err());
         assert!(Selection::new(page("missing"), &files, &pages).is_err());
         let mut wrong = page("plot");
-        wrong.thread = "b".into();
-        assert!(Selection::new(wrong, &files, &pages).is_err());
+        let home = tempfile::tempdir().unwrap();
+        let other = harness_core::ledger::ThreadStore::new(home.path())
+            .create("other", "fake", None)
+            .unwrap();
+        wrong.thread = other.meta().id.clone();
+        pages.allow_view(&harness_core::view::thread_view(
+            other.meta().clone(),
+            &[],
+            Default::default(),
+            false,
+        ));
+        assert_eq!(
+            Selection::new(wrong, &files, &pages).err().as_deref(),
+            Some("Page is not in this thread.")
+        );
         let view = Selection::new(file("one.pdf"), &files, &pages).unwrap();
         let plot = Selection::new(page("plot"), &files, &pages).unwrap();
         drop((files, pages));
@@ -234,7 +251,7 @@ mod tests {
         let registry = Viewers::default();
         registry.entries().insert("viewer-1".into(), Arc::new(view));
         assert!(registry.get("viewer-1").is_ok());
-        registry.entries().remove("viewer-1");
+        registry.closed("viewer-1");
         assert!(registry.get("viewer-1").is_err());
     }
 }

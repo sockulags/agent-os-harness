@@ -109,7 +109,6 @@ pub fn thread_view(
 ) -> ThreadView {
     let mut main = Fold::default();
     let mut workers: Vec<Worker> = Vec::new();
-    let mut turn_started_at: Option<String> = None;
     let mut context: Option<ContextUse> = None;
     for entry in entries {
         match entry.event.clone() {
@@ -160,10 +159,6 @@ pub fn thread_view(
                 Some(id) => worker(&mut workers, id).fold.take(event, &entry.at),
                 None => {
                     match &event {
-                        ThreadEvent::UserMessage { .. } => {
-                            turn_started_at = Some(entry.at.clone());
-                        }
-                        ThreadEvent::TurnEnded { .. } => turn_started_at = None,
                         ThreadEvent::Context { used, size } => {
                             context = Some(ContextUse {
                                 used: *used,
@@ -282,7 +277,8 @@ pub fn thread_view(
             .is_some(),
         undo_builder: None,
         meta,
-        now: turn_started_at
+        now: main
+            .turn_start
             .as_ref()
             .and_then(|_| current_step(&main.items)),
         items: main.items,
@@ -307,7 +303,7 @@ pub fn thread_view(
         input_tokens: main.input_tokens,
         output_tokens: main.output_tokens,
         live: None,
-        turn_started_at,
+        turn_started_at: main.turn_start,
         table_rows: MediaSettings::default().table_rows,
         paste_as_file_lines: MediaSettings::default().paste_as_file_lines,
         context,

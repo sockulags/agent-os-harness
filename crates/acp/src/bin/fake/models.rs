@@ -43,7 +43,7 @@ pub(super) fn config_options(model: &str, effort: &str) -> Value {
     ])
 }
 
-pub(super) fn scripted_update(text: &str) -> Option<Value> {
+pub(super) fn scripted_update(text: &str, entry: Option<&mut super::Session>) -> Option<Value> {
     match text {
         "leave read-only" => Some(json!({
             "sessionUpdate": "current_mode_update", "currentModeId": "auto"
@@ -51,9 +51,14 @@ pub(super) fn scripted_update(text: &str) -> Option<Value> {
         "background progress" => Some(json!({
             "sessionUpdate": "tool_call_update", "toolCallId": "diff-form", "status":"completed"
         })),
-        "model fallback" => Some(json!({
-            "sessionUpdate":"config_option_update", "configOptions":config_options("standard","medium")
-        })),
+        "model fallback" => {
+            let entry = entry.expect("model change needs a session");
+            entry.model = "standard".into();
+            entry.effort = "medium".into();
+            Some(json!({
+               "sessionUpdate":"config_option_update", "configOptions":config_options(&entry.model,&entry.effort)
+            }))
+        }
         "task progress" => Some(json!({"sessionUpdate":"plan","entries":[]})),
         "image" => Some(json!({
             "sessionUpdate": "agent_message_chunk",

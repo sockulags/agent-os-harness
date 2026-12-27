@@ -54,11 +54,7 @@ impl ThreadStore {
     }
 
     pub fn open(&self, id: &str) -> Result<Thread, LedgerError> {
-        // Ids are generated here; anything with a separator is not one of ours.
-        if id.is_empty() || id.contains(['/', '\\', '.']) {
-            return Err(LedgerError::NoThread(id.to_owned()));
-        }
-        let dir = self.root.join(id);
+        let dir = self.path_for(id)?;
         let meta = read_meta(&dir).map_err(|error| match error {
             LedgerError::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
                 LedgerError::NoThread(id.to_owned())
@@ -108,12 +104,16 @@ impl ThreadStore {
         }
     }
 
-    fn thread_dir(&self, id: &str) -> Result<PathBuf, LedgerError> {
+    fn path_for(&self, id: &str) -> Result<PathBuf, LedgerError> {
         // Ids are generated here; anything with a separator is not one of ours.
         if id.is_empty() || id.contains(['/', '\\', '.']) {
             return Err(LedgerError::NoThread(id.to_owned()));
         }
-        let dir = self.root.join(id);
+        Ok(self.root.join(id))
+    }
+
+    fn thread_dir(&self, id: &str) -> Result<PathBuf, LedgerError> {
+        let dir = self.path_for(id)?;
         if !dir.join(META).is_file() {
             return Err(LedgerError::NoThread(id.to_owned()));
         }

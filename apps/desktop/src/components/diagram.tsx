@@ -91,8 +91,7 @@ type Drawing = { svg: string; title: string; description?: string; width: number
 type DiagramProps = { source: string; language?: "mermaid" | "svg" | "diagram" };
 
 // The drawing's own size in CSS pixels, from its width and height or its viewBox.
-function naturalSize(svg: string) {
-  const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+function naturalSize(root: Element) {
   const box = root.getAttribute("viewBox")?.trim().split(/[\s,]+/).map(Number);
   const read = (name: "width" | "height", at: number) => {
     const value = root.getAttribute(name);
@@ -104,9 +103,9 @@ function naturalSize(svg: string) {
 
 // Give the SVG a fixed size so an <img> shows it at its natural size rather than 100% of nothing.
 function sized(svg: string) {
-  const { width, height } = naturalSize(svg);
-  if (!width || !height) return { svg, width: 0, height: 0 };
   const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+  const { width, height } = naturalSize(root);
+  if (!width || !height) return { svg, width: 0, height: 0 };
   root.setAttribute("width", String(width));
   root.setAttribute("height", String(height));
   root.style.removeProperty("max-width");

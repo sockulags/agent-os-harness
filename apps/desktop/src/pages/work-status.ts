@@ -1,3 +1,4 @@
+import { isCommand } from "./runStatus";
 import type { PlanStep } from "../contracts/PlanStep";
 import type { StepStatus } from "../contracts/StepStatus";
 import type { ThreadItem } from "../contracts/ThreadItem";
@@ -54,12 +55,6 @@ function workRows(workers: WorkerRow[]): WorkRow[] {
   return rows;
 }
 
-/** A playbook the task list names, shown as its label rather than as a step. */
-function playbookOf(step: PlanStep): string | null {
-  const match = /^(?:skills\/work\/)?playbooks\/([\w-]+)\.md$/.exec(step.text.trim());
-  return match ? match[1]!.replaceAll("-", " ") : null;
-}
-
 export const STEP_DOT: Record<StepStatus, Dot> = {
   pending: "waiting", inProgress: "working", completed: "done", queued: "queued",
   failed: "stuck", stopped: "stopped", blocked: "blocked",
@@ -71,7 +66,7 @@ export function taskDot(status: string): Dot {
 }
 
 export function visibleSteps(plan: PlanStep[]) {
-  return plan.filter((step) => playbookOf(step) === null);
+  return plan.filter((step) => !/^(?:skills\/work\/)?playbooks\/[\w-]+\.md$/.test(step.text.trim()));
 }
 
 /** Count each linked task once, even when the lead owns it or it has no worker yet.
@@ -84,7 +79,8 @@ export function overview(view: ThreadView) {
     const state = rollUp(row.workers.map(dotOf));
     return current && state !== "needsYou" ? taskDot(current.status) : state;
   });
-  const helpers = view.subagents.map((helper) => STEP_DOT[helper.status]);
+  const subagents = view.subagents.filter((helper) => !isCommand(helper));
+  const helpers = subagents.map((helper) => STEP_DOT[helper.status]);
   const tasks = view.graph?.map((node) => taskDot(node.status));
   const plan = visibleSteps(view.plan);
   const steps = plan.map((step) => STEP_DOT[step.status]);
@@ -93,7 +89,7 @@ export function overview(view: ThreadView) {
   const active = dots.indexOf("working");
   const current = active < 0 ? null : view.graph ? view.graph[active]?.task.text
     : groups.length ? rows[active]?.workers.find(worker => dotOf(worker) === "working")?.title
-    : steps.length ? plan[active]?.text : view.subagents[active]?.title;
+    : steps.length ? plan[active]?.text : subagents[active]?.title;
   const noun = "step";
   const done = dots.filter((dot) => dot === "done").length;
   const progress = `${done} of ${dots.length} ${noun}${dots.length === 1 ? "" : "s"} done`;
@@ -101,5 +97,5 @@ export function overview(view: ThreadView) {
     : dots.includes("stuck") ? noun : null;
   const needsYou = groups.includes("needsYou");
   const attention = needsYou ? ", waiting for you" : failure ? `, ${failure} failed` : "";
-  return { rows, groups, previous, dots, current, progress, done, attention, failed: !needsYou && !!failure };
+  return { rows, groups, previous, subagents, dots, current, progress, done, attention, failed: !needsYou && !!failure };
 }

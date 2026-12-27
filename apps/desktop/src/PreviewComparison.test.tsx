@@ -90,7 +90,10 @@ it("records only on request, releases discarded clips and sends only the selecte
   const send = vi.fn(async (_text:string,_files?:File[]) => true);
   const revoke = vi.spyOn(URL,"revokeObjectURL").mockImplementation(() => {});
   vi.spyOn(URL,"createObjectURL").mockReturnValue("blob:fake");
-  const record = vi.spyOn(recording,"record").mockResolvedValue(new Blob(["capture"],{type:"video/webm"}));
+  const selected = new Blob(["second take"],{type:"video/webm"});
+  const record = vi.spyOn(recording,"record")
+    .mockResolvedValueOnce(new Blob(["first"],{type:"video/webm"}))
+    .mockResolvedValueOnce(selected);
   render(<Recorder thread="a" target={{kind:"window",id:"one"}} version="frozen01" size={sizes.Phone} send={send} onActive={vi.fn()}/>);
   expect(record).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Record"));
@@ -106,6 +109,7 @@ it("records only on request, releases discarded clips and sends only the selecte
   expect(message).toMatch(/thread a[\s\S]*window one[\s\S]*View frozen01[\s\S]*Look at this/);
   expect(files).toHaveLength(1);
   expect(files?.[0]?.type).toBe("video/webm");
+  expect(files?.[0]?.size).toBe(selected.size);
 });
 
 it("waits for the first isolated preview without accepting a later missing boundary", async () => {

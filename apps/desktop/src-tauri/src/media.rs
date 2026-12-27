@@ -322,14 +322,7 @@ pub fn open_media(window: tauri::WebviewWindow, path: String) -> Result<(), Stri
     let path = crate::viewer::access(window.app_handle(), window.label(), |files, _| {
         files.check(&path)
     })?;
-    let program = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    launch(program, &[path.as_os_str()])
+    launch(crate::file_manager(), &[path.as_os_str()])
 }
 
 /// Shows a file the thread shows in its folder, selected where the system can.

@@ -80,7 +80,7 @@ describe("thread view", () => {
   });
 });
 
-describe("spec 68: media in the thread", () => {
+describe("answering thread questions", () => {
   it("spec 69: a question lists its options one per row, takes a typed answer, and closes", async () => {
     const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-2", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] });
     render(<App api={calls} initial={thread} />);
@@ -178,6 +178,11 @@ describe("spec 68: media in the thread", () => {
     fireEvent.keyDown(button, { key: "1" });
     expect(calls.answerCard).not.toHaveBeenCalled();
     expect(within(card).queryByLabelText("Your answer")).toBeNull();
+    const composer = screen.getByLabelText("Message");
+    fireEvent.change(composer, { target: { value: "Allow" } });
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Allow", []);
+    expect(calls.answerCard).not.toHaveBeenCalled();
     fireEvent.click(button);
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-action", "Allow");
   });

@@ -168,11 +168,18 @@ impl Agent {
             return;
         }
         if on_write == OnWrite::Write {
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
+            let result = path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&path, content));
+            match result {
+                Ok(()) => self.update(session, "agent_message_chunk", "write done"),
+                Err(error) => self.update(
+                    session,
+                    "agent_message_chunk",
+                    &format!("write failed: {error}"),
+                ),
             }
-            let _ = std::fs::write(&path, content);
-            self.update(session, "agent_message_chunk", "write done");
             return;
         }
         let tool_call = if on_write == OnWrite::AskToLeave {
@@ -285,20 +292,19 @@ impl Agent {
             })
             .and_then(|rule| rule["reply"].as_str())
             .unwrap_or(message);
-        let lines: Vec<&str> = message
+        for line in message
             .lines()
             .map(str::trim)
             .filter(|line| !line.is_empty())
-            .collect();
-        for line in &lines {
-            if matches!(*line, "wait" | "silence") {
-                if *line == "wait" {
+        {
+            if matches!(line, "wait" | "silence") {
+                if line == "wait" {
                     self.update(&session, "agent_message_chunk", "waiting");
                 }
                 self.waiting = Some(id);
                 return;
             }
-            if *line == "die" {
+            if line == "die" {
                 std::process::exit(1);
             }
             if let Some(why) = line.strip_prefix("fail ") {

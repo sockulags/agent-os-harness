@@ -115,10 +115,8 @@ fn replays_the_same_events_in_order_after_a_restart() {
     assert_eq!(next.seq, 6);
 }
 
-#[test]
-fn a_torn_last_line_is_ignored_and_the_next_append_starts_clean() {
-    let home = tempfile::tempdir().unwrap();
-    let store = ThreadStore::new(home.path());
+fn interrupted(home: &Path) -> (ThreadStore, String, File) {
+    let store = ThreadStore::new(home);
     let mut thread = store.create("t", "codex", None).unwrap();
     let id = thread.meta().id.clone();
     thread
@@ -128,8 +126,15 @@ fn a_torn_last_line_is_ignored_and_the_next_append_starts_clean() {
         })
         .unwrap();
     drop(thread);
-    let ledger = home.path().join(&id).join(LEDGER);
-    let mut file = OpenOptions::new().append(true).open(&ledger).unwrap();
+    let ledger = home.join(&id).join(LEDGER);
+    let file = OpenOptions::new().append(true).open(&ledger).unwrap();
+    (store, id, file)
+}
+
+#[test]
+fn a_torn_last_line_is_ignored_and_the_next_append_starts_clean() {
+    let home = tempfile::tempdir().unwrap();
+    let (store, id, mut file) = interrupted(home.path());
     file.write_all(br#"{"seq":2,"at":"2026-12-08T00:00:00.000Z","event":{"type":"userMes"#)
         .unwrap();
     file.write_all(&[0xc3]).unwrap();
@@ -151,18 +156,7 @@ fn a_torn_last_line_is_ignored_and_the_next_append_starts_clean() {
 #[test]
 fn a_complete_damaged_line_blocks_opening_for_append_even_at_the_end() {
     let home = tempfile::tempdir().unwrap();
-    let store = ThreadStore::new(home.path());
-    let mut thread = store.create("t", "codex", None).unwrap();
-    let id = thread.meta().id.clone();
-    thread
-        .append(ThreadEvent::UserMessage {
-            text: "one".into(),
-            attachments: Vec::new(),
-        })
-        .unwrap();
-    drop(thread);
-    let ledger = home.path().join(&id).join(LEDGER);
-    let mut file = OpenOptions::new().append(true).open(&ledger).unwrap();
+    let (store, id, mut file) = interrupted(home.path());
     file.write_all(b"not json\n").unwrap();
     assert!(matches!(
         store.open(&id),

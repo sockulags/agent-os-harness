@@ -22,7 +22,7 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 import { CloseQuestion } from "@/components/decision-inbox";
 import { putOff, usePutOff } from "@/lib/later";
-import { hasOpenQuestion } from "./WorkCard";
+import { hasOpenQuestion } from "./work-status";
 import { cardTitle, typedAnswer } from "./waiting";
 
 export const HistoryItem = memo(Item);
@@ -37,14 +37,13 @@ interface ItemProps {
 }
 
 type CardItem = Extract<ThreadItem, { type: "card" }>;
-type Reply = { text: string };
 
 interface RepliesValue {
-  drafts: Map<string, Reply>;
+  drafts: Map<string, string>;
   /** Whether a question waits for later, which the thread list knows too. */
   later(id: string): boolean;
   defer(id: string, later: boolean): void;
-  update(id: string, reply: Reply): void;
+  update(id: string, reply: string): void;
   /** The open question that the message field answers, so that its card needs no field of its own. */
   inComposer?: string;
   /** What is not done yet, for the user who is asked to allow something. */
@@ -58,8 +57,8 @@ const Replies = createContext<RepliesValue | null>(null);
 
 /** What the user has begun to answer, and which questions wait for later. */
 export function useReplies(thread: string): RepliesValue {
-  const [drafts, setDrafts] = useState(() => new Map<string, Reply>());
-  const update = useCallback((id: string, reply: Reply) => {
+  const [drafts, setDrafts] = useState(() => new Map<string, string>());
+  const update = useCallback((id: string, reply: string) => {
     setDrafts(previous => new Map(previous).set(id, reply));
   }, []);
   const isPutOff = usePutOff();
@@ -86,7 +85,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
   const plan = item.steps.length > 0;
   const replies = useContext(Replies);
   if (!replies) throw new Error("Missing thread replies");
-  const text = replies.drafts.get(item.id)?.text ?? "";
+  const text = replies.drafts.get(item.id) ?? "";
   const deferred = replies.later(item.id);
   const setDeferred = (next: boolean) => replies.defer(item.id, next);
   const permission = isPermission(item);
@@ -215,7 +214,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           <FreeAnswer
             focus={writing}
             text={text}
-            setText={next => replies.update(item.id, { text: next })}
+            setText={next => replies.update(item.id, next)}
             placeholder={plan ? "What to change" : "Your answer"}
             button={plan ? "Change" : "Answer"}
             onAnswer={(text) => onAnswer(item.id, typedAnswer(item, text))}
@@ -403,12 +402,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       if (item.decision === "allowed") return null;
       return (
         <div
-          className={cn(
-            "rounded-2xl border px-4 py-3 text-sm",
-            item.decision === "refused"
-              ? "bg-foreground/[0.03]"
-              : "bg-foreground/[0.03]",
-          )}
+          className="rounded-2xl border bg-foreground/[0.03] px-4 py-3 text-sm"
           role="note"
           aria-label={`Gate ${item.decision}`} data-thread-entry="decision"
         >

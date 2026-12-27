@@ -132,7 +132,7 @@ impl Threads {
     }
 
     fn check_session_change(&self, id: &str) -> Result<(), String> {
-        if self.controls(id).is_some_and(|controls| controls.active()) {
+        if self.running(id) {
             return Err("Wait for this thread and its workers to finish.".into());
         }
         Ok(())
@@ -227,7 +227,7 @@ mod history;
 pub use history::*;
 
 mod view;
-use view::{open_view, read_view, with_current_title};
+use view::{read_view, with_current_title};
 
 mod start;
 pub use start::*;

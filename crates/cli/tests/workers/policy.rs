@@ -71,10 +71,7 @@ async fn spec_63_the_main_agent_runs_on_its_providers_reasoning() {
 async fn project_policy_applies_to_start_switch_delegation_and_reload() {
     let world = World::new();
     let deps = world.harness(|_| {}).await;
-    let project = world.project.join(".harness");
-    std::fs::create_dir_all(&project).unwrap();
-    let file = project.join("settings.json");
-    std::fs::write(&file, r#"{"roles":{"allowedProviders":["fake"]}}"#).unwrap();
+    world.project_settings(json!({"roles":{"allowedProviders":["fake"]}}));
     let create = |provider: &str| {
         ThreadSession::create(
             deps.clone(),
@@ -104,7 +101,7 @@ async fn project_policy_applies_to_start_switch_delegation_and_reload() {
         .await
         .unwrap();
     assert!(refused.is_error && refused.text.contains("excludes other"));
-    std::fs::write(&file, r#"{"roles":{"allowedProviders":[]}}"#).unwrap();
+    world.project_settings(json!({"roles":{"allowedProviders":[]}}));
     assert!(
         workers
             .delegate("reader", "read")
@@ -131,10 +128,7 @@ async fn revoking_the_main_provider_reports_the_error_and_releases_the_next_turn
             .await
             .unwrap();
     let running = session.running_flag();
-    let settings = world.project.join(".harness");
-    std::fs::create_dir_all(&settings).unwrap();
-    let file = settings.join("settings.json");
-    std::fs::write(&file, r#"{"roles":{"allowedProviders":["other"]}}"#).unwrap();
+    world.project_settings(json!({"roles":{"allowedProviders":["other"]}}));
     running.store(true, Ordering::SeqCst);
     assert!(session.send("say forbidden").await.is_err());
     assert!(!running.load(Ordering::SeqCst));
@@ -144,7 +138,7 @@ async fn revoking_the_main_provider_reports_the_error_and_releases_the_next_turn
         Some(ThreadEvent::Error { message }) if message.contains("excludes fake")
     ));
     assert_eq!(agent_text(&entries, None), ["first"]);
-    std::fs::write(&file, r#"{"roles":{"allowedProviders":["fake"]}}"#).unwrap();
+    world.project_settings(json!({"roles":{"allowedProviders":["fake"]}}));
     session.send("say resumed").await.unwrap();
     assert_eq!(
         agent_text(&world.entries(&session), None),
@@ -162,14 +156,8 @@ async fn live_update_allows_a_new_provider_override_and_launch_in_the_open_sessi
             settings.roles.allowed_providers = Some(vec!["fake".into(), "other".into()]);
         })
         .await;
-    let folder = world.project.join(".harness");
-    std::fs::create_dir_all(&folder).unwrap();
     let allow = |providers: &[&str]| {
-        std::fs::write(
-            folder.join("settings.json"),
-            json!({"roles":{"allowedProviders":providers}}).to_string(),
-        )
-        .unwrap()
+        world.project_settings(json!({"roles":{"allowedProviders":providers}}))
     };
     allow(&["fake"]);
     let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), "say ready")
@@ -230,21 +218,10 @@ async fn restricted_worker_does_not_prompt_an_excluded_default_when_the_kept_mod
         .unwrap();
     let retry = workers.restart(&original.id, None).unwrap();
     let rows = workers.wait(std::slice::from_ref(&retry.id)).await;
-    let refused = rows[0].as_ref().unwrap();
-    assert_eq!(refused.state, WorkerState::Failed);
-    assert!(
-        refused
-            .report
-            .as_deref()
-            .unwrap()
-            .contains("No prompt sent")
-    );
-    assert!(
-        !world
-            .entries(&session)
-            .iter()
-            .any(|entry| matches!(&entry.event,
-        ThreadEvent::WorkerStarted{worker,..} if worker==&retry.id))
+    world::assert_no_prompt(
+        rows[0].as_ref().unwrap(),
+        &retry.id,
+        &world.entries(&session),
     );
     session.close().await;
 }

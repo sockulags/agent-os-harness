@@ -21,7 +21,7 @@ impl Threads {
                         continue;
                     }
                     let stalled_seen = seen.remove(&id);
-                    let Ok(view) = open_view(&threads, id.clone()).await else {
+                    let Ok(view) = read_view(&threads, id.clone()) else {
                         continue;
                     };
                     // A stall shows once per quiet stretch: the view refreshes and the user hears it.

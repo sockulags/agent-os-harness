@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/button";
 import type { Automations } from "@/contracts/Automations";
 import type { MainAgentChoice } from "@/contracts/MainAgentChoice";
 import type { ScheduledThread } from "@/contracts/ScheduledThread";
-import { message, providerName } from "@/lib/utils";
+import { baseName, message, providerName } from "@/lib/utils";
 import { ScheduleForm } from "./ScheduleForm";
-import { dayNames, folderName, moment, spokenDates } from "./scheduleWords";
+import { dayNames, moment, spokenDates } from "./scheduleWords";
 import { TRUST_LABEL } from "./trust";
 
 interface Props {
@@ -94,7 +94,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                         className="line-clamp-2 text-left font-medium wrap-anywhere underline-offset-2 hover:underline">{title}</button>
                       <p className="text-xs text-muted-foreground wrap-anywhere" title={[row.project, row.nextAt && `Next ${moment(row.nextAt)}`].filter(Boolean).join(" · ")}>
                         {dayNames(row.days)} {row.time}
-                        {" · "}{row.inProject ? projects.get(row.inProject) ?? "Project chat" : <span title={`${providerName(row.provider)} · ${TRUST_LABEL[row.choice.trust]}`}>{row.project ? folderName(row.project) : "No folder"}</span>}
+                        {" · "}{row.inProject ? projects.get(row.inProject) ?? "Project chat" : <span title={`${providerName(row.provider)} · ${TRUST_LABEL[row.choice.trust]}`}>{row.project ? baseName(row.project) : "No folder"}</span>}
                         {!row.enabled && !row.waiting && " · Off"}
                         {row.waiting && ` · Due now. ${row.waiting}`}
                         {last?.thread && <>

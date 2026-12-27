@@ -76,7 +76,7 @@ impl Stream {
 
     pub(super) fn flush(&mut self, sink: &Sink) -> Result<(), SessionError> {
         // Cleared before the ledger grows, so the refreshed view never shows the words twice.
-        *lock_words(&self.words) = None;
+        *lock(&self.words) = None;
         self.words_sent = None;
         if let Some(pending) = self.pending.take() {
             if pending.thought {
@@ -178,7 +178,7 @@ impl Stream {
                 tokio::spawn(async move {
                     tokio::time::sleep_until(due.into()).await;
                     // Held while sending, so the words cannot follow the message they became.
-                    let words = lock_words(&slot);
+                    let words = lock(&slot);
                     if let Some(words) = words.as_ref() {
                         live(&id, words);
                     }
@@ -260,22 +260,7 @@ impl Stream {
                     .unwrap_or_default(),
                 title: update.fields.title,
             },
-            acp::SessionUpdate::Plan(plan) => ThreadEvent::Plan {
-                plan_revision: Some(
-                    sink.hub
-                        .plan_progress(plan.entries.iter().map(|entry| plain(&entry.status))),
-                ),
-                statuses: plan
-                    .entries
-                    .iter()
-                    .map(|entry| plain(&entry.status))
-                    .collect(),
-                entries: plan
-                    .entries
-                    .into_iter()
-                    .map(|entry| entry.content)
-                    .collect(),
-            },
+            acp::SessionUpdate::Plan(plan) => plan_of(plan, Some(sink.hub)),
             acp::SessionUpdate::UsageUpdate(usage) => {
                 // A step of a hundredth of the window is enough to move the meter.
                 let moved = self.context_sent.is_none_or(|(used, size)| {
@@ -328,7 +313,7 @@ impl ThreadSession {
         match event.notification.update {
             acp::SessionUpdate::CurrentModeUpdate(update)
                 if harness_acp::is_antigravity(&self.provider)
-                    && !self.matches_mode(&update.current_mode_id.0) =>
+                    && self.mode.as_deref() != Some(update.current_mode_id.0.as_ref()) =>
             {
                 Err(SessionError::Gate(
                     "Gemini left the verified permission mode.".into(),

@@ -149,11 +149,10 @@ async fn tell(app: &AppHandle, desk: &Desk, threads: &Arc<Threads>) {
 }
 
 /// Whether the project's chat hears of a finished thread, so the user hears it from there only.
-pub(crate) fn chat_tells(home: &std::path::Path, project: &str) -> bool {
+pub(crate) fn chat_tells(home: &std::path::Path, known: &Project) -> bool {
     let limit = harness_core::settings::load_from(&home.join("settings.json"))
         .map_or(0, |settings| settings.threads.project_turns);
-    store::get(home, project)
-        .is_ok_and(|known| !known.archived && !known.paused && known.own_turns < limit)
+    !known.archived && !known.paused && known.own_turns < limit
 }
 
 /// True when the chat has heard everything.
@@ -190,15 +189,6 @@ async fn tell_chat(
         })?;
     }
     told
-}
-
-/// Runs disk and network work away from the window's own threads.
-async fn aside<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command(async)]
@@ -257,7 +247,7 @@ pub async fn add_project_repository(
     github: Option<String>,
 ) -> Result<(), String> {
     let home = threads.deps().home;
-    aside(move || {
+    crate::aside(move || {
         let path = path.map(PathBuf::from);
         tools::add_repository(&home, &id, path.as_deref(), github.as_deref(), false)
     })
