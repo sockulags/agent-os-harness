@@ -16,10 +16,16 @@ pub(in crate::threads) fn listed(
     let Rows {
         entries, listed, ..
     } = &mut *cache;
-    for (_, row) in entries.values_mut() {
-        row.fold(&fold);
+    for entry in entries.values_mut() {
+        entry.row.fold(&fold);
     }
-    let rows = sidebar::sorted(entries.values().map(|(_, row)| row).collect());
+    let rows = sidebar::sorted(
+        entries
+            .values()
+            .filter(|entry| !entry.row.meta.archived)
+            .map(|entry| &entry.row)
+            .collect(),
+    );
     let listed = match listed {
         Some(listed) => listed,
         None => listed.insert(Listed::new(run()?)),

@@ -440,6 +440,8 @@ pub fn run() {
     };
     app.run(|handle, event| {
         if let RunEvent::ExitRequested { .. } = event {
+            // An installer may end the process.
+            threads::rows::saved::save_at_exit(handle);
             updates::install_pending(handle);
         }
     });

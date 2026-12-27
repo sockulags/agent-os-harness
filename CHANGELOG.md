@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- With hundreds of threads, the thread list shows sooner after Harness starts. It reads only the
+  conversations that changed since last time.
 - While an agent works, a phone downloads only the threads that changed, instead of the whole thread
   list at every step. With many threads this saves most of the data.
 - Long threads open much faster on a phone with a slow connection. Harness sends the newest messages
