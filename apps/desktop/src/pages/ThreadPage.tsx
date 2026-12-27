@@ -8,7 +8,7 @@ import { useHistoryWindow } from "./useHistoryWindow";
 import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { BackgroundWork } from "./Working";
-import { ProjectSheet, type ProjectPlace } from "./projects/place";
+import { ProjectSheet, type ProjectPlace, useAnswerHistory } from "./projects/place";
 import { fromChat, isNews, OpenThread } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
 import { SkillField, SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
@@ -51,7 +51,6 @@ import { ChoiceMenus } from "./ChoiceMenus";
 import { HistoryItem, Item, ThreadReplies } from "./ThreadItems";
 
 interface Props {
-  /** What the project around the thread adds to the page. */
   place?: ProjectPlace;
   focusComposer?: boolean;
   projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive" | "sendLater" | "providerUsage" | "refreshProviderUsage" | "folderTrouble">>;
@@ -145,6 +144,7 @@ export function ThreadPage({
   headerInset = false,
 }: Props) {
   const threadId = view.meta.id;
+  const answers = useAnswerHistory(place?.history, view.items);
   const recovery = useLaunchDelivery(threadId, submitMessage);
   const onSend = useMemo<Props["onSend"]>(() => recovery ? () => Promise.resolve(false) : submitMessage, [recovery, submitMessage]);
   const [asked, setAsked] = useState<{ worker: string } | null>(null);
@@ -320,14 +320,14 @@ export function ThreadPage({
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
-                  <OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}><WorkingTreeReview value={review ? () => review.show("Changes") : null}>{rows}</WorkingTreeReview></SkillNames.Provider></OpenThread.Provider>
+                  <OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}><WorkingTreeReview value={review ? () => review.show("Changes") : null}>{answers.insert(rows, first)}</WorkingTreeReview></SkillNames.Provider></OpenThread.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {drawnEnd !== null && <button type="button" ref={history.endSentinel} onClick={history.later}
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show later messages</button>}
               {/* What stands under the last message waits until that message is drawn. */}
               <div className={drawnEnd === null ? "contents" : "hidden"}>
-                {place?.questions?.(readHistory)}
+                {place?.questions?.(readHistory, answers.reply)}
               {told && failed && lastSent && (
                 <FailedTurn why={failed} provider={view.meta.provider} begun={Boolean(begun)} files={review?.data?.files.length ?? 0} onFiles={() => review?.show("Changes")}
                   onRetry={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}

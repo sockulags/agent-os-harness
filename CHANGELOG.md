@@ -8,6 +8,7 @@ What changed for the person using Harness, newest first. The app shows this file
 ## 0.21.8 · 2026-12-27
 
 - A thread can now verify what you wrote in project chat when you approve work or lift a pause. This helps it avoid asking you twice.
+- Answered questions stay with the project chat messages that raised them, even after you reopen the chat.
 
 ## 0.21.7 · 2026-12-27
 
