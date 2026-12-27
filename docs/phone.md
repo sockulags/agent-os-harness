@@ -13,6 +13,10 @@ stay on the computer. Only notifications, if you turn them on, pass through a pu
 3. Choose **Show QR code**, scan it with the phone's camera and open the link in Safari.
 4. Tap **Share**, then **Add to Home Screen**. Open Harness from there and tap **Connect**.
 
+If the Home Screen app says **Pair this phone** or the code has expired, show a new code on
+the computer. Tap **Scan QR code** inside Harness, allow camera access, scan and tap **Connect**.
+The camera reads the code on the phone. Only codes for this Harness address work.
+
 Use the Home Screen app when you travel. Safari may forget a browser tab's pairing after a week
 without use, and pairing again needs a code from the computer.
 

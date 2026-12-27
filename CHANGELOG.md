@@ -5,6 +5,10 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.21.4 · 2026-12-27
+
+- Scan a fresh QR code inside Harness on your phone if the Home Screen app opens without a pairing code or the previous code has expired.
+
 ## 0.21.3 · 2026-12-27
 
 - Archived copies keep ignored files like .env outside target and node_modules. When removing a
