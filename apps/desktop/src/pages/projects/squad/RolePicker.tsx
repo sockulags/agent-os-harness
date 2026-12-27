@@ -63,7 +63,6 @@ export function RolePicker({ projectDefaults, title, defaults, initial, members,
       setEdit(undefined);
       return;
     }
-    if (!confirm && removed.length) return ask(true);
     pending(true);
     fail("");
     try {
@@ -82,12 +81,12 @@ export function RolePicker({ projectDefaults, title, defaults, initial, members,
     <DialogContent className={cn(WINDOW, "bg-stone-50! dark:bg-[#131817]! flex max-h-[min(94dvh,94%)] w-full max-w-md flex-col overflow-y-auto rounded-3xl p-5 font-heading max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]")}>
       <div className="mx-auto mb-4 h-1 w-12 shrink-0 rounded-full bg-muted-foreground/60 sm:hidden" />
       <div className="flex items-center justify-between gap-2">
-        <DialogTitle className="text-2xl">{confirm ? "Remove from this task?" : edit ? original ? "Edit role" : "Add role" : projectDefaults ? "Project roles" : "Roles for this task"}</DialogTitle>
+        <DialogTitle className="text-2xl">{confirm ? "Remove from this task?" : edit ? original ? "Edit role" : "Add role" : projectDefaults ? "Project roles" : members ? "Roles for next task" : "Roles for this task"}</DialogTitle>
         <button className={cn(accent, "min-h-10")} disabled={busy} onClick={() => edit ? setEdit(undefined) : close()}>{edit || confirm ? "Cancel" : "Close"}</button>
       </div>
       <p className="mt-1 mb-5 line-clamp-2 shrink-0 text-sm wrap-anywhere text-muted-foreground">{original ? original.name + " / " + original.task : title}</p>
       <form className="grid min-w-0 grid-cols-1 gap-5" onSubmit={e => { e.preventDefault(); void submit(); }}>
-        {confirm ? <p className="wrap-anywhere">{removed.map(m => m.role.name).join(", ") || "Current threads"} will continue separately. Their work and previous replies will stay in the project.</p> :
+        {confirm ? <p className="wrap-anywhere">Only the original task will change. {removed.map(m => m.role.name).join(", ") || "Current threads"} will continue separately. Their work and previous replies will stay in the project.</p> :
           edit ? <>
             <label className="font-semibold">Name<Input className="mt-2 h-12 font-normal" maxLength={40} required value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} /></label>
             <fieldset className="grid grid-cols-4 gap-3">
@@ -114,7 +113,7 @@ export function RolePicker({ projectDefaults, title, defaults, initial, members,
                 className="min-h-10 rounded-lg font-medium text-muted-foreground aria-pressed:bg-teal-600/20 aria-pressed:text-foreground">{label}</button>)}
             </div>}
             <div>
-              <p className={cn(accent, "text-sm font-semibold")}>{projectDefaults ? "Select the roles Squad can suggest" : members ? "Assigned roles" : manual ? "Choose up to 8 roles" : selected.length ? "Suggested for this task" : "The project agent can handle this alone"}</p>
+              <p className={cn(accent, "text-sm font-semibold")}>{projectDefaults ? "Select the roles Squad can suggest" : members ? "Use roles from this task" : manual ? "Choose up to 8 roles" : selected.length ? "Suggested for this task" : "The project agent can handle this alone"}</p>
               {roles.map(role => <div key={role.id} className="flex min-h-17 items-center border-b border-foreground/15">
                 <button type="button" className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left" disabled={busy || (chosen.length >= 8 && !chosen.includes(role.id))} onClick={() => setEdit(role)}>
                   <Animal role={role} />
@@ -129,11 +128,12 @@ export function RolePicker({ projectDefaults, title, defaults, initial, members,
               <button type="button" disabled={busy || chosen.length >= 8} className={cn(accent, "mt-2 flex min-h-11 items-center gap-1 font-semibold disabled:opacity-50")}
                 onClick={() => setEdit({ id: crypto.randomUUID(), animal: "rabbit", name: "", task: "" })}><IconPlus className="size-4" />Add role</button>
             </div>
-            {members && <p className="text-sm text-muted-foreground">Changes apply to future work. New roles are available on the next turn.</p>}
-            {projectDefaults ? <p className="text-sm text-muted-foreground">Changes apply to new tasks. Unchecked roles will be removed from project defaults.</p> : <label className="flex min-h-10 items-center gap-3 text-sm"><input className="size-5 accent-teal-600" type="checkbox" disabled={busy} checked={saveDefault} onChange={e => save(e.target.checked)} />Save selected roles as project defaults{!members && " when sent"}</label>}
+            {members && <p className="text-sm text-muted-foreground">These choices apply to your next task. Sent tasks keep their roles.</p>}
+            {projectDefaults ? <p className="text-sm text-muted-foreground">Changes apply to new tasks. Unchecked roles will be removed from project defaults.</p> : <label className="flex min-h-10 items-center gap-3 text-sm"><input className="size-5 accent-teal-600" type="checkbox" disabled={busy} checked={saveDefault} onChange={e => save(e.target.checked)} />Save selected roles as project defaults when sent</label>}
           </>}
         {error && <p role="alert" className="text-sm wrap-anywhere text-destructive">{error}</p>}
-        <button className={action} disabled={busy || (!!edit && !valid)}>{confirm ? "Let work continue separately" : edit ? projectDefaults ? "Apply changes" : "Apply to this task" : projectDefaults ? "Save project defaults" : selected.length ? "Use " + countRoles(selected.length) : "Use project agent only"}</button>
+        {!edit && !confirm && removed.length > 0 && <button type="button" className={accent} disabled={busy} onClick={() => ask(true)}>Detach from original task…</button>}
+        <button className={action} disabled={busy || (!!edit && !valid)}>{confirm ? "Let work continue separately" : edit ? projectDefaults || members ? "Apply changes" : "Apply to this task" : projectDefaults ? "Save project defaults" : selected.length ? "Use " + countRoles(selected.length) : "Use project agent only"}</button>
       </form>
     </DialogContent>
   </Dialog>;

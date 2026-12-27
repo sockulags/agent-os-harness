@@ -42,6 +42,7 @@ fn relay(text: &str, route: Option<&decisions::Route>) -> String {
 /// A thread the chat wants started. The app gives it the chat's trust level.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Start {
+    pub squad: Option<(String, String)>,
     pub project: String,
     pub chat: String,
     pub folder: PathBuf,

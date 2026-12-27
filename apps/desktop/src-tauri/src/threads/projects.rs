@@ -90,7 +90,16 @@ impl Threads {
             .map_err(|error| error.to_string())?;
         let controls = self.adopt(session).await;
         self.align_trust(&id, trust).await?;
-        self.run_turn_with(controls, brief, Vec::new())?;
+        let home = &self.deps().home;
+        if let Some((assignment, role)) = &asked.squad {
+            store::squad::bind(home, &asked.project, assignment, role, &id)?;
+        }
+        if let Err(error) = self.run_turn_with(controls, brief, Vec::new()) {
+            if let Some((assignment, role)) = &asked.squad {
+                store::squad::enqueue_failed(home, &asked.project, assignment, role, &id)?;
+            }
+            return Err(error);
+        }
         drop(slot);
         Ok(id)
     }

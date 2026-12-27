@@ -408,12 +408,11 @@ pub async fn send_message(
     threads
         .send_now(id, message, attachments.unwrap_or_default(), other, None)
         .await?;
-    if let Some(submission) = submission {
-        submission.accepted()?;
-    }
+    let receipt = submission.map(Submission::accepted).transpose();
     if let Some(pending) = pending {
         pending.commit();
     }
+    receipt?;
     Ok(())
 }
 
