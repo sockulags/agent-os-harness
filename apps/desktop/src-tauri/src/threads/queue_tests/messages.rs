@@ -48,10 +48,12 @@ async fn test_threads() -> (tempfile::TempDir, SessionDeps, Threads) {
 
 mod admission_cost;
 mod later;
+mod listing;
 mod performance;
 mod projects;
 mod recency;
 mod running_rows;
+mod saved_rows;
 mod waking;
 
 #[tokio::test]

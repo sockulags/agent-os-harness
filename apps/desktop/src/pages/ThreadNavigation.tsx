@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import type { ThreadItem } from "@/contracts/ThreadItem";
 import { bookmarkId, type Filter, filters, itemText, matches, rowAfter, threadEntries } from "./threadSearch";
 import { hasOpenQuestion } from "./work-status";
+import { useWhole } from "./earlierHistory";
 
 const draftEvent = "harness-draft-changed";
 export function appendDraft(thread: string, text: string, prepend = false) {
@@ -111,8 +112,10 @@ function Find({ navigation, items, content, history, told, onNavigate }: Props) 
   const [texts] = useState(() => new WeakMap<ThreadItem, string>());
   const needle = query.trim().toLowerCase();
   const searching = filter !== "All" || !!needle;
+  // Counts and order are right only with every message here.
+  const loading = useWhole(items, true);
   const { ids } = navigation.bookmarks;
-  const entries = useMemo(() => searching ? threadEntries(told ? items.slice(0, -1) : items) : [], [items, told, searching]);
+  const entries = useMemo(() => searching && !loading ? threadEntries(told ? items.slice(0, -1) : items) : [], [items, told, searching, loading]);
   const hits = useMemo(() => entries.filter((entry) => {
     if (!matches(entry, filter, ids)) return false;
     if (!needle) return true;
@@ -172,7 +175,7 @@ function Find({ navigation, items, content, history, told, onNavigate }: Props) 
         </select>
         <div className="flex items-center gap-1 @max-[30rem]/history:gap-0">
           <span className="mr-auto px-1 whitespace-nowrap text-muted-foreground tabular-nums" aria-live="polite">
-            {searching && (count ? `${current + 1} of ${count}` : "No matches")}
+            {loading ? "Loading older messages…" : searching && (count ? `${current + 1} of ${count}` : "No matches")}
           </span>
           <Button variant="ghost" size="icon-sm" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!count} onClick={() => move(-1)}><IconChevronUp /></Button>
           <Button variant="ghost" size="icon-sm" aria-label="Next match" title="Next match (Enter)" disabled={!count} onClick={() => move(1)}><IconChevronDown /></Button>

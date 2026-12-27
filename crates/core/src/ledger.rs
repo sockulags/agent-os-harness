@@ -166,8 +166,10 @@ fn unreadable(error: &LedgerError) {
 
 mod create;
 mod follow;
+mod mark;
 mod search;
 pub use follow::Followed;
+pub use mark::LedgerMark;
 
 fn new_id(created_at: &str) -> String {
     let stamp: String = created_at[..19]

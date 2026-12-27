@@ -124,6 +124,18 @@ same ledger and serializing either a full view or an update. This excludes Tauri
 transport, authorization of media, provider work and rendering. The default test
 asserts a size bound and reconstruction after a missed revision without timing CI.
 
+## Thread list transfer
+
+The host gives every row the revision at which it last differed, by comparing the
+whole sorted list with the one before. A page names the run of the app and the
+revision it holds, and gets the rows and removals after that, each row with its
+place in the finished list. The host keeps no state per viewer, so a lost answer or
+a second viewer cannot leave a gap. A restart changes the run, which gives the
+whole list. The page checks the base and the number of rows, and otherwise reads
+everything once more. The first read, a reconnect, a failed read and a refresh
+after an action always send the whole list. A page from an earlier release sends no
+version and gets plain rows. A page that gets plain rows does not name a version.
+
 ## Local transfer measurement, 2026-12-16
 
 A Linux development build of 0.8.1 (`c79f79b`) and the U149 desktop

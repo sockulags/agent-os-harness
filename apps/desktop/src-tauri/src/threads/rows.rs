@@ -3,6 +3,7 @@ use harness_contracts::ThreadStatus;
 use harness_core::ledger::{Followed, ThreadStore};
 use std::collections::{HashMap, VecDeque};
 
+pub(crate) mod saved;
 pub mod search;
 
 impl RowKey {
@@ -36,7 +37,7 @@ impl RowKey {
         };
         Ok((
             Self {
-                length: store.ledger_len(id).unwrap_or(0),
+                ledger: store.ledger_mark(id).unwrap_or_default(),
                 running,
                 plan_revision,
                 idle,
@@ -55,10 +56,45 @@ impl RowKey {
     }
 }
 
+struct Entry {
+    key: RowKey,
+    row: ThreadRow,
+    /// What the ledger alone says, before the queue and the run's state.
+    status: ThreadStatus,
+    last_message_at: Option<String>,
+    /// The end of the ledger the row was read from. None for a row that must not be saved.
+    end: Option<u64>,
+}
+
+impl Entry {
+    fn new(key: RowKey, row: ThreadRow, end: Option<u64>) -> Self {
+        Self {
+            key,
+            status: row.status,
+            last_message_at: row.last_message_at.clone(),
+            row,
+            end,
+        }
+    }
+
+    /// Puts what the ledger does not say on top of what it does.
+    fn refresh(&mut self, sent: Option<String>, fold_before: &str) {
+        self.row.status = self.status;
+        self.key.apply(&mut self.row);
+        // A message can enter the queue without a new ledger entry. Use its original
+        // submit time even after the lead picks it up in a later batch.
+        self.row.last_message_at = sent.or_else(|| self.last_message_at.clone());
+        self.row.fold(fold_before);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Rows {
-    entries: HashMap<String, (RowKey, ThreadRow)>,
+    entries: HashMap<String, Entry>,
+    listed: Option<harness_core::thread_list::Listed>,
     complete: bool,
+    /// Rows from the last run that no thread has claimed yet. None until the first list.
+    saved: Option<HashMap<String, saved::SavedRow>>,
     // Try the last owner of each recent folder first. Never cache absence
     // or a decision to reuse a checkout.
     recent: VecDeque<(std::path::PathBuf, String)>,
@@ -82,6 +118,19 @@ impl Rows {
         self.running.len()
     }
 
+    /// Every row, archived ones too, in a fixed order.
+    #[cfg(test)]
+    pub(super) fn all(&self) -> Vec<ThreadRow> {
+        let mut rows: Vec<_> = self.entries.values().map(|e| e.row.clone()).collect();
+        rows.sort_by(|a, b| a.meta.id.cmp(&b.meta.id));
+        rows
+    }
+
+    #[cfg(test)]
+    pub(super) fn ignore_saved(&mut self) {
+        self.saved = Some(HashMap::new());
+    }
+
     fn take_owner(&mut self, project: &std::path::Path) -> Option<(std::path::PathBuf, String)> {
         let index = self.recent.iter().position(|(path, _)| path == project)?;
         self.recent.remove(index)
@@ -93,7 +142,7 @@ impl Rows {
         meta: ThreadMeta,
         key: &RowKey,
         fold_before: &str,
-    ) -> ThreadRow {
+    ) -> (ThreadRow, Option<u64>) {
         let id = meta.id.clone();
         #[cfg(test)]
         {
@@ -101,8 +150,14 @@ impl Rows {
         }
         if !key.running {
             self.running.remove(&id);
-            let entries = store.entries(&id).unwrap_or_default();
-            return sidebar::row(meta, &entries, key.plan_revision, false, fold_before);
+            // Before the ledger, so a line added in between never counts as seen.
+            let end = store.ledger_end(&id, key.ledger.length).ok();
+            let (entries, end) = match store.entries(&id) {
+                Ok(entries) => (entries, end),
+                Err(_) => (Vec::new(), None),
+            };
+            let row = sidebar::row(meta, &entries, key.plan_revision, false, fold_before);
+            return (row, end);
         }
         let followed = self.running.entry(id.clone()).or_default();
         let row = {
@@ -110,7 +165,7 @@ impl Rows {
             sidebar::row(meta, entries, key.plan_revision, true, fold_before)
         };
         followed.trim(sidebar::trim);
-        row
+        (row, None)
     }
 
     fn update(
@@ -123,36 +178,41 @@ impl Rows {
         let (mut key, sent) = RowKey::read(threads, store, &meta.id)?;
         key.done_through = meta.done_through;
         let id = meta.id.clone();
-        if let Some((cached, row)) = self.entries.get_mut(&id)
-            && *cached == key
+        if let Some(entry) = self.entries.get_mut(&id)
+            && entry.key == key
+            && entry.row.meta.created_at == meta.created_at
         {
-            row.meta = meta;
+            entry.row.meta = meta;
+        } else if let Some(entry) = self.restore(store, &meta, key) {
+            self.entries.insert(id.clone(), entry);
         } else {
-            let mut row = self.read(store, meta, &key, fold_before);
-            key.apply(&mut row);
+            let (mut row, end) = self.read(store, meta, &key, fold_before);
             if let Some(workers) = &mut row.active_workers
                 && let Some(live) = threads.controls(&id)
             {
                 workers.extend(live.canceller.active_helpers());
             }
-            self.entries.insert(id.clone(), (key, row));
+            if end.is_some() {
+                threads.saved_rows.changed();
+            }
+            self.entries.insert(id.clone(), Entry::new(key, row, end));
         }
-        let row = &mut self.entries.get_mut(&id).expect("row loaded").1;
-        // A message can enter the queue without a new ledger entry. Use its original
-        // submit time even after the lead picks it up in a later batch.
-        if let Some(sent) = sent {
-            row.last_message_at = Some(sent);
-        }
-        row.fold(fold_before);
-        Ok(row)
+        let entry = self.entries.get_mut(&id).expect("row loaded");
+        entry.refresh(sent, fold_before);
+        Ok(&entry.row)
     }
 }
 
+#[cfg(test)]
 pub(super) fn thread_rows(threads: &Threads) -> Result<Vec<ThreadRow>, String> {
     changed_rows(threads, &[])
 }
 
-pub(super) fn changed_rows(threads: &Threads, ids: &[String]) -> Result<Vec<ThreadRow>, String> {
+type Refreshed<'a> = (std::sync::MutexGuard<'a, Rows>, String);
+
+/// The rows after reading these threads again, or every thread when none is named, and the time
+/// before which rows fold.
+fn refreshed<'a>(threads: &'a Threads, ids: &[String]) -> Result<Refreshed<'a>, String> {
     let deps = threads.deps();
     let store = deps.store();
     let fold = sidebar::fold_before(
@@ -180,19 +240,37 @@ pub(super) fn changed_rows(threads: &Threads, ids: &[String]) -> Result<Vec<Thre
     } else {
         let metas = store.list().map_err(|error| error.to_string())?;
         let present: std::collections::HashSet<_> = metas.iter().map(|m| &m.id).collect();
+        let known = cache.entries.len();
         cache.entries.retain(|id, _| present.contains(id));
+        if cache.entries.len() < known {
+            threads.saved_rows.changed();
+        }
+        if cache.saved.is_none() {
+            cache.saved = Some(threads.saved_rows.load());
+        }
         cache.running.retain(|id, _| present.contains(id));
         for meta in metas {
             cache.update(threads, &store, meta, &fold)?;
         }
+        // What is left belongs to threads that are gone.
+        if let Some(left) = &mut cache.saved
+            && !std::mem::take(left).is_empty()
+        {
+            threads.saved_rows.changed();
+        }
     }
     cache.complete = true;
+    Ok((cache, fold))
+}
+
+pub(super) fn changed_rows(threads: &Threads, ids: &[String]) -> Result<Vec<ThreadRow>, String> {
+    let (cache, fold) = refreshed(threads, ids)?;
     let rows = cache
         .entries
         .values()
-        .filter(|(_, row)| !row.meta.archived)
-        .map(|(_, row)| {
-            let mut row = row.clone();
+        .filter(|entry| !entry.row.meta.archived)
+        .map(|entry| {
+            let mut row = entry.row.clone();
             row.fold(&fold);
             row
         })
@@ -257,6 +335,9 @@ pub(super) fn visit_rows(
     }
     Ok(())
 }
+
+mod listing;
+pub(super) use listing::listed;
 
 #[tauri::command]
 pub async fn mark_thread(

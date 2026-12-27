@@ -124,11 +124,14 @@ pub async fn delete_thread(threads: Shared<'_>, id: String) -> Result<(), String
             close_session(&threads, &id).await;
         }
         let home = home.clone();
+        let threads = Arc::clone(&threads);
         crate::aside(move || {
             if archived {
                 copies::retire_for(&home, &id)?;
             }
-            harness_core::storage::delete_thread(&home, &id)
+            harness_core::storage::delete_thread(&home, &id)?;
+            rows::saved::forget(&threads, &id);
+            Ok(())
         })
         .await?;
     }

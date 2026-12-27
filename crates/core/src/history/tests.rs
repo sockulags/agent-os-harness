@@ -1,7 +1,7 @@
 use super::*;
 use harness_contracts::{LedgerEntry, Role, RunState, ThreadEvent, ThreadMeta};
 
-fn items(s: &str) -> Vec<ThreadItem> {
+pub(super) fn items(s: &str) -> Vec<ThreadItem> {
     s.chars()
         .map(|c| ThreadItem::Error {
             message: c.to_string(),
@@ -10,7 +10,7 @@ fn items(s: &str) -> Vec<ThreadItem> {
 }
 
 /// A thread with one letter per item, and its workers as id and transcript.
-fn view(id: &str, main: &str, workers: &[(&str, &str)]) -> ThreadView {
+pub(super) fn view(id: &str, main: &str, workers: &[(&str, &str)]) -> ThreadView {
     let meta = ThreadMeta {
         id: id.into(),
         ..ThreadMeta::default()
@@ -46,7 +46,7 @@ struct Viewer(Option<(u32, ThreadView)>);
 impl Viewer {
     fn ask(&self, cache: &mut HistoryCache, now: &ThreadView) -> ThreadUpdate {
         let known = self.0.as_ref().filter(|(_, v)| v.meta.id == now.meta.id);
-        cache.update(known.map(|(revision, _)| *revision), now.clone())
+        cache.update(known.map(|(revision, _)| *revision), None, now.clone())
     }
     fn receive(&mut self, update: ThreadUpdate) {
         let ThreadUpdate {
@@ -55,7 +55,9 @@ impl Viewer {
             main,
             workers,
             mut view,
+            part,
         } = update;
+        assert_eq!(part, None);
         let old = base.map(|base| {
             let (revision, old) = self.0.take().unwrap();
             assert_eq!((base, &old.meta.id), (revision, &view.meta.id));
@@ -186,24 +188,24 @@ fn copies_are_bounded_by_size_and_the_open_thread_always_stays() {
         };
         view
     };
-    cache.update(None, view("small", "abc", &[]));
-    cache.update(None, huge("one"));
+    cache.update(None, None, view("small", "abc", &[]));
+    cache.update(None, None, huge("one"));
     assert_eq!(cache.threads.len(), 2);
-    cache.update(None, huge("two"));
+    cache.update(None, None, huge("two"));
     let held = |cache: &HistoryCache| -> Vec<String> {
         cache.threads.iter().map(|t| t.thread.clone()).collect()
     };
     assert_eq!(held(&cache), ["two"]);
     let mut larger = huge("two");
     larger.items.extend(huge("two").workers.remove(0).items);
-    let before = cache.update(None, larger.clone());
+    let before = cache.update(None, None, larger.clone());
     assert!(cache.threads[0].bytes > BYTES);
     assert_eq!(
-        cache.update(Some(before.revision), larger).base,
+        cache.update(Some(before.revision), None, larger).base,
         Some(before.revision)
     );
     // Replaced and removed text no longer counts.
-    cache.update(None, view("two", "abc", &[]));
+    cache.update(None, None, view("two", "abc", &[]));
     assert_eq!(cache.threads[0].bytes, size(&items("abc")));
 }
 
