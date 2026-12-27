@@ -61,15 +61,7 @@ async fn check_graph_retry_provider(original: &str, allowed: &str) {
         .unwrap();
     let failed = workers.wait(std::slice::from_ref(&later.id)).await;
     assert_eq!(failed[0].as_ref().unwrap().state, WorkerState::Failed);
-    let blocker = workers.delegate("verifier", "wait").unwrap();
-    let running = workers
-        .wait_until(
-            std::slice::from_ref(&blocker.id),
-            Duration::from_secs(10),
-            |rows| rows[0].as_ref().unwrap().state == WorkerState::Running,
-        )
-        .await;
-    assert_eq!(running[0].as_ref().unwrap().state, WorkerState::Running);
+    let blocker = world::block_slot(workers, "verifier").await;
     let queued = workers.restart(&later.id, None).unwrap();
     assert_eq!(queued.provider, "fake");
     assert_eq!(queued.state, WorkerState::Queued);
@@ -119,16 +111,7 @@ async fn missing_picker_models_block_retries_until_an_offered_id_is_allowed() {
         rows[0].as_ref().unwrap().ran_on.as_deref(),
         Some("standard")
     );
-    let folder = world.project.join(".harness");
-    std::fs::create_dir_all(&folder).unwrap();
-    let keep = |models: &[&str]| {
-        std::fs::write(
-            folder.join("settings.json"),
-            json!({"pickers":{"fake":{"models":models}}}).to_string(),
-        )
-        .unwrap()
-    };
-    keep(&["gone"]);
+    world.keep_models(&["gone"]);
     let error = workers.restart(&first.id, None).unwrap_err();
     assert!(error.contains("None of the configured models"), "{error}");
     assert_eq!(workers.all().len(), 1);
@@ -137,7 +120,7 @@ async fn missing_picker_models_block_retries_until_an_offered_id_is_allowed() {
             .override_provider("reader", Some("fake".into()))
             .is_err()
     );
-    keep(&["gone", "standard"]);
+    world.keep_models(&["gone", "standard"]);
     workers
         .override_provider("reader", Some("fake".into()))
         .unwrap();
@@ -148,18 +131,10 @@ async fn missing_picker_models_block_retries_until_an_offered_id_is_allowed() {
         rows[0].as_ref().unwrap().report.as_deref(),
         Some("model: standard")
     );
-    let blocker = workers.delegate("reader", "wait").unwrap();
-    let running = workers
-        .wait_until(
-            std::slice::from_ref(&blocker.id),
-            Duration::from_secs(10),
-            |rows| rows[0].as_ref().unwrap().state == WorkerState::Running,
-        )
-        .await;
-    assert_eq!(running[0].as_ref().unwrap().state, WorkerState::Running);
+    let blocker = world::block_slot(workers, "reader").await;
     let queued = workers.restart(&first.id, None).unwrap();
     assert_eq!(queued.state, WorkerState::Queued);
-    keep(&["gone"]);
+    world.keep_models(&["gone"]);
     workers.stop(&blocker.id).unwrap();
     let rows = workers.wait(std::slice::from_ref(&queued.id)).await;
     assert_eq!(rows[0].as_ref().unwrap().state, WorkerState::Failed);
@@ -202,13 +177,7 @@ async fn retained_model_id_cannot_be_replaced_by_another_models_display_name() {
     let first = workers.delegate("reader", "which model").unwrap();
     let rows = workers.wait(std::slice::from_ref(&first.id)).await;
     assert_eq!(rows[0].as_ref().unwrap().ran_on.as_deref(), Some("strong"));
-    let folder = world.project.join(".harness");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(
-        folder.join("settings.json"),
-        r#"{"pickers":{"fake":{"models":["standard"]}}}"#,
-    )
-    .unwrap();
+    world.keep_models(&["standard"]);
     let error = workers.restart(&first.id, None).unwrap_err();
     assert!(error.contains("strong"), "{error}");
     assert_eq!(workers.all().len(), 1);
@@ -258,20 +227,10 @@ async fn same_model_retry_refuses_a_model_removed_after_the_first_run() {
     std::fs::write(&marker, "retired").unwrap();
     let retry = workers.restart(&first.id, None).unwrap();
     let rows = workers.wait(std::slice::from_ref(&retry.id)).await;
-    let refused = rows[0].as_ref().unwrap();
-    assert_eq!(refused.state, WorkerState::Failed, "{:?}", refused.report);
-    assert!(
-        refused
-            .report
-            .as_deref()
-            .unwrap()
-            .contains("No prompt sent")
-    );
-    assert!(
-        !world
-            .entries(&session)
-            .iter()
-            .any(|e| matches!(&e.event,ThreadEvent::WorkerStarted{worker,..} if worker==&retry.id))
+    world::assert_no_prompt(
+        rows[0].as_ref().unwrap(),
+        &retry.id,
+        &world.entries(&session),
     );
     workers
         .override_provider("reader", Some("other".into()))
@@ -323,20 +282,10 @@ async fn explicit_retry_model_is_checked_against_the_new_provider_before_prompti
     );
     let stale = workers.restart(&first.id, Some("retired".into())).unwrap();
     let rows = workers.wait(std::slice::from_ref(&stale.id)).await;
-    let refused = rows[0].as_ref().unwrap();
-    assert_eq!(refused.state, WorkerState::Failed);
-    assert!(
-        refused
-            .report
-            .as_deref()
-            .unwrap()
-            .contains("No prompt sent")
-    );
-    assert!(
-        !world
-            .entries(&session)
-            .iter()
-            .any(|e| matches!(&e.event,ThreadEvent::WorkerStarted{worker,..} if worker==&stale.id))
+    world::assert_no_prompt(
+        rows[0].as_ref().unwrap(),
+        &stale.id,
+        &world.entries(&session),
     );
     let valid = workers.restart(&first.id, Some("standard".into())).unwrap();
     let running = workers

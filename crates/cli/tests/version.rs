@@ -14,10 +14,13 @@ fn version_prints_the_workspace_version() {
 }
 
 #[test]
-fn unknown_arguments_exit_with_usage() {
-    let out = Command::new(env!("CARGO_BIN_EXE_harness"))
-        .output()
-        .expect("harness runs");
-    assert_eq!(out.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("usage"));
+fn missing_or_unknown_arguments_exit_with_usage() {
+    for arg in [None, Some("--unknown")] {
+        let out = Command::new(env!("CARGO_BIN_EXE_harness"))
+            .args(arg)
+            .output()
+            .expect("harness runs");
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("usage"));
+    }
 }

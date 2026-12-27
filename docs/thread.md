@@ -409,9 +409,10 @@ messages or the thread creation time if no message was recorded.
 
 ## Model, effort and permissions
 
-One button under the message field says all three and opens them in one menu, which stays open while you
-change several. A new thread starts with what you picked last. **Full** counts for one thread only: the
-next one starts with your default again. So does a new default under **Settings → Permissions**.
+Under the message field, open the model, effort or permissions menu to change that setting.
+Effort appears when the provider offers levels. A new thread starts with your last choices.
+**Full** applies to one thread only. The next thread uses your default permissions again.
+Changing the default under **Settings → Permissions** also resets the remembered choice.
 
 ## Changes, evidence and background work
 
@@ -422,8 +423,8 @@ blocked. The button is there only when one of them has something to show. The th
 thread's header hold the rest: its pull requests and issues, its folder, the preview, search in the
 thread, running it again, and the summary when the thread has recorded one.
 
-Between turns, the line under the last reply names what still runs. A command the agent left running,
-such as a dev server, is shown by its own name and is not counted as an agent.
+Between turns, the line under the last reply counts background commands and agents separately.
+Background commands such as development servers do not count as plan steps.
 
 ## Archived threads and disk use
 

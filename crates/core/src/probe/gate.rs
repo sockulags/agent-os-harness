@@ -7,15 +7,19 @@ use harness_acp::schema as acp;
 use harness_acp::{Gate, GateDecision, GateFuture, GateRequest};
 use harness_contracts::CheckStatus;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub(super) enum Policy {
+    #[default]
     AllowAll,
     RefuseAll,
     RefuseFile(String),
-    Challenge { file: String, command: bool },
+    Challenge {
+        file: String,
+        command: bool,
+    },
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(super) struct GateState {
     pub(super) policy: Policy,
     pub(super) permissions: usize,
@@ -74,16 +78,7 @@ impl ProbeGate {
     }
 
     pub(super) fn new() -> Self {
-        Self(Arc::new(Mutex::new(GateState {
-            policy: Policy::AllowAll,
-            permissions: 0,
-            rejected: 0,
-            denied_writes: 0,
-            matched: false,
-            refused_edit: false,
-            refused_switch: false,
-            client_writes: 0,
-        })))
+        Self(Arc::default())
     }
 
     pub(super) fn state(&self) -> std::sync::MutexGuard<'_, GateState> {
@@ -94,15 +89,10 @@ impl ProbeGate {
 
     /// Sets the policy and clears the counters for the next check.
     pub(super) fn reset(&self, policy: Policy) {
-        let mut state = self.state();
-        state.policy = policy;
-        state.permissions = 0;
-        state.rejected = 0;
-        state.denied_writes = 0;
-        state.matched = false;
-        state.refused_edit = false;
-        state.refused_switch = false;
-        state.client_writes = 0;
+        *self.state() = GateState {
+            policy,
+            ..Default::default()
+        };
     }
 }
 

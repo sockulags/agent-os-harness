@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { Trust } from "./contracts/Trust";
 import { remoteApi } from "./remote/api";
 import { remoteHost } from "./remote/host";
 
@@ -42,8 +43,8 @@ function connected(reload = () => {}) {
 it("runs commands with the header other sites cannot send, and passes on refusals", async () => {
   const { remote } = connected();
   const api = remoteApi(remote);
-  fetching.mockResolvedValueOnce(Response.json("Standard"));
-  await expect(api.defaultTrust()).resolves.toBe("Standard");
+  fetching.mockResolvedValueOnce(Response.json("standard" satisfies Trust));
+  await expect(api.defaultTrust()).resolves.toBe("standard");
   const [url, options] = fetching.mock.calls[0]!;
   expect(url).toBe("/api/call/default_trust");
   expect(options?.headers).toMatchObject({ "x-harness": "p1" });

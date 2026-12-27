@@ -39,6 +39,9 @@ fn query(pending: &Pending, key: &Path, read: impl FnOnce() -> Option<PathBuf>) 
 mod tests {
     use super::*;
     use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    const LIMIT: Duration = Duration::from_secs(5);
 
     #[test]
     fn concurrent_discovery_shares_only_in_flight_work() {
@@ -51,13 +54,18 @@ mod tests {
             let first = s.spawn(move || {
                 query(local, source, || {
                     started.send(()).unwrap();
-                    release.recv().unwrap();
+                    release.recv_timeout(LIMIT).unwrap();
                     Some("one".into())
                 })
             });
-            reading.recv().unwrap();
+            reading.recv_timeout(LIMIT).unwrap();
             let second = s.spawn(|| query(&pending, source, || panic!("repeated discovery")));
+            let start = Instant::now();
             while Arc::strong_count(&pending.lock().unwrap()[source]) < 3 {
+                assert!(
+                    start.elapsed() < LIMIT,
+                    "second query did not share the probe"
+                );
                 std::thread::yield_now();
             }
             assert_eq!(query(&pending, Path::new("different"), || None), None);

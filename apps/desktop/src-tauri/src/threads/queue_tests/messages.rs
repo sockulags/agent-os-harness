@@ -8,13 +8,17 @@ fn message(text: &str) -> Queued {
     }
 }
 
+fn thread(deps: &SessionDeps, title: &str) -> String {
+    let made = deps.store().create(title, "fake", None).unwrap();
+    made.meta().id.clone()
+}
+
 async fn test_threads() -> (tempfile::TempDir, SessionDeps, Threads) {
     let home = tempfile::tempdir().unwrap();
     let work = home.path().join("skills/work");
     std::fs::create_dir_all(&work).unwrap();
     std::fs::write(work.join("SKILL.md"), "# Work").unwrap();
     let mut settings = Settings::default();
-    assert_eq!(settings.threads.max_parallel, 3);
     settings.agent_os.path = Some(home.path().display().to_string());
     settings.threads.max_parallel = 2;
     std::fs::write(
@@ -72,11 +76,11 @@ async fn busy_view_uses_the_new_run_before_its_first_save() {
     let controls = threads
         .adopt(ThreadSession::open(deps.clone(), &id).unwrap())
         .await;
-    assert_eq!(open_view(&threads, id.clone()).await.unwrap().plan.len(), 1);
+    assert_eq!(read_view(&threads, id.clone()).unwrap().plan.len(), 1);
     controls.scheduled.store(true, Ordering::SeqCst);
     let held = controls.session.lock().await;
     controls.hub.open_new_run().unwrap();
-    let busy = open_view(&threads, id.clone()).await.unwrap();
+    let busy = read_view(&threads, id.clone()).unwrap();
     assert!(busy.turn_running);
     assert!(
         busy.plan.is_empty(),
@@ -86,7 +90,7 @@ async fn busy_view_uses_the_new_run_before_its_first_save() {
     assert_eq!(busy.run.plan_revision, controls.hub.plan_revision());
     assert_eq!(thread.run_state().unwrap().unwrap().plan_revision, 2);
     drop(held);
-    let unlocked = open_view(&threads, id).await.unwrap();
+    let unlocked = read_view(&threads, id).unwrap();
     assert_eq!(busy.plan, unlocked.plan);
     assert_eq!(busy.run, unlocked.run);
 }
@@ -336,13 +340,7 @@ fn switching_threads_preserves_paused_messages_without_crossing_projects() {
 #[tokio::test]
 async fn another_owner_rejects_activation_before_scheduling() {
     let (_home, deps, threads) = test_threads().await;
-    let id = deps
-        .store()
-        .create("owned", "fake", None)
-        .unwrap()
-        .meta()
-        .id
-        .clone();
+    let id = thread(&deps, "owned");
     let owner = ThreadSession::open_owned(deps, &id).unwrap();
     assert!(threads.activate(&id).await.is_err());
     assert!(threads.controls(&id).is_none());
@@ -353,13 +351,7 @@ async fn another_owner_rejects_activation_before_scheduling() {
 #[tokio::test]
 async fn retired_limits_never_autoresume_or_discard_waiting_messages() {
     let (_home, deps, threads) = test_threads().await;
-    let id = deps
-        .store()
-        .create("old", "fake", None)
-        .unwrap()
-        .meta()
-        .id
-        .clone();
+    let id = thread(&deps, "old");
     let file = deps.home.join("threads").join(&id).join("waiting.json");
     std::fs::write(&file, br#"{"pending":[{"night":{"reserve":25,"stop":1},"text":"saved","attachments":[]}],"claimed":[]}"#).unwrap();
     let q = &threads.queued;
@@ -379,13 +371,7 @@ async fn retired_limits_never_autoresume_or_discard_waiting_messages() {
 #[tokio::test]
 async fn two_windows_cannot_claim_the_same_saved_message() {
     let (_home, deps, threads) = test_threads().await;
-    let id = deps
-        .store()
-        .create("other", "fake", None)
-        .unwrap()
-        .meta()
-        .id
-        .clone();
+    let id = thread(&deps, "other");
     let mut row = message("keep the attachment");
     row.attachments.push(MediaFile {
         path: "a.png".into(),
@@ -416,13 +402,7 @@ async fn two_windows_cannot_claim_the_same_saved_message() {
 #[tokio::test]
 async fn missing_attachment_keeps_the_claim_for_manual_recovery_without_replay() {
     let (_home, deps, threads) = test_threads().await;
-    let id = deps
-        .store()
-        .create("recovery", "fake", None)
-        .unwrap()
-        .meta()
-        .id
-        .clone();
+    let id = thread(&deps, "recovery");
     let mut row = message("review this image");
     row.attachments.push(MediaFile {
         path: "missing.png".into(),
@@ -440,7 +420,7 @@ async fn missing_attachment_keeps_the_claim_for_manual_recovery_without_replay()
     done.recv().await.unwrap();
     drop(threads);
     let next = Threads::new(deps.clone(), deps.providers.clone(), Default::default());
-    let view = open_view(&next, id.clone()).await.unwrap();
+    let view = read_view(&next, id.clone()).unwrap();
     assert_eq!(view.uncertain, Some(vec![row.clone()]));
     assert!(next.queued.claim_pending(&id).unwrap().is_empty());
     next.queued.acknowledge(&id, &[row]).unwrap();

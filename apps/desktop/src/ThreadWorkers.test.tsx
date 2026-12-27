@@ -6,7 +6,7 @@ import { App } from "./App";
 import { thread } from "./fixtures/openThread";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
-describe("spec 68: media in the thread", () => {
+describe("worker retries and messages", () => {
   it("hides both retry controls when the restored worker has no live task", async () => {
     const calls = api({ ...SAMPLE_THREAD,
       workers: SAMPLE_THREAD.workers.filter(worker => worker.id === "w1").map(worker => ({ ...worker, state: "failed", canRestart: false })),
@@ -78,7 +78,7 @@ describe("spec 68: media in the thread", () => {
     expect(calls.restartWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2", "gpt-5.5-codex");
   });
 
-  it("spec 71: the user writes to a running worker and runs a task again on another model", async () => {
+  it("spec 71: the user writes to a running worker and runs a task again on the same model", async () => {
     const calls = api();
     render(<App api={calls} initial={thread} />);
     await screen.findByRole("region", { name: "Workers" });

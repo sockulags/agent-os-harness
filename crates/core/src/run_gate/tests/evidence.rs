@@ -135,11 +135,7 @@ fn direct_changes_need_evidence_at_both_automatic_trust_levels() {
     }
 }
 
-#[test]
-fn verification_on_an_already_clean_checkout_excludes_an_older_recording() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    git(root, &["init", "-q"]).unwrap();
+fn commit_fixture(root: &Path) {
     git(
         root,
         &[
@@ -157,6 +153,14 @@ fn verification_on_an_already_clean_checkout_excludes_an_older_recording() {
         ],
     )
     .unwrap();
+}
+
+#[test]
+fn verification_on_an_already_clean_checkout_excludes_an_older_recording() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-q"]).unwrap();
+    commit_fixture(root);
     let tree = snapshot(root).unwrap();
     let newest = check_snapshot(&tree, tree.commit.as_deref(), "clean checkout").unwrap();
     let video = root.join("old.mp4");
@@ -175,23 +179,7 @@ fn missing_checkout_history_does_not_confirm_evidence() {
     let root = dir.path();
     git(root, &["init", "-q"]).unwrap();
     git(root, &["config", "core.logAllRefUpdates", "false"]).unwrap();
-    git(
-        root,
-        &[
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-m",
-            "fixture",
-        ],
-    )
-    .unwrap();
+    commit_fixture(root);
     let tree = snapshot(root).unwrap();
     assert!(check_snapshot(&tree, tree.commit.as_deref(), "clean checkout").is_err());
 }
@@ -272,23 +260,7 @@ fn review_worktrees(dir: &tempfile::TempDir) -> (PathBuf, PathBuf) {
     git(&root, &["init", "-q"]).unwrap();
     std::fs::write(root.join("tracked.txt"), "original").unwrap();
     git(&root, &["add", "tracked.txt"]).unwrap();
-    git(
-        &root,
-        &[
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-m",
-            "fixture",
-        ],
-    )
-    .unwrap();
+    commit_fixture(&root);
     git(
         &root,
         &[

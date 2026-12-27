@@ -28,7 +28,7 @@ export function status(run: ThreadView["run"]): string {
 }
 
 /** A command the agent left running, such as a dev server. The provider reports its agents separately. */
-const isCommand = (helper: { id: string }) => helper.id.startsWith("task:");
+export const isCommand = (helper: { id: string }) => helper.id.startsWith("task:");
 
 function background(view: ThreadView) {
   const helpers = view.subagents.filter((helper) => helper.status === "pending" || helper.status === "inProgress");
@@ -51,12 +51,11 @@ export function goesOn(view: ThreadView): string | undefined {
   return active.length === 1 && active[0]!.title ? `Still running: ${active[0]!.title}` : running(view);
 }
 
-/** What goes on between turns, in words: a lone command by its own name. */
+/** What goes on between turns, without repeating shell commands. */
 export function backgroundWork(view: ThreadView): { label: string; now: string } | null {
   const { commands, agents } = background(view);
   const count = (many: number, one: string) => (many ? `${many} background ${one}${many === 1 ? "" : "s"}` : "");
   if (!agents && !commands.length) return null;
-  if (!agents && commands.length === 1) return { label: "Running in the background", now: commands[0]!.title };
   return { label: agents ? "Working" : "Running", now: [count(agents, "agent"), count(commands.length, "command")].filter(Boolean).join(" · ") };
 }
 

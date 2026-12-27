@@ -10,7 +10,7 @@ pub async fn visit_project(
     id: String,
 ) -> Result<Option<ProjectAway>, String> {
     let threads = Arc::clone(threads.inner());
-    aside(move || {
+    crate::aside(move || {
         let deps = threads.deps();
         let minutes = deps.settings.threads.away_minutes;
         let now = harness_core::clock::now_utc();
@@ -46,7 +46,7 @@ pub async fn project_files(
     id: String,
 ) -> Result<Vec<ProjectFile>, String> {
     let threads = Arc::clone(threads.inner());
-    let found = aside(move || {
+    let found = crate::aside(move || {
         let deps = threads.deps();
         let hidden = store::get(&deps.home, &id)?.hidden_files;
         let store = deps.store();
@@ -76,7 +76,7 @@ pub async fn add_project_files(
     files: Vec<MediaFile>,
 ) -> Result<(), String> {
     let home = threads.deps().home;
-    aside(move || {
+    crate::aside(move || {
         store::get(&home, &id)?;
         files::add(&home, &id, &files)
     })
@@ -94,7 +94,7 @@ pub async fn remove_project_file(
     path: String,
 ) -> Result<(), String> {
     let home = threads.deps().home;
-    aside(move || {
+    crate::aside(move || {
         store::get(&home, &id)?;
         files::delete(&home, &id, std::path::Path::new(&path))?;
         store::change(&home, &id, |project| {

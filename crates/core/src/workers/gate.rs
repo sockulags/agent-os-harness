@@ -146,12 +146,7 @@ impl Gate for WorkerGate {
                         )
                     }
                     Some(acp::ToolKind::Edit | acp::ToolKind::Delete | acp::ToolKind::Move) => {
-                        let paths: Vec<PathBuf> = fields
-                            .locations
-                            .iter()
-                            .flatten()
-                            .map(|location| location.path.clone())
-                            .collect();
+                        let paths = paths_of(fields);
                         self.change(&paths, &fields.title.clone().unwrap_or_default())
                     }
                     Some(acp::ToolKind::Execute) => self.command(&command_of(fields)),

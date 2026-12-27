@@ -5,6 +5,11 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Searching the sidebar for words in your threads answers much sooner, most of all with a long
+  history. It finds the same threads as before.
+- Harness on your phone uses almost no data while nothing happens. Before, an open page downloaded
+  the thread list and the open thread again about every 30 seconds. A phone that falls behind during
+  busy work now catches up at once.
 - The thread list keeps up when long threads are running. Each new step reads only what was added
   instead of the whole history.
 

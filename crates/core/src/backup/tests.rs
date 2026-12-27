@@ -406,10 +406,16 @@ fn threads_that_write_during_an_export_still_give_a_backup_that_opens() {
 }
 
 #[test]
-fn a_failed_export_leaves_the_old_backup_and_no_other_file() {
+fn refusing_an_existing_target_preserves_it_and_a_blocked_rename_leaves_no_temporary_file() {
     let (desk, _) = full();
     desk.export();
     let before = std::fs::read(desk.file()).unwrap();
+    // A refused export to the existing target must leave its contents alone.
+    assert!(
+        export(&desk.at("backups"), &desk.file())
+            .unwrap_err()
+            .contains("outside")
+    );
     // The home itself is no place for a backup.
     let inside = desk.home().join("media");
     assert!(

@@ -11,12 +11,8 @@ function api(overrides: Partial<Api> = {}): Api {
   return {
     ...previewApi,
     windowShell: async () => ({ glass: false, customFrame: false }),
-    renameThread: async () => undefined,
     markThread: async () => undefined,
-    pinThread: async () => undefined,
     archiveThread: async () => undefined,
-    stopThread: async () => undefined,
-    openThreadFolder: async () => undefined,
     listThreads: async () => [],
     preferences: vi.fn(async () => "UI to Claude."),
     savePreferences: vi.fn(async () => undefined),
@@ -136,7 +132,7 @@ describe("settings page", () => {
     expect(calls.changeSetting).toHaveBeenCalledWith("gate.planFirst", "false", "Changed in settings");
     fireEvent.click(await control("button", "Restore default for Workers at the same time"));
     expect(calls.changeSetting).toHaveBeenLastCalledWith("workers.maxParallel", "null", "Changed in settings");
-    expect(screen.queryByRole("button", { name: "Restore default for Approve the plan first", hidden: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restore default for Approve the plan before anything is changed", hidden: true })).toBeNull();
   });
 
   it("holds a number to its limits and saves it on Enter", async () => {

@@ -85,19 +85,31 @@ fn open_web_link(url: String) -> Result<(), String> {
         .map_err(|error| format!("Could not open the browser: {error}"))
 }
 
-/// Opens a folder in the system's file manager.
-pub(crate) fn open_folder(folder: &Path) -> Result<(), String> {
-    if !folder.is_dir() {
-        return Err(format!("{} is not a folder", folder.display()));
-    }
-    let program = if cfg!(windows) {
+/// Runs disk and network work away from the window's own threads.
+async fn aside<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn file_manager() -> &'static str {
+    if cfg!(windows) {
         "explorer"
     } else if cfg!(target_os = "macos") {
         "open"
     } else {
         "xdg-open"
-    };
-    std::process::Command::new(program)
+    }
+}
+
+/// Opens a folder in the system's file manager.
+pub(crate) fn open_folder(folder: &Path) -> Result<(), String> {
+    if !folder.is_dir() {
+        return Err(format!("{} is not a folder", folder.display()));
+    }
+    std::process::Command::new(file_manager())
         .arg(folder)
         .spawn()
         .map(|_| ())

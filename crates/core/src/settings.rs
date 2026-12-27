@@ -36,7 +36,6 @@ pub fn load_for_project(global: &Path, project: Option<&Path>) -> Result<Setting
     for_project(&parse(merged, global)?, project)
 }
 
-/// `base` with the project's `.harness/settings.json` laid over it key by key.
 /// A project's own settings file. A parallel thread's copy uses its origin's file.
 pub fn project_file(project: &Path) -> PathBuf {
     at_origin(&crate::worktree::origin_project(project))
@@ -46,6 +45,7 @@ fn at_origin(origin: &Path) -> PathBuf {
     origin.join(".harness").join("settings.json")
 }
 
+/// `base` with the project's `.harness/settings.json` laid over it key by key.
 pub fn for_project(base: &Settings, project: &Path) -> Result<Settings, String> {
     let local = project_file(project);
     merge_project(base, project, &local, read_value(&local)?)
@@ -148,7 +148,7 @@ fn read_text(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
-fn read_value(path: &Path) -> Result<Value, String> {
+pub(crate) fn read_value(path: &Path) -> Result<Value, String> {
     decode(path, read_text(path)?.as_deref())
 }
 
@@ -170,10 +170,8 @@ fn parse(value: Value, path: &Path) -> Result<Settings, String> {
 pub(crate) fn validate_routes(settings: &Settings) -> Result<(), String> {
     for (role, reserve) in settings.roles.reserve_models.iter().flatten() {
         let valid = |id: &String| !id.is_empty() && id.trim() == id;
-        if !matches!(
-            role.as_str(),
-            "builder" | "reader" | "reviewer" | "judge" | "verifier"
-        ) || !reserve.provider.as_ref().is_some_and(valid)
+        if Role::from_name(role).is_none()
+            || !reserve.provider.as_ref().is_some_and(valid)
             || !reserve.model.as_ref().is_some_and(valid)
         {
             return Err(
@@ -430,8 +428,15 @@ mod tests {
 
     #[test]
     fn role_names_match_the_beta_files() {
-        for role in Role::ALL {
-            assert_eq!(Role::from_name(role.name()), Some(role));
+        for (role, name) in [
+            (Role::Reader, "reader"),
+            (Role::Builder, "builder"),
+            (Role::Verifier, "verifier"),
+            (Role::Reviewer, "reviewer"),
+            (Role::Judge, "judge"),
+        ] {
+            assert_eq!(role.name(), name);
+            assert_eq!(Role::from_name(name), Some(role));
         }
         assert_eq!(Role::from_name("coordinator"), None);
     }

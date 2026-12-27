@@ -97,7 +97,7 @@ try {
   assert.ok(await conversation.evaluate(list => list.scrollHeight - list.clientHeight - list.scrollTop < 1));
   console.log("Approval actions reachable and Latest returned to the bottom");
 } finally {
-  if (pid && pid === server.pid && server.exitCode === null && server.signalCode === null) {
+  if (pid && server.exitCode === null && server.signalCode === null) {
     const stopped = once(server, "exit");
     server.kill();
     await stopped;

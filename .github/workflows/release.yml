@@ -65,6 +65,7 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
             git ls-remote --exit-code --tags origin "refs/tags/v$said" | Out-Null
             if ($LASTEXITCODE -eq 0) { throw "v$said is already tagged; prepare a new version first" }
+            if ($LASTEXITCODE -ne 2) { throw "Cannot check remote tags" }
             $global:LASTEXITCODE = 0
             "VERSION=$said" >> $env:GITHUB_ENV
           } elseif ($said -ne $env:VERSION) {

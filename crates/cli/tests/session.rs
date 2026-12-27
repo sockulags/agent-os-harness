@@ -33,6 +33,7 @@ mod runs;
 mod skills;
 #[path = "session/steering.rs"]
 mod steering;
+mod support;
 #[path = "session/tokens.rs"]
 mod tokens;
 #[path = "session/view.rs"]
@@ -41,4 +42,5 @@ mod view;
 mod work;
 #[path = "session/world.rs"]
 mod world;
-use world::{World, events, fake, matrix, report};
+use support::{fake, matrix, report};
+use world::{World, events};

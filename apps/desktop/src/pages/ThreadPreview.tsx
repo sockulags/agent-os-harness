@@ -94,7 +94,7 @@ export function ThreadPreview({ thread, title = thread, items, send, close }: Pr
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {(choosing || !target) && <section aria-label="Pages to open" className={target ? "flex flex-col gap-0.5 rounded-xl border p-1.5" : "flex flex-1 flex-col gap-0.5"}>
       {!target && <p className="px-2 py-2 leading-relaxed text-muted-foreground">Open the address of a server on this computer, or one of these. Then choose Inspect and click what you want changed.</p>}
-      <div className="thin-scrollbar flex max-h-64 shrink-0 flex-col gap-0.5 overflow-y-auto">
+      <div className="flex max-h-64 shrink-0 flex-col gap-0.5 overflow-y-auto">
         {prototypes.map(source => <button key={source.path ?? source.id} className={control + " min-h-9 w-full justify-start gap-2 text-left"}
           aria-pressed={target?.kind === "prototype" && target.id === source.id}
           onClick={() => void open(source)}><IconFileTypeHtml className="shrink-0"/><span className="truncate">{source.title}</span></button>)}
