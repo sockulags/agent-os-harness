@@ -1,3 +1,4 @@
+import { ReplyButton, useSwipe } from "./ProjectFeedback";
 import { IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -30,6 +31,7 @@ const saved = (key: string): Away | null => {
 /** One summary when the user is back, instead of one message for each thread to read through.
  * What waits for an answer stands under it as a question, so it is not said here too. */
 export function ProjectAway({ visit, project, rows, toldAt, onOpen, onNavigate, children }: { /** When the chat's agent last wrote. */ toldAt?: string; visit: NonNullable<Api["visitProject"]>; project: string; rows: ThreadRow[]; onOpen(thread: string): void; onNavigate(): void; children: ReactNode }) {
+  const swipe = useSwipe();
   const key = `harness.project.${project}.away`;
   const [away, setAway] = useState(() => saved(key));
   // What stands below waits for the first answer, so the summary never pushes it.
@@ -94,11 +96,12 @@ export function ProjectAway({ visit, project, rows, toldAt, onOpen, onNavigate, 
             <h4 className={cn("text-xs font-medium text-muted-foreground", urgent && "text-red-700 dark:text-red-300")}>{label}</h4>
             <ul>
               {group.map((item) => (
-                <li key={item.thread}>
+                <li key={item.thread} className="flex items-center gap-2" {...swipe(item.words || item.title, "", item.thread)}>
                   <button type="button" className="-mx-2 flex min-h-10 w-[calc(100%+1rem)] flex-col justify-center rounded-lg px-2 py-1 text-left hover:bg-foreground/[0.04]" onClick={() => onOpen(item.thread)}>
                     <span className="text-sm font-medium wrap-anywhere">{item.title}</span>
                     {item.words && <span className="line-clamp-2 text-xs text-muted-foreground wrap-anywhere">{item.words}</span>}
                   </button>
+                  <ReplyButton text={item.words || item.title} at="" id={item.thread} />
                 </li>
               ))}
             </ul>

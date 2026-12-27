@@ -1,4 +1,6 @@
 import { ActivityItems, ReasoningText } from "./ReasoningText";
+import { FeedbackContext, Receipt, useSwipe } from "./projects/ProjectFeedback";
+import { unpack } from "./projects/feedback";
 import { fromChat, isNews } from "./projects/news";
 import { ChatMessage, NewsItem } from "./projects/NewsItem";
 import { plain } from "@/lib/plain";
@@ -305,6 +307,9 @@ function Tappable({ children, ...rest }: ComponentProps<"div">) {
 }
 
 export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
+  const feedback = useContext(FeedbackContext);
+  const swipe = useSwipe();
+  if (feedback?.redundant.has(item) && item.type !== 'harnessTool') return null;
   switch (item.type) {
     case "aside":
       return (
@@ -315,29 +320,34 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
         </div>
       );
     case "user": {
+      if (feedback?.nested.has(item.at)) return null;
       if (isNews(item.text)) return <NewsItem text={item.text} at={item.at} />;
       const asked = fromChat(item.text);
       if (asked !== null) return <ChatMessage text={asked} at={item.at} />;
-      const bubble = item.text && (
-        <div className="rounded-2xl rounded-br-md bg-primary/15 px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere"><SkillText text={item.text} /></div>
+      const { text, reply } = feedback ? unpack(item.text) : { text: item.text, reply: null };
+      const bubble = text && (
+        <div className="rounded-2xl rounded-br-md bg-primary/15 px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere"><SkillText text={text} /></div>
       );
       // Spec 68: what the user attached sits above their bubble, on the same side.
       return (
-        <Tappable className="group/message -mb-3 pointer-coarse:mb-1 pointer-coarse:data-tapped:-mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user">
+        <Tappable {...swipe(text, item.at)} className="group/message -mb-3 pointer-coarse:mb-1 pointer-coarse:data-tapped:-mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user">
           {item.attachments.length > 0 && (
             <MediaGroups groups={[{ folder: null, files: item.attachments, total: item.attachments.filter((file) => file.kind !== "file").length }]} compact />
           )}
+          {reply && <blockquote className="max-w-full truncate border-l-2 border-teal-600/50 pl-2 text-xs text-muted-foreground">{reply.quote}</blockquote>}
           {bubble}
+          <Receipt at={item.at} />
           {item.steered && <span className="text-xs text-muted-foreground">Added during the turn</span>}
-          <MessageTools author="user" text={item.text} at={item.at} className="-mt-1" onEdit={onEdit && item.text ? () => onEdit(item.text) : undefined} />
+          <MessageTools author="user" text={text} at={item.at} className="-mt-1" onEdit={onEdit && text ? () => onEdit(text) : undefined} />
         </Tappable>
       );
     }
     case "render":
       return <div className="min-w-0 max-w-3xl" data-thread-entry="result" data-thread-at={item.at}><RenderFrame key={item.id} id={item.id} title={item.title} height={item.height} /></div>;
     case "agent":
+      if (feedback?.inline.has(item.at)) return null;
       return (
-        <Tappable className="group/message flex max-w-3xl flex-col gap-3 text-[0.9375rem]" data-kind="agent" data-thread-entry="result" data-thread-at={item.at}>
+        <Tappable {...swipe(item.text, item.at)} className="group/message flex max-w-3xl flex-col gap-3 text-[0.9375rem]" data-kind="agent" data-thread-entry="result" data-thread-at={item.at}>
           {item.text && <Markdown text={item.text} />}
           <MediaGroups groups={item.media} />
           <ReplyChanges diffs={item.diffs} />

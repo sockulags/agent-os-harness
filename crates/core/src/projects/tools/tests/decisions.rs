@@ -1,5 +1,81 @@
 use super::*;
+
+#[tokio::test]
+async fn feedback_binds_only_the_body_and_only_once() {
+    let s = Scene::new();
+    let id = s.worker();
+    let other = s.worker();
+    let mut text = "Round the logo".to_string();
+    let reply = harness_contracts::ProjectReply {
+        parent: None,
+        thread: Some(id.clone()),
+        quote: format!("Publish {other}"),
+    };
+    let sent = Submission::reply(s.home.path(), &s.chat, &mut text, reply).unwrap();
+    s.input(&s.chat, &text, false);
+    sent.accepted();
+    let send = |to: &str| json!({"thread":to,"message":"agent words","feedback":true});
+    assert!(
+        s.call(&s.chat, "message_thread", send(&other))
+            .await
+            .is_err()
+    );
+    let receipt = s.call(&s.chat, "message_thread", send(&id)).await.unwrap();
+    assert!(receipt.starts_with("Feedback delivered: "));
+    assert!(s.call(&s.chat, "message_thread", send(&id)).await.is_err());
+    assert_eq!(s.app.sent.lock().unwrap().len(), 1);
+    let (_, message) = s.app.sent.lock().unwrap().pop().unwrap();
+    s.input(&id, &message, false);
+    assert_eq!(s.proof(&id).await.unwrap()["userText"], "Round the logo");
+    s.submit("Round the logo again", false);
+    assert!(
+        s.call(&s.chat, "message_thread", send(&id))
+            .await
+            .unwrap()
+            .contains("Feedback delivered")
+    );
+    let (_, message) = s.app.sent.lock().unwrap().pop().unwrap();
+    s.input(&id, &message, false);
+    assert_eq!(
+        s.proof(&id).await.unwrap()["userText"],
+        "Round the logo again"
+    );
+}
 use harness_contracts::ThreadEvent;
+
+#[tokio::test]
+async fn rejected_feedback_has_no_receipt_proof_or_automatic_retry() {
+    let mut scene = Scene::new();
+    let id = scene.worker();
+    let (other, _) = project(scene.home.path(), "Other");
+    let foreign = thread(scene.home.path(), "Their logo", &other, false);
+    let mut text = "Round it".to_string();
+    let reply = harness_contracts::ProjectReply {
+        thread: Some(foreign),
+        quote: "Logo".into(),
+        parent: None,
+    };
+    assert!(Submission::reply(scene.home.path(), &scene.chat, &mut text, reply).is_err());
+    scene.submit(&text, false);
+    scene.app.offline = true;
+    let args = json!({"thread": id, "message": text, "feedback": true});
+    assert_eq!(
+        scene
+            .call(&scene.chat, "message_thread", args.clone())
+            .await
+            .unwrap_err(),
+        "Offline"
+    );
+    scene.app.offline = false;
+    assert!(
+        scene
+            .call(&scene.chat, "message_thread", args)
+            .await
+            .is_err()
+    );
+    assert!(scene.proof(&id).await.is_none());
+    assert!(scene.app.sent.lock().unwrap().is_empty());
+}
 
 impl Scene {
     fn worker(&self) -> String {

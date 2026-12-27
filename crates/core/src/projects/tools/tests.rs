@@ -7,6 +7,7 @@ mod decisions;
 #[derive(Default)]
 struct App {
     start_id: String,
+    offline: bool,
     started: Mutex<Vec<Start>>,
     sent: Mutex<Vec<(String, String)>>,
     schedules: Mutex<Vec<ScheduledThread>>,
@@ -19,6 +20,9 @@ impl Host for App {
         Box::pin(async move { Ok(id) })
     }
     fn send(&self, thread: String, message: String) -> Answer<()> {
+        if self.offline {
+            return Box::pin(async { Err("Offline".into()) });
+        }
         self.sent.lock().unwrap().push((thread, message));
         Box::pin(async { Ok(()) })
     }

@@ -1,5 +1,25 @@
 use super::*;
 
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectReply {
+    pub thread: Option<String>,
+    pub quote: String,
+    /// Timestamp of the inline update being answered, for presentation only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub parent: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectDelivery {
+    pub chat: String,
+    pub recipient: String,
+    pub at: String,
+    pub sequence: String,
+}
+
 /// A manual answer for display in a project's conversation. Never a pending decision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

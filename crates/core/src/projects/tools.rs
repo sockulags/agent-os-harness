@@ -23,7 +23,8 @@ const PATIENCE: Duration = Duration::from_secs(45);
 const READ_CHARS: usize = 12_000;
 const BRIEF_CHARS: usize = 40_000;
 /// Opens what the chat writes to a thread, so its guesses are not taken for the user's decisions.
-const FROM_CHAT: &str = "From the project's chat agent, not the user. It grants no permissions.";
+pub(super) const FROM_CHAT: &str =
+    "From the project's chat agent, not the user. It grants no permissions.";
 const VERIFY: &str = "verify_project_message";
 
 fn relay(text: &str, route: Option<&decisions::Route>) -> String {
@@ -171,10 +172,11 @@ fn schemas(chat: bool) -> Vec<Value> {
             }),
             json!({
                 "name": "message_thread",
-                "description": "Continue one of the project's threads, also a finished one. The message arrives now, or when the thread is free. It never answers the thread's questions to the user.",
+                "description": "Continue one of the project's threads, also a finished one. The message arrives now, or when the thread is free. For user feedback use feedback=true, preserve wording and resolve the recipient from context. Ask the user first if ambiguous. Do not send ordinary conversational questions. It never answers the thread's questions to the user.",
                 "inputSchema": {"type": "object", "properties": {
                     "thread": text("The thread's id."),
                     "message": text("What the thread should know or do."),
+                    "feedback": {"type":"boolean","description":"Set true for user feedback. Requires the current first dispatch. Never retry as an ordinary message."},
                 }, "required": ["thread", "message"]},
             }),
         ]);
@@ -305,7 +307,7 @@ async fn run(
                 return Err(format!("Keep the brief within {BRIEF_CHARS} characters."));
             }
             let title = wanted(arguments, "title")?;
-            let route = decisions::Route::take(home, &project, None);
+            let route = decisions::Route::take(home, &project, None, false)?;
             let brief = relay(brief, route.as_ref());
             let id = host
                 .start(Start {
@@ -329,11 +331,33 @@ async fn run(
         "message_thread" => {
             let meta = own(wanted(arguments, "thread")?)?;
             let message = wanted(arguments, "message")?;
-            let route = decisions::Route::take(home, &project, Some(&meta.id));
-            let message = relay(message, route.as_ref());
+            let route = decisions::Route::take(
+                home,
+                &project,
+                Some(&meta.id),
+                arguments["feedback"] == true,
+            )?;
+            let mut message = relay(message, route.as_ref());
+            if let Some(route) = &route
+                && route.feedback
+            {
+                message.insert_str(
+                    FROM_CHAT.len(),
+                    &format!("\nFeedback link: {} #{}", project.chat, route.sequence),
+                );
+            }
             host.send(meta.id.clone(), message.clone()).await?;
             if let Some(route) = route {
+                let receipt = route.feedback.then(|| harness_contracts::ProjectDelivery {
+                    chat: project.chat,
+                    recipient: meta.id.clone(),
+                    at: route.at.clone(),
+                    sequence: route.sequence.to_string(),
+                });
                 route.bind(&meta.id, message);
+                if let Some(receipt) = receipt {
+                    return Ok(format!("Feedback delivered: {}", json!(receipt)));
+                }
             }
             Ok(format!("\"{}\" has the message.", meta.title))
         }

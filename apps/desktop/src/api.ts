@@ -201,7 +201,7 @@ export interface Api {
   sendLater?(id: string, message: string, attachments: MediaFile[], at: number): Promise<void>;
   /** Spec 68: `attachments` are files `saveAttachment` saved. */
   /** Spec 73: `other` does what Send does not while a turn runs (Ctrl+Enter). */
-  sendMessage(id: string, message: string, attachments: MediaFile[], other?: boolean): Promise<void>;
+  sendMessage(id: string, message: string, attachments: MediaFile[], other?: boolean, reply?: import('./contracts/ProjectReply').ProjectReply): Promise<void>;
   /** Spec 68: saves a pasted, dropped or picked file under `~/.harness/media`. */
   saveAttachment(file: File): Promise<MediaFile>;
   /** The URL the webview loads a file the thread shows from. */
@@ -401,7 +401,7 @@ export const createApi = (
   startThread: (provider, project, message, choice, attachments = [], at) =>
     call<string>("start_thread", { provider, project, message, choice, attachments, at: at ?? null }),
   sendLater: (id, message, attachments, at) => call<void>("send_later", { id, message, attachments, at }),
-  sendMessage: (id, message, attachments, other) => call<void>("send_message", { id, message, attachments, other: other ?? false }),
+  sendMessage: (id, message, attachments, other, reply) => call<void>("send_message", { id, message, attachments, other: other ?? false, ...(reply && { reply }) }),
   saveAttachment: upload,
   renderSrc: (id) => source(id, "render"),
   mediaSrc: (path) => source(path, "media"),
