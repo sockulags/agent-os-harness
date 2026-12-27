@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Accepting a builder's result with many changed files no longer starts two Git processes for each
+  file to check that you have not edited it. Files you did edit are still kept, with the same message.
 - With hundreds of threads, the thread list shows sooner after Harness starts. It reads only the
   conversations that changed since last time.
 - While an agent works, a phone downloads only the threads that changed, instead of the whole thread

@@ -90,6 +90,31 @@ fn execute(
     stdout(args, output).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// What Git printed for `input`, and whether it got to the end. The input is written while the
+/// answers are read: with many lines both pipes fill up, and one after the other would hang.
+pub(super) fn answers(dir: &Path, args: &[&str], input: &[u8]) -> Result<(Vec<u8>, bool), String> {
+    let mut child = git_command()
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("could not run git: {error}"))?;
+    let stdin = child.stdin.take();
+    let output = std::thread::scope(|scope| {
+        if let Some(mut stdin) = stdin {
+            use std::io::Write;
+            // Git closes its end when it stops early. The missing answers say so.
+            scope.spawn(move || stdin.write_all(input));
+        }
+        child.wait_with_output()
+    })
+    .map_err(|error| format!("git did not finish: {error}"))?;
+    Ok((output.stdout, output.status.success()))
+}
+
 pub(crate) fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     bytes(git_command(), dir, args)
 }
