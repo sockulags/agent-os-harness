@@ -92,6 +92,22 @@ fn picks_general_roles_for_tasks_but_not_conversation() {
             "Bygg en inloggning och testa den",
             vec!["Builder", "Tester"],
         ),
+        (
+            "När jag trycker på Spara händer ingenting. Se till att knappen fungerar igen.",
+            vec!["Builder"],
+        ),
+        (
+            "When I press Save nothing happens. Please make it work again.",
+            vec!["Builder"],
+        ),
+        ("När ska vi testa?", vec![]),
+        ("What is checkout.test.ts?", vec![]),
+        ("Vad är en granskning? Hur testar man?", vec![]),
+        (
+            "Testa kassan. Fixa felet. Testa igen.",
+            vec!["Builder", "Tester"],
+        ),
+        ("Se till att testa formuläret.", vec!["Tester"]),
         ("Kan du granska koden?", vec!["Reviewer"]),
         (
             "Jämför lösningar och granska riskerna",

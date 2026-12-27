@@ -3,18 +3,33 @@ use harness_contracts::{SquadRole, SquadSelection, SquadState};
 /// Local hints only. Only match roles in this project's saved defaults.
 pub fn suggest(state: SquadState, message: &str) -> SquadSelection {
     let lower = message.trim().to_lowercase();
-    let words: Vec<_> = lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let mut roles = Vec::new();
-    if !lower.starts_with('/') && actionable(&words, lower.ends_with('?')) {
-        for role in state.defaults {
-            if relevant(&role, &words) {
-                roles.push(role);
+    // A report may begin with "When ..." and end with a separate request.
+    // Keep file names and URLs together when looking for sentence boundaries.
+    let mut requests = Vec::new();
+    if !lower.starts_with('/') {
+        let mut start = 0;
+        for end in lower
+            .match_indices(char::is_whitespace)
+            .map(|(i, _)| i)
+            .filter(|&i| lower[..i].ends_with(['.', '?', '!']))
+            .chain(std::iter::once(lower.len()))
+        {
+            let sentence = lower[start..end].trim();
+            start = end;
+            let words: Vec<_> = sentence
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty())
+                .collect();
+            if actionable(&words, sentence.ends_with('?')) {
+                requests.push(words);
             }
         }
     }
+    let roles = state
+        .defaults
+        .into_iter()
+        .filter(|role| requests.iter().any(|words| relevant(role, words)))
+        .collect();
     SquadSelection {
         revision: state.revision,
         roles,
@@ -85,6 +100,12 @@ fn relevant(role: &SquadRole, words: &[&str]) -> bool {
             Some("a" | "the" | "this" | "that" | "my" | "our" | "your")
         );
         match task.as_str() {
+            "builder" if words[i..].starts_with(&["se", "till", "att"]) => words[i + 3..]
+                .iter()
+                .any(|w| matches!(*w, "fungerar" | "funkar" | "går")),
+            "builder" if word == "make" => {
+                words[i + 1..].contains(&"work") && words.get(i + 1) != Some(&"sure")
+            }
             "builder" => {
                 !noun
                     && [
