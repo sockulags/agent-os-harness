@@ -8,11 +8,12 @@ What changed for the person using Harness, newest first. The app shows this file
 - Long threads open much faster on a phone with a slow connection. Harness sends the newest messages
   first and brings older ones when you scroll up, search the thread or open a worker's steps.
 
-## 0.21.4 · 2026-12-27
+## 0.21.5 · 2026-12-27
 
-- Scan a fresh QR code inside Harness on your phone if the Home Screen app opens without a pairing code or the previous code has expired.
-- Searching the sidebar for words in your threads answers much sooner, most of all with a long
-  history. It finds the same threads as before.
+- Select the added and removed line counts under a reply to see its saved edits, even after
+  the working copy has changed. You can still review the current working copy separately.
+- Reasoning now shows formatted text. Expand a group of tool calls to see the commands.
+  Failed calls stay visible in the summary.
 - Harness on your phone uses almost no data while nothing happens. Before, an open page downloaded
   the thread list and the open thread again about every 30 seconds. A phone that falls behind during
   busy work now catches up at once.
@@ -22,6 +23,12 @@ What changed for the person using Harness, newest first. The app shows this file
   every step of a turn sent the whole conversation again to both, which was slow on mobile data.
 - **Find in thread** opens at once and jumps between matches without a pause, also in a thread with
   thousands of messages. The names of buttons, such as Copy, are no longer among the matches.
+
+## 0.21.4 · 2026-12-27
+
+- Scan a fresh QR code inside Harness on your phone if the Home Screen app opens without a pairing code or the previous code has expired.
+- Searching the sidebar for words in your threads answers much sooner, most of all with a long
+  history. It finds the same threads as before.
 
 ## 0.21.3 · 2026-12-27
 
