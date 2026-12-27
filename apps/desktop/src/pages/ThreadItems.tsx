@@ -1,3 +1,4 @@
+import { ActivityItems, ReasoningText } from "./ReasoningText";
 import { fromChat, isNews } from "./projects/news";
 import { ChatMessage, NewsItem } from "./projects/NewsItem";
 import { plain } from "@/lib/plain";
@@ -14,7 +15,8 @@ import { PlanRouting } from "./ProjectButton";
 import { IconChevronRight, IconPlayerPlay } from "@tabler/icons-react";
 import { RenderFrame } from "@/components/render-frame";
 import { Markdown } from "@/components/markdown";
-import { DiffRows, MediaGroups } from "@/components/media";
+import { ReplyChanges } from "./ReplyChanges";
+import { MediaGroups } from "@/components/media";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -338,12 +340,12 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
         <Tappable className="group/message flex max-w-3xl flex-col gap-3 text-[0.9375rem]" data-kind="agent" data-thread-entry="result" data-thread-at={item.at}>
           {item.text && <Markdown text={item.text} />}
           <MediaGroups groups={item.media} />
-          <DiffRows diffs={item.diffs} />
+          <ReplyChanges diffs={item.diffs} />
           {item.text && <MessageTools author="agent" text={item.text} at={item.at} className="-mt-2 -ml-1.5" />}
         </Tappable>
       );
     case "thought":
-      return <div data-thread-entry="thought" className="text-xs text-muted-foreground italic">{item.text}</div>;
+      return <ReasoningText text={item.text} />;
     case "tool":
       return (
         <div className="flex items-baseline gap-2 text-xs text-muted-foreground" data-kind="tool" data-thread-entry="tool">
@@ -372,9 +374,9 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
             <span className="truncate first-letter:uppercase" title={item.summary}>{item.summary}</span>
           </summary>
           <div className={foldBody}>
-            {item.steps.map((step, index) => (
+            <ActivityItems items={item.steps} render={(step, index) => (
               <Item key={index} item={step} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndo} />
-            ))}
+            )} />
           </div>
         </details>
       );
@@ -392,9 +394,9 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
             )}
           </summary>
           <div className={cn(foldBody, "gap-2 [&_[data-kind=agent]]:text-sm [&_[role=note]]:rounded-xl [&_[role=note]]:px-3 [&_[role=note]]:py-1.5 [&_[role=note]]:text-xs")}>
-            {item.items.map((inner, index) => (
+            <ActivityItems items={item.items} render={(inner, index) => (
               <Item key={index} item={inner} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndo} />
-            ))}
+            )} />
           </div>
         </details>
       );
