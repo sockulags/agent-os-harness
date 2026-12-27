@@ -89,7 +89,7 @@ async fn a_small_update_does_not_transfer_old_turns_or_worker_transcripts() {
             if [20, 200, 2000].contains(&i) {
                 let read = || stored_view(&deps, &id).unwrap();
                 let mut cache = HistoryCache::default();
-                let before = cache.update(None, read());
+                let before = cache.update(None, None, read());
                 let mut token = before.revision;
                 let mut full = vec![];
                 let mut partial = vec![];
@@ -112,7 +112,7 @@ async fn a_small_update_does_not_transfer_old_turns_or_worker_transcripts() {
                     let all = serde_json::to_vec(&load()).unwrap();
                     let elapsed = start.elapsed().as_micros();
                     let start = Instant::now();
-                    let delta = cache.update(Some(token), load());
+                    let delta = cache.update(Some(token), None, load());
                     let bytes = serde_json::to_vec(&delta).unwrap();
                     let changed = start.elapsed().as_micros();
                     if n >= 3 {
@@ -140,7 +140,7 @@ async fn a_small_update_does_not_transfer_old_turns_or_worker_transcripts() {
                     times(partial)
                 );
                 let fresh = read();
-                let reset = cache.update(Some(token.wrapping_add(1)), fresh.clone());
+                let reset = cache.update(Some(token.wrapping_add(1)), None, fresh.clone());
                 assert_eq!(reset.base, None);
                 assert_eq!(reset.view, fresh);
             }

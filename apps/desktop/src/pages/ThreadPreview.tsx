@@ -8,6 +8,7 @@ import { useEffect, useContext, useRef, useState } from "react";
 import { IconColumns2, IconAppWindow, IconArrowRight, IconBrowser, IconFileTypeHtml, IconMaximize, IconMinimize, IconX } from "@tabler/icons-react";
 import type { ThreadItem } from "@/contracts/ThreadItem";
 import { MediaContext } from "@/components/media";
+import { useWhole } from "./earlierHistory";
 import { Stage } from "./preview/Stage";
 import { control, server, sources, type Submit, type Target } from "./preview/model";
 
@@ -50,6 +51,7 @@ export function ThreadPreview({ thread, title = thread, items, send, close }: Pr
   const [choosing, setChoosing] = useState(false);
   const media = useContext(MediaContext);
   const load = useRef(0);
+  useWhole(items, true);
   const prototypes = sources(items);
   async function open({ id, path, title }: (typeof prototypes)[number]) {
     const current = ++load.current;

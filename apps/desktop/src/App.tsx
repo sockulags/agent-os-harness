@@ -42,6 +42,7 @@ import { ProjectList } from "./pages/projects/ProjectList";
 import { projectPlace } from "./pages/projects/place";
 import { useProjects } from "./pages/projects/useProjects";
 import { ThreadPage } from "./pages/ThreadPage";
+import { EarlierHistory } from "./pages/earlierHistory";
 
 /** What opens first: the start page, a thread, or a section of the settings dialog over the start page. */
 type Page = Main | { kind: SettingsSection };
@@ -65,7 +66,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [archived, setArchived] = useState<Archived | null>(null);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
   const [error, setError] = useState<string | null>(null);
-  const { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload, failed } =
+  const { loadEarlier, page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload, failed } =
     useThreadSnapshot(api, isSection(initial) ? { kind: "new" } : initial, setError);
   const { list: projects, refresh: refreshProjects } = useProjects(api, setError);
   const [newProject, setNewProject] = useState(false);
@@ -301,6 +302,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const moveOpen = useMemo(() => canMove ? () => setMoving(rowsRef.current.find((row) => row.meta.id === openId) ?? null) : undefined, [canMove, openId]);
   const thread = useMemo(() => ready && ((projects && threads.length > 0) || !view?.meta.member) && page.kind === "thread" && view?.meta.id === page.id && (
     <MarkdownCache size={view.historyPageSize}>
+    <EarlierHistory.Provider value={loadEarlier}>
     <ThreadResults api={api} view={view} onError={setError}>
     <ThreadPage
         focusComposer={focusThread === page.id}
@@ -358,8 +360,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         onUndoSetting={undoSetting}
       />
     </ThreadResults>
+    </EarlierHistory.Provider>
     </MarkdownCache>
-  ), [openRow, ready, page, view, projects, threads, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting, answerThread, moveOpen]);
+  ), [openRow, ready, page, view, projects, threads, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting, answerThread, moveOpen, loadEarlier]);
   return (
     <div
       className={cn(
