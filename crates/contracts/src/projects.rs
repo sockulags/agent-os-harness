@@ -1,5 +1,22 @@
 use super::*;
 
+/// A manual answer for display in a project's conversation. Never a pending decision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectAnswer {
+    pub thread: String,
+    pub id: String,
+    pub asked_at: String,
+    pub answered_at: String,
+    pub question: String,
+    pub answer: String,
+    pub steps: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub approval: Option<Approval>,
+}
+
 /// A chat, its threads, repositories and memory. Kept in `projects.json` in the Harness home.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

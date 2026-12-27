@@ -291,6 +291,7 @@ pub fn run() {
             projects::remove_project_repository,
             projects::edit_project_memory,
             projects::visit::visit_project,
+            projects::answers::project_answers,
             projects::visit::move_thread,
             projects::visit::project_files,
             projects::visit::add_project_files,
