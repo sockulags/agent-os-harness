@@ -39,10 +39,21 @@ export function feedbackHistory(chat: string, members: ThreadRow[], items: Threa
     if (inputs.has(item.at)) ambiguous.add(item.at);
     inputs.add(item.at);
   }
+  // A real delivery often shares its activity with the lookups used to
+  // select the recipient. Keep standalone lookups and failures visible.
+  function lookup(item: ThreadItem): boolean {
+    if (item.type === "activity") return item.steps.length > 0 && item.steps.every(lookup);
+    return item.type === "harnessTool" && (
+      (item.tool === "project_overview" && item.result.startsWith("Project: ")) ||
+      (item.tool === "read_project_thread" && /^#\d+ /.test(item.result))
+    );
+  }
   function collect(item: ThreadItem) {
     const children = item.type === "turn" ? item.items : item.type === "activity" ? item.steps : [];
     children.forEach(collect);
-    if (children.length && children.every(child => redundant.has(child))) redundant.add(item);
+    if (children.some(child => redundant.has(child)) && children.every(child => redundant.has(child) || lookup(child))) {
+      redundant.add(item);
+    }
     if (item.type !== "harnessTool" || item.tool !== "message_thread" || !item.result.startsWith(delivered)) return;
     try {
       const receipt: ProjectDelivery = JSON.parse(item.result.slice(delivered.length));

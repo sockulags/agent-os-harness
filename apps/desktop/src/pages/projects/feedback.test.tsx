@@ -39,6 +39,21 @@ it("keeps free conversation plain and never infers delivery from another chat or
   }
 });
 
+it("folds successful routing lookups with a confirmed receipt but keeps failures visible", () => {
+  const sent = receipt();
+  if (sent.type !== "activity") throw Error();
+  const turn = (result: string): ThreadItem => ({
+    type: "turn", summary: "wrote to 1 thread", seconds: 9, inputTokens: 0, outputTokens: 0,
+    items: [{ ...sent, steps: [{ type: "harnessTool", tool: "project_overview", arguments: "{}", result }, ...sent.steps] }],
+  });
+  for (const result of ["Project: Shop\nRepositories: none", "Offline"]) {
+    const folded = turn(result);
+    const history = feedbackHistory("p1-chat", rows, [user(1, "Round it"), folded, news("t1")]);
+    expect(history.redundant.has(folded)).toBe(result.startsWith("Project:"));
+    expect(history.deliveries.get(at(1))?.updates).toHaveLength(1);
+  }
+});
+
 it("requires a recipient for multiple sources and keeps quoted text out of the body", async () => {
   const submit = vi.fn(async () => {});
   const field = await mount([news("t1", "t2"), agent(4, "Two versions")], submit);
