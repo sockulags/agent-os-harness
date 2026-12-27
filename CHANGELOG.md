@@ -7,7 +7,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## 0.21.7 · 2026-12-27
 
-- On phones, the project chat menu now has a solid background to keep the controls clear when the keyboard opens.
+- On phones, project chats and their threads now use a solid menu background above the conversation.
+- The message field asks the browser to skip contact autofill.
 
 ## 0.21.6 · 2026-12-27
 
