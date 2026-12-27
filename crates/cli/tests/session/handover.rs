@@ -52,9 +52,7 @@ async fn spec_71_the_context_meter_and_compact_start_a_fresh_session() {
 async fn spec_70_another_main_agent_takes_over_and_slash_names_a_playbook() {
     let world = World::new();
     let mut deps = world.harness().await;
-    let mut other = fake(&world.agent_state);
-    other.id = "other".into();
-    deps.providers.push(other);
+    deps.providers.push(fake("other", &world.agent_state));
     deps.probe = Some(matrix(vec![
         report("fake", Some("default"), CheckStatus::Pass),
         report("other", Some("default"), CheckStatus::Pass),
@@ -74,13 +72,7 @@ async fn spec_70_another_main_agent_takes_over_and_slash_names_a_playbook() {
     let meta = deps.store().meta(&id).unwrap();
     assert_eq!((meta.provider.as_str(), meta.session_id), ("other", None));
     session.send("say second").await.unwrap();
-    let events: Vec<ThreadEvent> = deps
-        .store()
-        .entries(&id)
-        .unwrap()
-        .into_iter()
-        .map(|entry| entry.event)
-        .collect();
+    let events = world::events(&deps, &id);
     assert!(events.contains(&ThreadEvent::MainAgentChanged {
         from: "fake".into(),
         to: "other".into(),
@@ -166,9 +158,7 @@ async fn spec_73_a_full_context_goes_on_in_a_fresh_session() {
 async fn spec_73_another_provider_and_model_take_over_and_read_the_thread() {
     let world = World::new();
     let mut deps = world.harness().await;
-    let mut other = fake(&world.agent_state);
-    other.id = "other".into();
-    deps.providers.push(other);
+    deps.providers.push(fake("other", &world.agent_state));
     deps.probe = Some(matrix(vec![
         report("fake", Some("default"), CheckStatus::Pass),
         report("other", Some("default"), CheckStatus::Pass),
@@ -219,10 +209,7 @@ async fn spec_73_another_provider_and_model_take_over_and_read_the_thread() {
         })
         .collect();
     assert!(said.contains(&"model: strong".to_owned()));
-    let sent = std::fs::read_dir(&world.agent_state)
-        .unwrap()
-        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
-        .collect::<String>();
+    let sent = work::prompts(&world).concat();
     assert!(sent.contains("Current value B2"));
     assert!(!sent.contains("Retired value A1"));
     let read = said.last().unwrap();

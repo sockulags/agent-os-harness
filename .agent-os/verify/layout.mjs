@@ -23,6 +23,10 @@ const VIEWS = [
   ...["settings", "providers", "skills", "permissions", "automations", "activity", "system"].map(page => ["page " + page, "page=" + page]),
 ];
 
+const runs = VIEWS.filter(([title]) => !only || title.includes(only))
+  .flatMap(([title, query, act, sizes = Object.keys(SIZES)]) => sizes.map(size => ({ title, query, act, size })));
+if (!runs.length) throw Error(`No layout views match "${only}"`);
+
 const server = await createServer({ root: desktop, configFile: join(desktop, "vite.config.ts"), server: { port: 5399, strictPort: false }, logLevel: "error" });
 await server.listen();
 const base = server.resolvedUrls.local[0];
@@ -54,8 +58,6 @@ const drain = async page => {
     if (shifts.length) moved.push([name, shifts]);
   }
 };
-const runs = VIEWS.filter(([title]) => !only || title.includes(only))
-  .flatMap(([title, query, act, sizes = Object.keys(SIZES)]) => sizes.map(size => ({ title, query, act, size })));
 const report = [];
 async function check({ title, query, act, size }) {
   const context = await browser.newContext({ viewport: SIZES[size], reducedMotion: "reduce" });

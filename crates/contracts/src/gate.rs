@@ -135,17 +135,17 @@ pub struct GateSettings {
     pub question_wait_seconds: u64,
     /// Workers may ask the user through `ask_user`; the card names the worker. Off, a worker
     /// makes the choice it can undo and reports instead, as the beta's `worker.md` says.
-    #[serde(default = "yes")]
+    #[serde(default = "default_true")]
     pub worker_questions: bool,
     /// The main agent only orchestrates: the gate refuses its own edits to the project's code,
     /// so the work goes to builders and its context stays short. Evidence and plans it may
     /// still write. Spec 72: one of the run rules, which hold at trust Ask me only.
-    #[serde(default = "yes")]
+    #[serde(default = "default_true")]
     pub orchestrate_only: bool,
     /// Spec 71: the main agent proposes its plan with `propose_plan`, and no worker but a
     /// reader starts until the user approved it. Spec 72: one of the run rules, which hold at
     /// trust Ask me only.
-    #[serde(default = "yes")]
+    #[serde(default = "default_true")]
     pub plan_first: bool,
     /// Independent reviews in a row that send required fixes back to the main agent without
     /// the user writing. Past this the thread stops as blocked and waits for them, so two agents
@@ -159,15 +159,8 @@ pub struct GateSettings {
 /// or `NAME=value` in front. Patterns begin here so a word in an argument does not count.
 pub const COMMAND_START: &str = r#"(?:^|[;&|(\n`]|\$\(|\s(?:-l?c|-Command|/c)\s+['"]?)\s*(?:(?:sudo|env|nohup|time)\s+|\w+=\S*\s+)*"#;
 
-fn at_command_start(patterns: &[&str]) -> Vec<String> {
-    patterns
-        .iter()
-        .map(|pattern| format!("{COMMAND_START}{pattern}"))
-        .collect()
-}
-
 fn default_worker_refuse_patterns() -> Vec<String> {
-    let mut patterns = at_command_start(&[r"git(?:\s+-C\s+\S+)?\s+push\b"]);
+    let mut patterns = vec![format!(r"{COMMAND_START}git(?:\s+-C\s+\S+)?\s+push\b")];
     patterns.extend(default_confirm_patterns());
     patterns
 }

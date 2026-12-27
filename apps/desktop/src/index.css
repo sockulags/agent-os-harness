@@ -271,10 +271,6 @@ html.glass body {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
 }
-.thin-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
-}
 
 /* Native controls follow the theme. Set per control: on the root it would make see-through frames opaque. */
 select,

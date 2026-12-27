@@ -9,7 +9,7 @@ const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }
 const messageButton = cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), "text-muted-foreground");
 
 /** 18:42 today, or "9 Dec 18:42" on another day; the ledger's time in the user's own zone. */
-function clockTime(at: string): string | null {
+export function clockTime(at: string): string | null {
   const when = new Date(at);
   if (!at || Number.isNaN(when.getTime())) return null;
   const time = clock.format(when);

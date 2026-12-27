@@ -90,16 +90,20 @@ it("starts the read on selection and keeps the place of a thread that cannot be 
   });
   render(<App api={calls} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
   await screen.findByRole("region", { name: "Workers" });
-  for (const id of ["other", "other"]) {
+  for (const id of ["missing", "other"]) {
+    read.mockClear();
     await act(async () => {
       choose(id);
-      expect(read).toHaveBeenLastCalledWith(id);
+      expect(read).toHaveBeenCalledExactlyOnceWith(id);
     });
     expect(screen.getByText("Unavailable")).toBeTruthy();
     expect(screen.getByRole("main").hasAttribute("inert")).toBe(false);
     expect(screen.queryByRole("region", { name: "Workers" })).toBeNull();
   }
   read.mockClear();
+  await act(async () => choose("other"));
+  expect(read).not.toHaveBeenCalled();
+  expect(screen.getByText("Unavailable")).toBeTruthy();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
   expect(read).toHaveBeenCalledExactlyOnceWith("other");
   await act(async () => choose(SAMPLE_META.id));

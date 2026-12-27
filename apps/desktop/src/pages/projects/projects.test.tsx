@@ -1,45 +1,25 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { App } from "@/App";
 import type { Api } from "@/api";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { SAMPLE_PROJECT, SAMPLE_PROJECT_ROWS } from "@/fixtures/sample-projects";
-import { SAMPLE_META, SAMPLE_THREAD } from "@/fixtures/sample-thread";
-import { api } from "@/fixtures/threadApi";
+import { openOverview, openProject, showProject } from "@/fixtures/projectView";
 import { CHAT_OPENING, fromChat, NEWS_OPENING, newsThreads, readNews, SCHEDULE_OPENING } from "./news";
 
 afterEach(cleanup);
 
-const ALONE = { meta: { ...SAMPLE_META, id: "alone", title: "On its own" }, status: "idle" as const, questions: 0, lastActivity: SAMPLE_META.createdAt, older: false };
-
 function shown(overrides: Partial<Api> = {}, project = SAMPLE_PROJECT) {
-  const rows = [...SAMPLE_PROJECT_ROWS, ALONE];
   const calls = {
     addProjectRepository: vi.fn(async () => undefined),
     removeProjectRepository: vi.fn(async () => undefined),
     editProjectMemory: vi.fn(async () => undefined),
     createProject: vi.fn(async () => project),
   };
-  render(<App api={api(SAMPLE_THREAD, {
-    listThreads: async () => rows,
-    listProjects: async () => ({ projects: [project], turnLimit: 20 }),
-    threadView: async (id) => ({ ...SAMPLE_THREAD, workers: [], plan: [], subagents: [], turnRunning: false, meta: rows.find(({ meta }) => meta.id === id)?.meta ?? SAMPLE_META }),
-    ...calls, ...overrides,
-  })} />);
+  showProject({ ...calls, ...overrides }, project);
   return calls;
-}
-
-const openProject = async () => fireEvent.click(await within(await screen.findByRole("region", { name: "Projects" })).findByRole("button", { name: /^Web shop/ }));
-
-/** Everything the project has, opened from the side at one part. */
-async function openOverview(part: "Repositories" | "Memory") {
-  await openProject();
-  const side = await screen.findByRole("complementary", { name: "Project" });
-  fireEvent.click(await within(side).findByRole("button", { name: new RegExp(`^${part}`) }));
-  return screen.findByRole("dialog", { name: "Project overview" });
 }
 
 it("lists the project by name with what waits, and keeps its threads out of the thread list", async () => {
@@ -60,8 +40,7 @@ it("shows every thread in the ordinary list when the projects cannot be read", a
 
 it("opens the chat with its threads and the way to the rest beside it, and leads back from a thread", async () => {
   shown();
-  await openProject();
-  const side = await screen.findByRole("complementary", { name: "Project" });
+  const side = await openProject();
   const more = await within(side).findByRole("list", { name: "More about the project" });
   expect(within(more).getAllByRole("button").map((button) => button.textContent)).toEqual(["Repositories2", "Memory2"]);
   fireEvent.click(within(side).getByRole("button", { name: "Accept discount codes in the API" }));
@@ -93,6 +72,11 @@ it("adds a repository by its GitHub name or its folder, and keeps the text when 
 it("changes, adds and removes a line of memory", async () => {
   const { editProjectMemory } = shown();
   const side = await openOverview("Memory");
+  const other = SAMPLE_PROJECT.memory[1]!;
+  fireEvent.click(within(side).getByText(other));
+  fireEvent.change(within(side).getByLabelText("Memory line"), { target: { value: "Ship the API last" } });
+  fireEvent.click(within(side).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(within(side).queryByLabelText("Memory line")).toBeNull());
   const line = SAMPLE_PROJECT.memory[0]!;
   fireEvent.click(within(side).getByText(line));
   fireEvent.click(within(side).getByRole("button", { name: "Remove" }));
@@ -100,7 +84,7 @@ it("changes, adds and removes a line of memory", async () => {
   fireEvent.click(within(side).getByRole("button", { name: "Add to memory" }));
   fireEvent.change(within(side).getByLabelText("Memory line"), { target: { value: "Release on Mondays" } });
   fireEvent.click(within(side).getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(editProjectMemory.mock.calls).toEqual([["p1", line, null], ["p1", null, "Release on Mondays"]]));
+  await waitFor(() => expect(editProjectMemory.mock.calls).toEqual([["p1", other, "Ship the API last"], ["p1", line, null], ["p1", null, "Release on Mondays"]]));
 });
 
 it("creates a project and opens its chat", async () => {
@@ -153,7 +137,7 @@ it("answers a thread's question from the chat", async () => {
   await waitFor(() => expect(answerCard).toHaveBeenCalledWith(first.meta.id, "c1", "Yes"));
 });
 
-it("takes the answer to a permission in the chat, and leads to the thread for a plan", async () => {
+it("takes a permission in the chat and opens the thread for a review", async () => {
   const answerCard = vi.fn(async () => undefined);
   const [chat, first] = SAMPLE_PROJECT_ROWS as [ThreadRow, ThreadRow];
   const approval = { action: "command" as const, subject: "git push origin main", effects: [], why: { type: "askMe" as const } };
@@ -164,9 +148,22 @@ it("takes the answer to a permission in the chat, and leads to the thread for a 
   await openProject();
   const asked = await screen.findByRole("region", { name: `Question from ${first.meta.title}` });
   expect(within(asked).getByText("git push origin main")).toBeTruthy();
-  expect(within(asked).getByRole("button", { name: "Review in thread" })).toBeTruthy();
   fireEvent.click(within(asked).getByRole("button", { name: "Allow" }));
   await waitFor(() => expect(answerCard).toHaveBeenCalledWith(first.meta.id, "c1", "Allow"));
+  fireEvent.click(within(asked).getByRole("button", { name: "Review in thread" }));
+  expect(await screen.findByRole("heading", { name: new RegExp(first.meta.title) })).toBeTruthy();
+});
+
+it("shows the plan steps and approves the plan from the chat", async () => {
+  const answerCard = vi.fn(async () => undefined);
+  const [chat, first] = SAMPLE_PROJECT_ROWS as [ThreadRow, ThreadRow];
+  const plan = { id: "plan", question: "Keep discounts?", options: ["Run it"], steps: ["Check the API"], recommended: null, reviewInThread: true };
+  shown({ answerCard, listThreads: async () => [chat, { ...first, status: "waiting", questions: 1, decisions: [plan] }] });
+  await openProject();
+  const asked = within(await screen.findByRole("region", { name: `Question from ${first.meta.title}` }));
+  expect(asked.getByText("Check the API")).toBeTruthy();
+  fireEvent.click(asked.getByRole("button", { name: "Approve and start" }));
+  await waitFor(() => expect(answerCard).toHaveBeenCalledWith(first.meta.id, "plan", "Run it"));
 });
 
 it("asks in the project and not on the start page", async () => {

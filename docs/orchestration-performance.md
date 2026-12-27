@@ -107,12 +107,16 @@ The checks cover the listed intervals. They cannot establish a tenfold speedup f
 ## Transcript transfer
 
 The desktop still reads the ledger and constructs the authoritative view, including
-the lists of available media. Only the transfer to the webview is incremental. Both
-sides keep a single prior conversation. The caller supplies its revision, and the
+the lists of available media. Only the transfer to the viewer is incremental. A viewer
+keeps one prior conversation. The host keeps one copy of each of the four threads read
+last, up to 32 MiB of serialized items in total, and always the latest. Each copy
+remembers what its last 512 revisions still share with it, so the desktop window and
+paired phones can read the same or different threads, and a viewer that fell behind or
+lost a reply continues from its own base. The caller supplies its revision, and the
 host returns complete metadata plus the changed range of each transcript. The
 range can replace an old card or folded turn, truncate history or append new text.
-Switching ID or losing the base revision returns the full view. The webview rejects
-invalid ranges and retries once without a base. The cache is never a recovery log.
+Switching ID or presenting a revision the host no longer knows returns the full view.
+The webview rejects invalid ranges and retries once without a base. The cache is never a recovery log.
 
 Run `cargo test --locked -p harness-core --test history_updates -- --nocapture`.
 Set `HARNESS_HISTORY_TIMINGS=1` for 3 warmups and 20 comparisons of loading the

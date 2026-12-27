@@ -135,6 +135,13 @@ fn following_reads_the_same_entries_as_a_full_replay() {
         }
         assert!(followed.0.len() <= KEPT);
     }
+    let hot = threads.last_mut().unwrap();
+    assert_eq!(followed.0[0].thread, hot.meta().id);
+    hot.append(error("incremental")).unwrap();
+    assert_eq!(
+        followed.entries(&store, &hot.meta().id).unwrap(),
+        hot.replay().unwrap()
+    );
     let id = threads[0].meta().id.clone();
     let path = dir.path().join(&id).join(LEDGER);
     let mut file = OpenOptions::new().append(true).open(&path).unwrap();

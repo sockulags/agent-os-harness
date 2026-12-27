@@ -10,22 +10,7 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 fn recording(project: &Path, run: &str, name: &str, digest: &mut Sha256) -> Option<MediaFile> {
-    if name.contains(':')
-        || name
-            .split(['/', '\\'])
-            .any(|s| matches!(s, "" | "." | ".."))
-    {
-        return None;
-    }
-    let path = project
-        .canonicalize()
-        .ok()?
-        .join(evidence_dir(project))
-        .join(run)
-        .join(name);
-    if path.canonicalize().ok()? != path || !path.is_file() {
-        return None;
-    }
+    let path = crate::review::artifact_path(project, evidence_dir(project), run, name).ok()?;
     let kind = crate::media::kind_of(&path);
     let file = std::fs::File::open(&path).ok()?;
     let bytes = file.metadata().ok()?.len();
@@ -66,10 +51,7 @@ fn read(project: &Path, state: &RunState) -> Option<(LocalVerification, String)>
     let run = state.run.as_deref()?;
     let summary = read_evidence(project, run, "summary.md").ok()?;
     let report = read_evidence(project, run, "evidence.json").ok()?;
-    let stamp = summary.lines().rev().find_map(|line| {
-        line.strip_prefix("<!-- agent-os-evidence: ")?
-            .strip_suffix(" -->")
-    })?;
+    let stamp = crate::run_gate::report_stamp(&summary)?;
     let (revision, diff) = stamp.split_once(' ')?;
     if revision.len() != 40 || !revision.bytes().all(|c| c.is_ascii_hexdigit()) {
         return None;
@@ -168,6 +150,7 @@ mod tests {
         assert!(!for_review(home.path(), &state, &sha).unwrap().current);
         std::fs::write(&log, "pass").unwrap();
         std::fs::write(&video, "edited").unwrap();
+        std::fs::write(dir.parent().unwrap().join("other.mp4"), "outside").unwrap();
         assert!(!for_review(home.path(), &state, &sha).unwrap().current);
         std::fs::write(
             dir.join("evidence.json"),

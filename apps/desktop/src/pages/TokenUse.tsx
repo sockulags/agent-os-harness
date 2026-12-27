@@ -100,9 +100,8 @@ function Row({ label, today, week, strong }: { label: string; today: TokenCount;
   );
 }
 
-function TokenTable({ name, models }: { name: string; models: ModelTokens[] }) {
+function TokenTable({ name, models, week }: { name: string; models: ModelTokens[]; week: TokenCount }) {
   const today = sum(models.map((model) => model.today));
-  const week = sum(models.map((model) => model.week));
   return (
     <>
       <table className="w-full table-fixed text-xs tabular-nums">
@@ -143,7 +142,7 @@ export function TokenBlock({ provider, use }: { provider: string; use: TokenUse 
         Tokens in the last 7 days
         <span className="ml-auto whitespace-nowrap text-foreground tabular-nums">{counted(week) === 0 ? "Not counted" : `${tokens(week.input)} in / ${tokens(week.output)} out`}</span>
       </summary>
-      <div className="flex flex-col gap-1 pt-1"><TokenTable name={name} models={models} /></div>
+      <div className="flex flex-col gap-1 pt-1"><TokenTable name={name} models={models} week={week} /></div>
     </details>
   );
 }

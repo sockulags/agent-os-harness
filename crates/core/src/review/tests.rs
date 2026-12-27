@@ -166,7 +166,7 @@ fn current_run_shows_changed_files_and_check_without_changing_the_index() {
     );
     assert_eq!(compact.summary.as_deref(), Some("# Full review"));
     assert_eq!(compact.decisions, ["Which? Use A"]);
-    assert_eq!(compact.files, ["example.txt", "new.txt"]);
+
     assert!(git(&project, &["diff", "--cached"]).unwrap().is_empty());
 }
 

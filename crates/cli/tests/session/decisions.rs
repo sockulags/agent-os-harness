@@ -125,10 +125,7 @@ async fn busy_load_recovers_before_dispatch_and_never_resends_the_new_message() 
         2
     );
     assert_eq!(entries.iter().filter(|e| matches!(&e.event, ThreadEvent::UserMessage {text,..} if text == "say fresh message")).count(), 1);
-    let sent = std::fs::read_dir(&world.agent_state)
-        .unwrap()
-        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
-        .collect::<String>();
+    let sent = work::prompts(&world).concat();
     assert!(sent.contains("previous provider session was busy"));
     assert_eq!(sent.matches(work::ENTRY).count(), 2);
     assert_eq!(sent.matches("say fresh message").count(), 1);

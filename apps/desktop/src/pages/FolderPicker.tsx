@@ -9,10 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { folderName } from "../components/thread-row";
 import { isThreadCopy } from "@/lib/project";
 import { touch } from "@/lib/touch";
-import { cn, message } from "@/lib/utils";
+import { baseName, cn, message } from "@/lib/utils";
 
 const PROJECTS = "harness.projectFolders";
 /** Recent folders that get a button of their own; the rest are in the list. */
@@ -209,8 +208,8 @@ export function FolderPicker({ first, value, composer, onChange, recent, listFol
                     className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-muted pointer-coarse:min-h-11", active === index && "bg-muted")}
                   >
                     <IconCheck className={cn("size-4 shrink-0 text-teal-500", value?.path !== path && "invisible")} />
-                    <span className="max-w-[65%] shrink-0 truncate font-medium">{folderName(path)}</span>
-                    <span className="ml-auto truncate text-xs text-muted-foreground" dir="rtl"><bdi>{path.slice(0, -folderName(path).length).replace(/[\\/]$/, "")}</bdi></span>
+                    <span className="max-w-[65%] shrink-0 truncate font-medium">{baseName(path)}</span>
+                    <span className="ml-auto truncate text-xs text-muted-foreground" dir="rtl"><bdi>{path.slice(0, -baseName(path).length).replace(/[\\/]$/, "")}</bdi></span>
                   </button>
                 ))}
               </div>
@@ -295,7 +294,7 @@ export function FolderPicker({ first, value, composer, onChange, recent, listFol
           {quick.map((path) => (
             <Button key={path} variant="outline" className="max-w-48 shrink-0 rounded-xl" title={path} onClick={() => void select(path)}>
               <IconFolder data-icon="inline-start" className="text-muted-foreground" />
-              <span className="truncate">{folderName(path)}</span>
+              <span className="truncate">{baseName(path)}</span>
             </Button>
           ))}
         </div>

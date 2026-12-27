@@ -2,6 +2,24 @@ use super::changes::Place;
 use super::*;
 use serde_json::json;
 
+/// The categories that a Deny would stop this command in.
+pub(super) fn categories(
+    settings: &GateSettings,
+    command: &str,
+) -> Vec<harness_contracts::CommandCategory> {
+    command_access(settings, &[])
+        .into_iter()
+        .map(|row| row.category)
+        .filter(|category| {
+            let rule = GateSettings {
+                permissions: [(*category, harness_contracts::CommandPermission::Deny)].into(),
+                ..settings.clone()
+            };
+            denied_category(&rule, command).is_some()
+        })
+        .collect()
+}
+
 /// The user never answers.
 struct Silent;
 
@@ -53,16 +71,20 @@ async fn graph_rejects_cycles_before_recording_a_plan() {
     let (hub, events) = hub(dir.path());
     let cycle = json!({"items":[{"id":"a","text":"Build","dependsOn":["b"]},{"id":"b","text":"Check","dependsOn":["a"]}]});
     assert!(hub.call("write_task_list", cycle).await.is_error);
+    assert!(!events.lock().unwrap().iter().any(|event| matches!(
+        event,
+        ThreadEvent::Plan { .. } | ThreadEvent::TaskLinks { .. }
+    )));
     let valid =
         json!({"items":[{"id":"a","text":"Build"},{"id":"b","text":"Check","dependsOn":["a"]}]});
     assert!(!hub.call("write_task_list", valid).await.is_error);
-    assert!(
-        events
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|event| matches!(event, ThreadEvent::Plan { entries, .. } if entries.len() == 2))
-    );
+    let events = events.lock().unwrap();
+    let mut plans = events.iter().filter_map(|event| match event {
+        ThreadEvent::Plan { entries, .. } => Some(entries),
+        _ => None,
+    });
+    assert_eq!(plans.next().unwrap().len(), 2);
+    assert!(plans.next().is_none());
 }
 
 #[tokio::test]
