@@ -58,7 +58,7 @@ export function Compare({thread,send}: {thread:string;send:Submit}) {
     </section>;
   }
   return <div className="flex min-h-0 flex-1 flex-col gap-3">
-    <p className="text-muted-foreground">Frozen snapshots · Kept in memory until you remove them or exit Harness.</p>
+    <p className="text-muted-foreground">Frozen snapshots · Kept in memory until you remove them or exit Squad.</p>
     {first && second && dimensions(first.size)!==dimensions(second.size) &&
       <p role="status">Different viewport sizes. Capture both at the same size for a direct comparison.</p>}
     <div className="grid min-h-60 min-w-[32rem] flex-1 grid-cols-2 grid-rows-[auto_auto_minmax(10rem,1fr)_auto_auto] gap-x-3 gap-y-2">

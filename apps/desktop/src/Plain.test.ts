@@ -8,12 +8,12 @@ const again = "Then try again.";
 // The texts on the left are what the system, git, gh, npm and the agents really answer.
 it.each([
   // The words are the system's own, so only the code may decide.
-  ["could not open C:\\code\\app: Åtkomst nekad. (os error 5)", /^Could not open C:\\code\\app\. Harness is not allowed to open or change it\./],
+  ["could not open C:\\code\\app: Åtkomst nekad. (os error 5)", /^Could not open C:\\code\\app\. Squad is not allowed to open or change it\./],
   ["could not write /home/a/x.json: No space left on device (os error 28)", /^Could not write \/home\/a\/x\.json\. The disk is full\. Free some space\./],
   ["C:\\Users\\a\\.harness\\threads\\t1\\ledger.jsonl: Det går inte att komma åt filen eftersom den används. (os error 32)", /ledger\.jsonl cannot be used\. Another program is using it\. Close that program\./],
   ["Der Datenträger ist voll. (os error 112)", /^The disk is full\./],
   ["Port 47600 on this computer is not free: Only one usage of each socket address is normally permitted. (os error 10048)", /^Port 47600 on this computer is not free\. Another program already uses it\./],
-  ["could not run git: program not found", /^Git is not installed, or Harness cannot find it\. Install it from git-scm\.com\. Restart Harness/],
+  ["could not run git: program not found", /^Git is not installed, or Squad cannot find it\. Install it from git-scm\.com\. Restart Squad/],
   ["could not run git: No such file or directory (os error 2)", /^Git is not installed/],
   ["could not run gh: program not found", /^GitHub CLI is not installed/],
   ["could not run npm: program not found", /^npm is not installed.*nodejs\.org/],
@@ -34,7 +34,7 @@ it.each([
   ["agent answered with error -32603: API Error: Unable to connect to API (ENOTFOUND)", /^The agent could not reach its service\. Check the internet connection\. Then try again\.$/],
   ["agent connection closed; last stderr lines: node:internal\nError: Cannot find module 'x'", /^The agent stopped before it was done\..*Its last words: Error: Cannot find module 'x'\.$/],
   ["error sending request for url (https://github.com/sockulags/agent-os-harness/releases/latest/download/latest.json)", /^Could not reach github\.com\./],
-  ["Failed to fetch", /^Harness did not answer\. Try again\./],
+  ["Failed to fetch", /^Squad did not answer\. Try again\./],
   ["C:\\Users\\a\\.harness\\settings.json has an error: expected `,` or `}` at line 7 column 3. Harness uses the last settings that loaded until you mend the file.",
     /settings\.json has an error on line 7: expected `,` or `}`\. Correct that line.*Harness uses the last settings/],
 ])("%s", (raw, words) => {
@@ -50,13 +50,13 @@ it("shows only git's reason when no rule knows it", () => {
     .toBe("Git could not finish: refusing to merge unrelated histories.");
 });
 
-it("leaves Harness's own sentences and unknown codes alone", () => {
+it("leaves Squad's own sentences and unknown codes alone", () => {
   for (const text of ["Wait for this turn to finish.", "Something odd (os error 9999).", "GitHub says no: try later.", "disk"]) expect(plain(text)).toBe(text);
   expect(plain("this thread has no folder")).toBe("This thread has no folder.");
 });
 
 it("says what to do when another copy holds the connection threads use", () => {
-  expect(plain("could not start the MCP server: Only one usage of each socket address is normally permitted. (os error 10048)")).toMatch(/^Threads cannot start, .*start Harness again\.$/);
+  expect(plain("could not start the MCP server: Only one usage of each socket address is normally permitted. (os error 10048)")).toMatch(/^Threads cannot start, .*start Squad again\.$/);
 });
 
 it("reads any kind of failure", () => {

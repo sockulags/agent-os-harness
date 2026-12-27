@@ -74,7 +74,7 @@ export function QuotaNotice({ source, provider, others, onSwitch, later }: Props
       {/* It comes last, so it stands on the side where it moves no button. */}
       {free && onSwitch && <Button type="button" size="xs" variant="outline" className="tap pointer-coarse:h-7!" onClick={() => onSwitch(free)}>Use {providerName(free)}</Button>}
       {again !== null && later?.ready && <Button type="button" size="xs" variant="outline" className="tap pointer-coarse:h-7!"
-        title="The message waits in the thread. Harness has to stay open until then."
+        title="The message waits in the thread. Squad has to stay open until then."
         onClick={() => later.send(again)}aria-label={`Send when it resets, ${moment(again, now)}`}>Send <span className="@max-[33rem]/quota:hidden">when it resets, </span>{moment(again, now)}</Button>}
     </div>
   );

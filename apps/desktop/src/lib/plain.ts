@@ -6,13 +6,13 @@
 
 const AGAIN = "Then try again.";
 const ONLINE = "Check the internet connection. " + AGAIN;
-const RESTART = "Restart Harness afterwards.";
+const RESTART = "Restart Squad afterwards.";
 const PROVIDERS = "Settings → Providers";
 
 /** Windows codes first. Where Linux and macOS use the same number for something else, Windows wins. */
 const CAUSES: [codes: number[], cause: string][] = [
   [[2, 3], "It is not there. It may have been moved, renamed or deleted."],
-  [[1, 5, 13], "Harness is not allowed to open or change it. Check that your account has access and that no other program protects it. " + AGAIN],
+  [[1, 5, 13], "Squad is not allowed to open or change it. Check that your account has access and that no other program protects it. " + AGAIN],
   [[32, 33, 16, 26], "Another program is using it. Close that program. " + AGAIN],
   [[112, 39, 28, 122], "The disk is full. Free some space. " + AGAIN],
   [[19, 30], "The disk is write-protected, so nothing can be saved there."],
@@ -35,7 +35,7 @@ const PROGRAMS: Record<string, [name: string, get: string]> = {
 function missing(program: string) {
   const [name, get] = PROGRAMS[program.replace(/\.(cmd|exe)$/i, "").toLowerCase()]
     ?? [program, `Install it, or correct the command under ${PROVIDERS}.`];
-  return `${name} is not installed, or Harness cannot find it. ${get} ${RESTART}`;
+  return `${name} is not installed, or Squad cannot find it. ${get} ${RESTART}`;
 }
 
 const hostOf = (text: string) => /https?:\/\/([^/\s'":)]+)/.exec(text)?.[1] ?? /host:? '?([\w.-]+\.\w+)/i.exec(text)?.[1];
@@ -45,7 +45,7 @@ type Rule = [when: RegExp, say: string | ((match: RegExpExecArray, text: string)
 
 /** Programs that did not start. "program not found" is Rust's own text on Windows. */
 const START: Rule[] = [
-  [/could not start the MCP server: (?=[^\n]*(?:in use|os error (?:10048|98|48)\b))/i, "Threads cannot start, because another program uses the connection Harness needs. Close any other copy of Harness and start Harness again."],
+  [/could not start the MCP server: (?=[^\n]*(?:in use|os error (?:10048|98|48)\b))/i, "Threads cannot start, because another program uses the connection Squad needs. Close any other copy of Squad and start Squad again."],
   [/could not (?:run|start) `?([\w.@/\\:-]+?)`?: (?:program not found|[^\n]*\(os error (?:2|3)\))/i, ([, program]) => missing(program!)],
 ];
 
@@ -53,7 +53,7 @@ const GIT: Rule[] = [
   [/Unable to create '(.+?index\.lock)': File exists/, ([, lock]) => `Another Git program is working in this folder. Wait until it is done. ${AGAIN} If none is running, delete ${lock}.`],
   [/detected dubious ownership in repository at '(.+?)'/, ([, folder]) => `Git does not trust this folder, because another account owns it. If you trust it, run git config --global --add safe.directory "${folder}" in a terminal. ${AGAIN}`],
   [/not a git repository/i, "This folder is not a Git repository. Choose the repository's own folder, or run git init in it."],
-  [/cannot change to '(.+?)'/, ([, folder]) => `Harness cannot open ${folder}. Check that the folder is there and that your account has access.`],
+  [/cannot change to '(.+?)'/, ([, folder]) => `Squad cannot open ${folder}. Check that the folder is there and that your account has access.`],
   [/invalid reference: HEAD|ambiguous argument 'HEAD'|bad revision 'HEAD'|not a valid object name:? '?HEAD|does not have any commits yet/i, `This repository has no commits yet. Make the first commit. ${AGAIN}`],
   [/Please tell me who you are|unable to auto-detect email/i, `Git does not know your name. Run git config --global user.name and user.email in a terminal. ${AGAIN}`],
   [/would be overwritten by|commit your changes or stash them|contains modified or untracked files/i, `Your own changes in this folder are in the way. Commit or stash them. ${AGAIN}`],
@@ -95,17 +95,17 @@ const AGENT: Rule[] = [
   [/agent connection closed; last stderr lines:([\s\S]*)/, ([, said]) => SIGNED_OUT.test(said!)
     ? `The provider is not signed in. Open ${PROVIDERS}, test the connection and follow the steps there.`
     : `The agent stopped before it was done. If it happens again, test the connection under ${PROVIDERS}.${last(said!) ? ` Its last words: ${last(said!)}` : ""}`],
-  [/message from agent did not match the protocol: ([\s\S]*)/, ([, why]) => `Harness could not read the agent's answer. Update the provider under ${PROVIDERS}. ${AGAIN} (${why})`],
-  [/no provider named `(.+?)`/, ([, id]) => `The provider ${id} is no longer in Harness. Choose another one, or add it again under ${PROVIDERS}.`],
+  [/message from agent did not match the protocol: ([\s\S]*)/, ([, why]) => `Squad could not read the agent's answer. Update the provider under ${PROVIDERS}. ${AGAIN} (${why})`],
+  [/no provider named `(.+?)`/, ([, id]) => `The provider ${id} is no longer in Squad. Choose another one, or add it again under ${PROVIDERS}.`],
 ];
 
 const OTHER: Rule[] = [
   // reqwest: the update check, the phone's notifications.
   [/error sending request for url|error trying to connect|dns error/i, (_, text) => offline(text)],
   [/Could not fetch a valid release JSON/i, "The update server gave no usable answer. Try again later."],
-  [/The signature .*(?:could not be decoded|verif)|signature was created with a different key|signature verification failed/i, "The downloaded update is damaged or not made by Harness, so it was not installed. Try again later."],
+  [/The signature .*(?:could not be decoded|verif)|signature was created with a different key|signature verification failed/i, "The downloaded update is damaged or not made by Squad, so it was not installed. Try again later."],
   // A browser's own words for a request without an answer.
-  [/^(?:Failed to fetch|Load failed|NetworkError when attempting[^\n]*)\.?$/i, "Harness did not answer. Try again. If it goes on, restart Harness."],
+  [/^(?:Failed to fetch|Load failed|NetworkError when attempting[^\n]*)\.?$/i, "Squad did not answer. Try again. If it goes on, restart Squad."],
   [/^(.+?) (?:has an error|is not valid JSON|is damaged|is not valid): (.+?) at line (\d+) column \d+(?:\. ([\s\S]+))?$/,
     ([, file, why, line, then]) => `${file} has an error on line ${line}: ${why}. Correct that line, or undo your last change to the file.${then ? " " + then : ""}`],
 ];

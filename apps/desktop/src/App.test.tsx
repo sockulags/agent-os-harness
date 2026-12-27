@@ -55,7 +55,7 @@ describe("providers (spec 65)", () => {
   it("puts each provider in its own group with only its problems", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
-    expect(await screen.findByTitle("Harness v1.2.3")).toBeTruthy();
+    expect(await screen.findByTitle("Squad v1.2.3")).toBeTruthy();
     const claude = await screen.findByRole("region", { name: "Claude" });
     expect(within(claude).getByText("Ready")).toBeTruthy();
     // Nothing went wrong, so there is nothing to list.
@@ -67,7 +67,7 @@ describe("providers (spec 65)", () => {
     expect(within(problems).getAllByRole("listitem")).toHaveLength(1);
     // The headline says what it means; the recorded words are one click away.
     expect(within(problems).getByText("Codex is not used, because it could change files without asking you")).toBeTruthy();
-    expect(within(problems).getByText(/could not show that Harness can stop Codex/)).toBeTruthy();
+    expect(within(problems).getByText(/could not show that Squad can stop Codex/)).toBeTruthy();
     expect(within(problems).getByText(/choose Test connection again/)).toBeTruthy();
     expect(within(codex).queryByText(/wrote without asking in mode `agent`/)).toBeNull();
     fireEvent.click(within(codex).getByRole("button", { name: "Details" }));
@@ -161,7 +161,7 @@ describe("providers (spec 65)", () => {
     expect(screen.getByRole("button", { name: /^Test.*: Claude$/ })).toHaveProperty("disabled", true);
     progress("codex: gate-refused write");
     progress("codex: pid 12, 180.0 MB, CPU 900 ms");
-    expect(await within(codex).findByText("Testing Codex: Harness can stop it from changing files")).toBeTruthy();
+    expect(await within(codex).findByText("Testing Codex: Squad can stop it from changing files")).toBeTruthy();
     const result = structuredClone(SAMPLE_MATRIX);
     const checks = result.providers.find(row => row.provider === "codex")!.checks;
     checks.find(check => check.id === "cancel")!.status = "fail";

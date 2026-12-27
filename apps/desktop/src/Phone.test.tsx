@@ -41,7 +41,7 @@ it("turns on, says what Tailscale needs, shows a code and hides it once a phone 
 it("leaves the code for the Home Screen app when opened in an iPhone tab", async () => {
   const pair = vi.fn(async () => { throw new Error("This code is used"); });
   const { rerender } = render(<PairPage code="c" tab pair={pair} onPaired={() => {}} />);
-  screen.getByText("Add Harness to your Home Screen");
+  screen.getByText("Add Squad to your Home Screen");
   expect(pair).not.toHaveBeenCalled();
   rerender(<PairPage code="c" tab={false} pair={pair} onPaired={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Connect" }));

@@ -105,7 +105,7 @@ impl Push {
                     phones.insert(id.to_owned(), (open, Instant::now()));
                 });
             }
-            _ => return Err("Harness does not know this command.".into()),
+            _ => return Err("Squad does not know this command.".into()),
         }
         Ok("null".into())
     }

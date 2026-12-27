@@ -97,16 +97,16 @@ export function SettingsPage({ onShortcuts, permissions, preferences, version, u
     );
   };
   if (permissions) return <PermissionsPage rows={page.commandPermissions} error={error} onChange={onChange}
-    own={group("rules", "More commands to ask about or refuse. Removing a ready-made rule can make Harness stop asking.")} />;
+    own={group("rules", "More commands to ask about or refuse. Removing a ready-made rule can make Squad stop asking.")} />;
   return (
     <Page title="General">
       <Appearance onShortcuts={onShortcuts} notify={notify} onChange={change} />
       {preferences}
-      <section aria-label="Harness updates">
+      <section aria-label="Squad updates">
         <Panel className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-heading text-base font-semibold">
-              Harness <span className="ml-1 text-sm font-normal text-muted-foreground">{version}</span>
+              Squad <span className="ml-1 text-sm font-normal text-muted-foreground">{version}</span>
             </h3>
             {update ? (
               <Button size="sm" onClick={onRestart}>Restart to update</Button>
@@ -117,7 +117,7 @@ export function SettingsPage({ onShortcuts, permissions, preferences, version, u
             )}
           </div>
           <div role="status" className="text-sm text-muted-foreground empty:hidden">
-            {update ? `Harness ${update} is ready to install.` : updateCheck === "current" ? "Harness is up to date." : null}
+            {update ? `Squad ${update} is ready to install.` : updateCheck === "current" ? "Squad is up to date." : null}
           </div>
           {updateError && <ErrorText>{updateError}</ErrorText>}
           {update && updateNotes && <UpdateNotes key={update} version={update} load={updateNotes} />}
@@ -129,7 +129,7 @@ export function SettingsPage({ onShortcuts, permissions, preferences, version, u
         <summary className="w-fit cursor-pointer rounded-lg px-1 py-1 text-sm font-medium select-none">Advanced</summary>
         <div className="mt-3 flex flex-col gap-4">
           {(["threads", "work", "tools", "window"] as const).map((id) => group(id))}
-          {group("technical", "Harness chooses these by itself. These are the ones you have changed. Restore the default if you no longer need yours.")}
+          {group("technical", "Squad chooses these by itself. These are the ones you have changed. Restore the default if you no longer need yours.")}
           {page.log.length > 0 && (
             <Panel className="@container">
               <details>

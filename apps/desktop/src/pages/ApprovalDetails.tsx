@@ -19,7 +19,7 @@ export function reason({ why }: Approval): string | null {
     case "askMe":
     case "category": return null;
     case "pattern": return `One of your own rules under Settings → Permissions matches: ${why.pattern}`;
-    case "ownFile": return "This is one of Harness's own files.";
+    case "ownFile": return "This is one of Squad's own files.";
     case "projectChat": return "A project's chat leaves changes to its threads.";
   }
 }
@@ -88,7 +88,7 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
       <pre tabIndex={0} aria-label={action === "command" ? "Command" : action === "files" ? "Change" : "Tool"} className="max-h-48 overflow-auto rounded-lg bg-foreground/[0.06] px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">{subject}</pre>
       {purpose && <p className="text-sm wrap-anywhere"><span className="text-muted-foreground">The agent says:</span> {purpose}</p>}
       {why.type === "ownFile" && <p className="text-sm">A change here can loosen what agents are allowed to do. Allow it only if you asked for it.</p>}
-      {action === "command" && known.length === 0 && <p className="text-sm">Harness does not know what this command does. Read it before you allow it.</p>}
+      {action === "command" && known.length === 0 && <p className="text-sm">Squad does not know what this command does. Read it before you allow it.</p>}
       {asked && <p className="text-xs text-muted-foreground wrap-anywhere">{asked}</p>}
     </div>
   );

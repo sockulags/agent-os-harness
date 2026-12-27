@@ -58,7 +58,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
   };
 
   return (
-    <Page title="Automation" description="Runs also with the window closed, as long as the computer is awake and Harness is on.">
+    <Page title="Automation" description="Runs also with the window closed, as long as the computer is awake and Squad is on.">
       {error && <ErrorText>{error}</ErrorText>}
       {all && (
         <>

@@ -105,7 +105,7 @@ function TokenTable({ name, models, week }: { name: string; models: ModelTokens[
   return (
     <>
       <table className="w-full table-fixed text-xs tabular-nums">
-        <caption className="sr-only">{`Tokens Harness used with ${name}`}</caption>
+        <caption className="sr-only">{`Tokens Squad used with ${name}`}</caption>
         <thead className="text-muted-foreground">
           <tr>
             <th scope="col" className="py-1 pr-3 text-left font-normal">Model</th>
@@ -132,9 +132,9 @@ export function TokenBlock({ provider, use }: { provider: string; use: TokenUse 
   const models = use.summary.providers.find((row) => row.provider === provider)?.models ?? [];
   const week = sum(models.map((model) => model.week));
   if (SILENT.has(provider) && counted(week) === 0 && week.unclear === 0) {
-    return <p className="text-xs text-muted-foreground">{`${name} does not tell Harness how many tokens a turn uses, so there is nothing to count here.`}</p>;
+    return <p className="text-xs text-muted-foreground">{`${name} does not tell Squad how many tokens a turn uses, so there is nothing to count here.`}</p>;
   }
-  if (models.length === 0) return <p className="text-xs text-muted-foreground">No finished turns in Harness in the last 7 days.</p>;
+  if (models.length === 0) return <p className="text-xs text-muted-foreground">No finished turns in Squad in the last 7 days.</p>;
   return (
     <details className="group">
       <summary className="flex min-h-6 cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden">

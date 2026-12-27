@@ -111,7 +111,7 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1 basis-40">
           <h3 ref={heading} tabIndex={-1} className={preview ? "font-heading text-base font-semibold outline-none" : "text-sm font-normal outline-none"}>{preview ? "What to import" : "Restore from a backup file"}</h3>
-          {preview && <p className="text-xs text-muted-foreground wrap-anywhere">{`${preview.file} · saved ${preview.createdAt.slice(0, 10)} with Harness ${preview.harnessVersion}`}</p>}
+          {preview && <p className="text-xs text-muted-foreground wrap-anywhere">{`${preview.file} · saved ${preview.createdAt.slice(0, 10)} with Squad ${preview.harnessVersion}`}</p>}
         </div>
         {!preview && <Button size="sm" variant="outline" disabled={disabled || busy !== null} onClick={() => void open()}>{busy === "opening" ? "Checking the backup…" : "Import…"}</Button>}
       </div>
@@ -165,7 +165,7 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
               </label>
             </fieldset>
           )}
-          {preview.approvedProjects > 0 && <p className="text-xs text-muted-foreground">Approvals of folders’ MCP servers are not imported. Harness asks again.</p>}
+          {preview.approvedProjects > 0 && <p className="text-xs text-muted-foreground">Approvals of folders’ MCP servers are not imported. Squad asks again.</p>}
           <p className="text-xs text-muted-foreground">Files that are replaced are kept in a folder that you see afterwards.</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={busy !== null} onClick={() => void bring()}>{busy === "importing" ? "Importing…" : "Import"}</Button>
@@ -177,7 +177,7 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
       <div role="status" className="empty:-mt-3">
         {done && (
           <div className="flex flex-col gap-1.5 text-sm wrap-anywhere">
-            <p>Import finished. {plural(done.conversations, "conversation", "conversations")} added. Restart Harness to use every imported setting.</p>
+            <p>Import finished. {plural(done.conversations, "conversation", "conversations")} added. Restart Squad to use every imported setting.</p>
             {done.oldFiles && <p className="text-xs text-muted-foreground">The files from before are in {done.oldFiles}.</p>}
             {done.notes.length > 0 && <ul className="list-disc pl-5 text-xs">{done.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
           </div>

@@ -1,4 +1,4 @@
-# Harness
+# Squad
 
 Run Claude, Codex and Gemini coding agents side by side in one Windows app, with your own accounts.
 
@@ -14,6 +14,10 @@ Run Claude, Codex and Gemini coding agents side by side in one Windows app, with
 
 Threads, settings and logs stay in `~/.harness` on your computer. Your provider receives what you
 send in a thread.
+
+This app is independent of [GitHub Squad](https://github.com/github/squad), which also coordinates AI agents.
+Windows still lists this installation as Harness. Keep using the same installer and update channel.
+Projects, settings and conversations stay in `~/.harness`.
 
 ## Install
 

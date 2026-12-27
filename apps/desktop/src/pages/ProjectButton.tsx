@@ -87,7 +87,7 @@ function RouteDetails({
         {allowed === null
           ? "Each part of the work goes to the provider you set for it, or to the thread’s own."
           : allowed.length
-            ? <>Harness tries <span className="text-foreground">{allowed.map(providerName).join(", then ")}</span>.</>
+            ? <>Squad tries <span className="text-foreground">{allowed.map(providerName).join(", then ")}</span>.</>
             : "No providers are allowed in this folder."}{" "}
         {data.canOverride
           ? "A change here counts for new work in this thread."

@@ -134,7 +134,7 @@ export function ThinkAloud({ store, microphone = null, rows, compact, inset, onC
         )}
         {mic.error && <p role="alert" className="pt-1 text-destructive wrap-anywhere">{mic.error}</p>}
         {!question && !state.hearing && !state.said.length && !state.notes.length && !state.drafts.length && (
-          <p className="text-muted-foreground">Think out loud. Ideas become notes here. Ask, and Harness finds threads, opens them or prepares a message for you to send.</p>
+          <p className="text-muted-foreground">Think out loud. Ideas become notes here. Ask, and Squad finds threads, opens them or prepares a message for you to send.</p>
         )}
         <div role="status" className="min-h-5 pt-2">
           {state.waiting > 0 ? <span className="meter" data-active aria-label="Thinking"><i /><i /><i /></span> : state.reply}

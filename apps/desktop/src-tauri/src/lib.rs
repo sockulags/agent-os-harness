@@ -151,7 +151,7 @@ fn main_window(
     material: WindowMaterial,
 ) -> tauri::Result<()> {
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-        .title("Harness")
+        .title("Squad")
         .inner_size(1100.0, 760.0)
         .min_inner_size(640.0, 480.0)
         // Spec 68: files dropped on the composer reach the page as a drop, not as a window event.
@@ -435,7 +435,7 @@ pub fn run() {
     let app = match app {
         Ok(app) => app,
         Err(error) => {
-            harness_core::log::note(format!("Harness could not start: {error}"));
+            harness_core::log::note(format!("Squad could not start: {error}"));
             std::process::exit(1);
         }
     };

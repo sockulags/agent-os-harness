@@ -69,7 +69,7 @@ it("starts a new thread whose first message waits", async () => {
 it("says when a waiting message goes and lets it go sooner", async () => {
   const calls = api({ ...SAMPLE_THREAD, turnRunning: false, queued: ["Go on"], waitsFor: { type: "time", at: reset } });
   render(<App api={calls} initial={initial} />);
-  expect(await screen.findByText(/^Sends .*\d\d:\d\d if Harness is open$/)).toBeTruthy();
+  expect(await screen.findByText(/^Sends .*\d\d:\d\d if Squad is open$/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Send now" }));
   await vi.waitFor(() => expect(calls.steerTurn).toHaveBeenCalledWith(SAMPLE_META.id));
 });

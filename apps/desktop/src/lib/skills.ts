@@ -39,7 +39,7 @@ export function skillProblem(text: string, commands: SkillCommand[]): string | n
   if (!name || !commands.length || commands.some((command) => command.name === name)) return null;
   return commands.some((command) => command.skill === name)
     ? `More than one skill is called /${name}. Choose one from the list.`
-    : `/${name} is not a Harness skill. It goes to the agent as you wrote it.`;
+    : `/${name} is not a Squad skill. It goes to the agent as you wrote it.`;
 }
 
 /** The user asked for proof, so the thread has a reason to show it. */

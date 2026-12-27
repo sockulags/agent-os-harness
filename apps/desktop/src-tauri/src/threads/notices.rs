@@ -213,7 +213,7 @@ impl Notice {
                 None,
             ),
             ThreadStatus::Stuck if sidebar::interrupted(entries) => (
-                "Harness closed before this work finished. Open the thread to continue.".into(),
+                "Squad closed before this work finished. Open the thread to continue.".into(),
                 None,
             ),
             ThreadStatus::Stuck => (current_problem(entries, plan_revision, short), None),

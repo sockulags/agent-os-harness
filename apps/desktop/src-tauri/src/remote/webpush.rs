@@ -42,7 +42,7 @@ pub fn endpoint(text: &str) -> Result<Url, String> {
                 && url.password().is_none()
                 && url.host_str().is_some_and(known)
         })
-        .ok_or_else(|| "Harness does not know this browser's push service.".into())
+        .ok_or_else(|| "Squad does not know this browser's push service.".into())
 }
 
 pub fn new_key() -> String {
@@ -83,7 +83,7 @@ pub fn check(subscription: &PhoneSubscription) -> Result<(), String> {
     endpoint(&subscription.endpoint)?;
     receiver(subscription)
         .map(|_| ())
-        .ok_or_else(|| "This browser sent keys that Harness cannot use.".into())
+        .ok_or_else(|| "This browser sent keys that Squad cannot use.".into())
 }
 
 fn derive<const N: usize>(salt: &[u8], from: &[u8], info: &[u8]) -> Result<[u8; N], String> {

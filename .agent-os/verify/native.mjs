@@ -94,7 +94,7 @@ await launch("interrupted", async page => {
 
 await launch("held", async page => {
   await reopen(page);
-  await page.getByText(/Harness closed before the agent was done/).waitFor();
+  await page.getByText(/Squad closed before the agent was done/).waitFor();
   const send = page.getByRole("button", { name: "Send now" });
   assert.ok(!(await readFile(ledger, "utf8")).includes(correction));
   await capture(page, "held");

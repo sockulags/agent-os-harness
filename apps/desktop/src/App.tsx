@@ -228,7 +228,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     }),
   });
   const microphone = useListening(think, api.speech ?? null, [
-    "Harness", ...recentFolders.map(folder => folder.split(/[\\/]/).pop() ?? ""), ...playbooks.map(skill => skill.name),
+    "Squad", ...recentFolders.map(folder => folder.split(/[\\/]/).pop() ?? ""), ...playbooks.map(skill => skill.name),
     ...threads.slice(0, 10).map(row => row.meta.title),
   ]);
   const listen = () => {

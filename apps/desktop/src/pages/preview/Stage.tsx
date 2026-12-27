@@ -116,7 +116,7 @@ export function Stage({ hidden, target, thread, title, send }: {hidden: boolean;
     {(more || image || recording) && <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted/40 px-1 py-1">
       <fieldset disabled={marking || sending || recording} className="contents">
         {image ? <Keep {...{thread,title,image,target,version,size}}/> :
-        <button className={control} title="Choose this Harness window to freeze the preview for image crops"
+        <button className={control} title="Choose this Squad window to freeze the preview for image crops"
           disabled={Boolean(selection)} onClick={() => void freeze()}><IconCamera/>Snapshot</button>}
       </fieldset>
       {!hidden && !image && <Recorder disabled={inspect || marking || Boolean(selection)}
@@ -149,7 +149,7 @@ export function Stage({ hidden, target, thread, title, send }: {hidden: boolean;
       {inspect && <Shield key={version} size={size} pins={stale ? [] : selection?.pins ?? []} add={add}/>}
     </Frame>
     <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-      <span className="min-w-0 truncate">{marking ? "Select this Harness window" : image ? "Snapshot · Drag to attach a crop" :
+      <span className="min-w-0 truncate">{marking ? "Select this Squad window" : image ? "Snapshot · Drag to attach a crop" :
         inspect ? "Click or drag to comment" : target.kind === "web" ? target.url : target.title}</span>
       <span className="shrink-0">{image ? "Frozen" : "Live"} · {dimensions(size)}</span>
     </div>

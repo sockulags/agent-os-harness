@@ -59,23 +59,23 @@ export function PairPage({ code: initialCode, tab, pair, onPaired }: Props) {
   );
   if (!code) return (
     <Screen title="Pair this phone">
-      <p>On your computer, open Harness, then Settings → Phone → Show QR code.</p>
+      <p>On your computer, open Squad, then Settings → Phone → Show QR code.</p>
       {scan}
     </Screen>
   );
   const problem = error && <p role="alert" className="text-destructive">{error}</p>;
   if (tab && !scanned) return (
-    <Screen title="Add Harness to your Home Screen">
-      <p>Tap <IconShare2 aria-hidden className="inline size-4" /> Share, then Add to Home Screen. Open Harness from there within ten minutes to connect.</p>
+    <Screen title="Add Squad to your Home Screen">
+      <p>Tap <IconShare2 aria-hidden className="inline size-4" /> Share, then Add to Home Screen. Open Squad from there within ten minutes to connect.</p>
       {problem}
-      <p className="text-xs">In this browser you may have to pair again if you do not open Harness for a week.</p>
+      <p className="text-xs">In this browser you may have to pair again if you do not open Squad for a week.</p>
       <Button variant="ghost" disabled={busy} onClick={() => void connect()}>{busy ? "Connecting…" : "Use this browser instead"}</Button>
       {error && scan}
     </Screen>
   );
   return (
     <Screen title="Connect to your computer">
-      <p>This device gets the same access to Harness as you have on the computer.</p>
+      <p>This device gets the same access to Squad as you have on the computer.</p>
       {problem}
       <Button disabled={busy} onClick={() => void connect()}>{busy ? "Connecting…" : "Connect"}</Button>
       {scan}

@@ -53,7 +53,7 @@ it("says what happened in the thread, once for each thread", async () => {
 
 it("always shows something, as iOS requires, but quietly while the app is open", async () => {
   await fire("push", { data: null });
-  expect(showNotification).toHaveBeenLastCalledWith("Harness", expect.objectContaining({ body: "Something needs you" }));
+  expect(showNotification).toHaveBeenLastCalledWith("Squad", expect.objectContaining({ body: "Something needs you" }));
   clients = [{ visibilityState: "visible", focus: async () => null, postMessage: () => undefined }];
   await pushed({ title: "a", kind: "finished", thread: "t1" });
   expect(showNotification).toHaveBeenLastCalledWith("a", expect.objectContaining({ silent: true }));

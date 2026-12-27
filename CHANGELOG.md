@@ -1,9 +1,11 @@
 # Changelog
 
-What changed for the person using Harness, newest first. The app shows this file under
+What changed for the person using Squad, newest first. The app shows this file under
 **Settings → General → What's new**, and each release uses its section as release notes.
 
 ## Unreleased
+
+- Harness is now Squad. Look for the whale on your desktop and phone. Your projects and settings stay where they are.
 
 ## 0.21.8 · 2026-12-27
 

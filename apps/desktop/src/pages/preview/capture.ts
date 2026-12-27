@@ -88,7 +88,7 @@ export function readFrame(video: HTMLVideoElement, area: Size | undefined, buffe
   ctx.drawImage(video,0,0);
   if (!area) return ctx.canvas;
   const bounds = locate(ctx.getImageData(0,0,w,h), area);
-  if (!bounds) throw new MissingPreview("Could not isolate the preview. Choose this Harness window and keep the preview fully visible.");
+  if (!bounds) throw new MissingPreview("Could not isolate the preview. Choose this Squad window and keep the preview fully visible.");
   const output = canvas(bounds.width, bounds.height);
   output.drawImage(ctx.canvas,-bounds.x,-bounds.y);
   return output.canvas;

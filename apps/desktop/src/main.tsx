@@ -67,7 +67,7 @@ async function start() {
   if (root) {
     createRoot(root).render(
       <StrictMode>
-        <ErrorBoundary name="Harness" report={api.reportUiError}>
+        <ErrorBoundary name="Squad" report={api.reportUiError}>
           <App api={api} restore={restore} initial={initialPage(last)} />
         </ErrorBoundary>
       </StrictMode>,

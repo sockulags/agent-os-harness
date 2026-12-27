@@ -49,7 +49,7 @@ fn invoke(
 ) -> Result<oneshot::Receiver<InvokeResponse>, String> {
     let window = handle
         .get_webview_window("main")
-        .ok_or("Harness is closing.")?;
+        .ok_or("Squad is closing.")?;
     let mut headers = HeaderMap::new();
     let body = match input {
         Input::Json(value) => InvokeBody::Json(value),
@@ -104,7 +104,7 @@ impl Host for App {
                     Err("The phone cannot read this answer.".into())
                 }
                 Ok(InvokeResponse::Err(error)) => Err(error.0),
-                Err(_) => Err("Harness gave no answer.".into()),
+                Err(_) => Err("Squad gave no answer.".into()),
             }
         }
         .boxed()

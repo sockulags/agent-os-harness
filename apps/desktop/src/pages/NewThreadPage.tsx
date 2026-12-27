@@ -1,3 +1,4 @@
+import squad from "@/assets/squad.svg";
 import { ComposerLine } from "./ComposerLine";
 import { QuotaNotice } from "./QuotaNotice";
 import type { UsageSource } from "./ProviderUsage";
@@ -155,6 +156,7 @@ export function NewThreadPage({ connection, skills = NO_SKILLS, onScope, restore
   };
   return (
     <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-5 px-5 pb-6 sm:px-8", first ? "pt-[4vh] sm:pt-[8vh]" : "pt-[10vh] sm:pt-[25vh]")}>
+      <img src={squad} alt="Squad" className="h-12 w-auto self-start sm:h-16 [@media(max-height:600px)]:hidden" />
       <h1 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h1>
 
       <FolderPicker

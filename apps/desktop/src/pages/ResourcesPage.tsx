@@ -15,7 +15,7 @@ interface Props {
 function what(row: ResourceRow): string {
   switch (row.kind) {
     case "harness":
-      return "Harness";
+      return "Squad";
     case "mainAgent":
       return "Main agent";
     case "worker": {
