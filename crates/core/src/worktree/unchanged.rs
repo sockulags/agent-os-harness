@@ -129,6 +129,50 @@ fn current_ids(project: &Path, files: &[&str]) -> Result<Vec<Option<String>>, St
     Ok(ids)
 }
 
+/// Keep the undo snapshot independent of the platform's command line length limit.
+pub(super) fn undo_state(project: &Path, files: &[String]) -> Result<(String, String), String> {
+    // ls-files has no stdin path list. Keep the fast path for small selections, and
+    // filter NUL-delimited index entries locally when the arguments would be long.
+    let index = if files.iter().map(|s| s.len() + 3).sum::<usize>() < 16000 {
+        let mut args = vec!["--literal-pathspecs", "ls-files", "--stage", "-z", "--"];
+        args.extend(files.iter().map(String::as_str));
+        git(project, &args)?
+    } else {
+        let wanted: HashSet<_> = files.iter().map(String::as_str).collect();
+        let raw = git_bytes(project, &["ls-files", "--stage", "-z", "--", "."])?;
+        let mut selected = String::new();
+        for row in raw.split(|&b| b == 0).filter(|row| !row.is_empty()) {
+            let tab = row
+                .iter()
+                .position(|&b| b == b'\t')
+                .ok_or("Invalid Git index record")?;
+            if let Ok(path) = std::str::from_utf8(&row[tab + 1..])
+                && wanted.contains(path)
+            {
+                selected.push_str(std::str::from_utf8(row).map_err(|_| "Invalid index entry")?);
+                selected.push('\0');
+            }
+        }
+        selected
+    };
+    let prefix = git_bytes(project, &["rev-parse", "--show-prefix"])?;
+    let prefix = prefix.strip_suffix(b"\n").unwrap_or(&prefix);
+    let mut input = Vec::new();
+    for path in files {
+        quote(&mut input, prefix, path);
+    }
+    let (output, ok) = command::answers(
+        project,
+        &["hash-object", "--no-filters", "--stdin-paths"],
+        &input,
+    )?;
+    let blobs = String::from_utf8(output).map_err(|_| "Invalid hash-object output")?;
+    if !ok || blobs.lines().count() != files.len() || !blobs.lines().all(is_id) {
+        return Err("Incomplete undo snapshot".into());
+    }
+    Ok((index, blobs))
+}
+
 fn is_id(id: &str) -> bool {
     matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }

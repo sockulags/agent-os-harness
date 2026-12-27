@@ -162,14 +162,11 @@ impl AcceptedEdit {
                 return Err(format!("{name} is no longer a regular file"));
             }
         }
-        let mut index = vec!["--literal-pathspecs", "ls-files", "--stage", "--"];
-        let mut blobs = vec!["hash-object", "--no-filters", "--"];
-        index.extend(files.iter().map(String::as_str));
-        blobs.extend(files.iter().map(String::as_str));
+        let (index, blobs) = unchanged::undo_state(project, files)?;
         Ok(vec![
             git(project, &["rev-parse", "HEAD", "--abbrev-ref", "HEAD"])?,
-            git(project, &index)?,
-            git(project, &blobs)?,
+            index,
+            blobs,
         ])
     }
 

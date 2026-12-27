@@ -278,9 +278,12 @@ fn thousands_of_files_take_as_many_git_processes_as_two() {
             }
             let before = fs::read_to_string(&trace).unwrap().len();
             // More answers than a pipe holds: writing first and reading later would hang here.
-            assert_eq!(tree.accept(&project).unwrap().len(), count);
+            let (files, edit) = tree.accept_with_undo(&project).unwrap();
+            assert_eq!(files.len(), count);
             let text = fs::read_to_string(&trace).unwrap();
             started.push(text[before..].matches("\"event\":\"start\"").count());
+            edit.expect("undo snapshot").undo(&project).unwrap();
+            assert_eq!(fs::read(project.join("many/0.txt")).unwrap(), b"start\n");
         }
         assert_eq!(started[0], started[1]);
         return;
