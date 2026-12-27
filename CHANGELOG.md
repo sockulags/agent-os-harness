@@ -5,6 +5,10 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.21.8 · 2026-12-27
+
+- A thread can now verify what you wrote in project chat when you approve work or lift a pause. This helps it avoid asking you twice.
+
 ## 0.21.7 · 2026-12-27
 
 - On phones, project chats and their threads now use a solid menu background above the conversation.
