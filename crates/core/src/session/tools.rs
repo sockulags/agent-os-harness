@@ -222,22 +222,21 @@ impl ToolHandler for ThreadTools {
                 });
                 return outcome;
             }
-            if tool == "set_title" {
-                let outcome = settings.set_title(&arguments);
+            let record = |tool, arguments: &Value, outcome: &ToolOutcome| {
                 hub.record(ThreadEvent::ToolUse {
                     tool,
                     arguments: arguments.to_string(),
                     result: outcome.text.clone(),
                 });
+            };
+            if tool == "set_title" {
+                let outcome = settings.set_title(&arguments);
+                record(tool, &arguments, &outcome);
                 return outcome;
             }
             if tool == crate::automations::request::TOOL {
                 let outcome = crate::automations::request::call(&settings.thread, &arguments).await;
-                hub.record(ThreadEvent::ToolUse {
-                    tool,
-                    arguments: arguments.to_string(),
-                    result: outcome.text.clone(),
-                });
+                record(tool, &arguments, &outcome);
                 return outcome;
             }
             if crate::projects::tools::is_ours(&tool) {
@@ -248,19 +247,11 @@ impl ToolHandler for ThreadTools {
                     &arguments,
                 )
                 .await;
-                hub.record(ThreadEvent::ToolUse {
-                    tool,
-                    arguments: arguments.to_string(),
-                    result: outcome.text.clone(),
-                });
+                record(tool, &arguments, &outcome);
                 return outcome;
             }
             if tool == "show_html" {
-                let result = crate::settings::load_for_project(
-                    &settings.home.join("settings.json"),
-                    settings.project.as_deref(),
-                )
-                .and_then(|loaded| {
+                let result = settings.load().and_then(|loaded| {
                     let request =
                         serde_json::from_value(arguments).map_err(|error| error.to_string())?;
                     crate::renders::show(
@@ -318,11 +309,7 @@ impl ToolHandler for ThreadTools {
                         missing.join(", ")
                     ))
                 };
-                hub.record(ThreadEvent::ToolUse {
-                    tool,
-                    arguments: arguments.to_string(),
-                    result: outcome.text.clone(),
-                });
+                record(tool, &arguments, &outcome);
                 if !groups.is_empty() {
                     hub.record(ThreadEvent::Media { groups });
                 }
@@ -339,11 +326,7 @@ impl ToolHandler for ThreadTools {
             }
             if tool == "read_preferences" || tool == "write_preferences" {
                 let outcome = settings.preferences(&tool, &arguments);
-                hub.record(ThreadEvent::ToolUse {
-                    tool,
-                    arguments: arguments.to_string(),
-                    result: outcome.text.clone(),
-                });
+                record(tool, &arguments, &outcome);
                 return outcome;
             }
             if tool == "read_settings" || tool == "change_setting" {
@@ -354,11 +337,7 @@ impl ToolHandler for ThreadTools {
                 };
                 // A change that went through is its own line in the thread (spec 51).
                 if tool == "read_settings" || outcome.is_error {
-                    hub.record(ThreadEvent::ToolUse {
-                        tool,
-                        arguments: arguments.to_string(),
-                        result: outcome.text.clone(),
-                    });
+                    record(tool, &arguments, &outcome);
                 }
                 return outcome;
             }
@@ -367,11 +346,7 @@ impl ToolHandler for ThreadTools {
                 let outcome = checks
                     .run_for_thread(name, &hub, &settings.home, &settings.thread, &project)
                     .await;
-                hub.record(ThreadEvent::ToolUse {
-                    tool,
-                    arguments: arguments.to_string(),
-                    result: outcome.text.clone(),
-                });
+                record(tool, &arguments, &outcome);
                 return outcome;
             }
             // Spec 71: no worker but a reader before the user approved the plan.
@@ -416,11 +391,7 @@ impl ToolHandler for ThreadTools {
                     if tool == "delegate" && !outcome.is_error && arguments["role"] == "reviewer" {
                         hub.reviewer_started();
                     }
-                    hub.record(ThreadEvent::ToolUse {
-                        tool,
-                        arguments: arguments.to_string(),
-                        result: outcome.text.clone(),
-                    });
+                    record(tool, &arguments, &outcome);
                     outcome
                 }
                 None => hub.call(&tool, arguments).await,

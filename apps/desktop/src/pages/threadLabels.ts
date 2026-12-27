@@ -1,4 +1,5 @@
 import type { ThreadView } from "../contracts/ThreadView";
+import { shown } from "./settingText";
 export function short(text: string, length = 140): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > length ? `${line.slice(0, length - 1)}…` : line;
@@ -32,3 +33,6 @@ export function sendHint(view: ThreadView): string {
   if (!view.turnRunning) return "Enter sends · Shift+Enter new line";
   return view.followUp === "steer" ? "Enter adds to this turn · Ctrl+Enter after it" : "Enter sends after this turn · Ctrl+Enter adds to it";
 }
+
+/** `"a"` reads as a, and a missing value as unset. */
+export const settingValue = (json: string | null) => short(json === "null" ? json : shown(json), 60);

@@ -5,6 +5,17 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Searching the sidebar for words in your threads answers much sooner, most of all with a long
+  history. It finds the same threads as before.
+- Harness on your phone uses almost no data while nothing happens. Before, an open page downloaded
+  the thread list and the open thread again about every 30 seconds. A phone that falls behind during
+  busy work now catches up at once.
+- The thread list keeps up when long threads are running. Each new step reads only what was added
+  instead of the whole history.
+- With a thread open on the computer and a phone at once, each now receives only what changed. Before,
+  every step of a turn sent the whole conversation again to both, which was slow on mobile data.
+- **Find in thread** opens at once and jumps between matches without a pause, also in a thread with
+  thousands of messages. The names of buttons, such as Copy, are no longer among the matches.
 - While an agent works, a phone downloads only the threads that changed, instead of the whole thread
   list at every step. With many threads this saves most of the data.
 

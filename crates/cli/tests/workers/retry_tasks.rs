@@ -26,13 +26,7 @@ async fn invalid_retry_preserves_a_running_worker_and_its_graph_ownership() {
         running[0].as_ref().unwrap().ran_on.as_deref(),
         Some("standard")
     );
-    let folder = world.project.join(".harness");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(
-        folder.join("settings.json"),
-        r#"{"workers":{"maxParallel":0}}"#,
-    )
-    .unwrap();
+    world.project_settings(json!({"workers":{"maxParallel":0}}));
     let error = workers.restart(&first.id, None).unwrap_err();
     assert!(error.contains("maxParallel"), "{error}");
     assert_eq!(workers.all().len(), 1);
@@ -43,14 +37,7 @@ async fn invalid_retry_preserves_a_running_worker_and_its_graph_ownership() {
         view.graph.unwrap()[0].owner.as_deref(),
         Some(first.id.as_str())
     );
-    let keep = |models: &[&str]| {
-        std::fs::write(
-            folder.join("settings.json"),
-            json!({"pickers":{"fake":{"models":models}}}).to_string(),
-        )
-        .unwrap()
-    };
-    keep(&["gone"]);
+    world.keep_models(&["gone"]);
     let attempt = workers.restart(&first.id, None);
     let unchanged = workers.all();
     assert!(
@@ -66,7 +53,7 @@ async fn invalid_retry_preserves_a_running_worker_and_its_graph_ownership() {
         view.graph.unwrap()[0].owner.as_deref(),
         Some(first.id.as_str())
     );
-    keep(&["strong"]);
+    world.keep_models(&["strong"]);
     let view = session.view().unwrap();
     assert!(!view.workers[0].can_restart);
     assert_eq!(
@@ -196,15 +183,7 @@ async fn historical_worker_cannot_retry_a_replaced_graph_task() {
         Some("replacement")
     );
 
-    let blocker = workers.delegate("reader", "wait").unwrap();
-    let running = workers
-        .wait_until(
-            std::slice::from_ref(&blocker.id),
-            Duration::from_secs(10),
-            |rows| rows[0].as_ref().unwrap().state == WorkerState::Running,
-        )
-        .await;
-    assert_eq!(running[0].as_ref().unwrap().state, WorkerState::Running);
+    let blocker = world::block_slot(&workers, "reader").await;
     let queued = workers.restart(&again.id, None).unwrap();
     assert_eq!(queued.state, WorkerState::Queued);
     session.send(&plan("Third task")).await.unwrap();

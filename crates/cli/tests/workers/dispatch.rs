@@ -36,10 +36,7 @@ async fn check_initializing_reader(policy: Value, reason: &str) {
         })
         .await;
     hold_other_init(&world, &mut deps, gate.local_addr().unwrap());
-    let folder = world.project.join(".harness");
-    std::fs::create_dir_all(&folder).unwrap();
-    let file = folder.join("settings.json");
-    std::fs::write(&file, r#"{"roles":{"allowedProviders":["fake","other"]}}"#).unwrap();
+    world.project_settings(json!({"roles":{"allowedProviders":["fake","other"]}}));
     let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), "say ready")
         .await
         .unwrap();
@@ -50,7 +47,7 @@ async fn check_initializing_reader(policy: Value, reason: &str) {
         .await
         .unwrap()
         .unwrap();
-    std::fs::write(file, policy.to_string()).unwrap();
+    world.project_settings(policy);
     release.write_all(&[1]).await.unwrap();
     let rows = tokio::time::timeout(limit, workers.wait(&[reader.id]))
         .await
@@ -179,29 +176,17 @@ async fn dispatched_reader_uses_the_model_pinned_while_waiting_for_a_slot() {
             "FAKE_ACP_RETIRE_STRONG".into(),
             marker.display().to_string(),
         );
-    let folder = world.project.join(".harness");
-    std::fs::create_dir_all(&folder).unwrap();
     let configure = |model: &str| {
-        std::fs::write(
-            folder.join("settings.json"),
-            json!({"workers":{"maxParallel":1},"roles":{"reader":{"model":model}}}).to_string(),
+        world.project_settings(
+            json!({"workers":{"maxParallel":1},"roles":{"reader":{"model":model}}}),
         )
-        .unwrap()
     };
     configure("standard");
     let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), "say ready")
         .await
         .unwrap();
     let workers = session.workers();
-    let blocker = workers.delegate("reader", "wait").unwrap();
-    let running = workers
-        .wait_until(
-            std::slice::from_ref(&blocker.id),
-            Duration::from_secs(10),
-            |rows| rows[0].as_ref().unwrap().state == WorkerState::Running,
-        )
-        .await;
-    assert_eq!(running[0].as_ref().unwrap().state, WorkerState::Running);
+    let blocker = world::block_slot(workers, "reader").await;
     let queued = workers.delegate("reader", "which model").unwrap();
     assert_eq!(queued.model.as_deref(), Some("standard"));
     assert_eq!(queued.state, WorkerState::Queued);
@@ -228,21 +213,10 @@ async fn dispatched_reader_uses_the_model_pinned_while_waiting_for_a_slot() {
     std::fs::write(marker, "retired").unwrap();
     workers.stop(&blocker.id).unwrap();
     let rows = workers.wait(std::slice::from_ref(&waiting.id)).await;
-    let refused = rows[0].as_ref().unwrap();
-    assert_eq!(refused.state, WorkerState::Failed, "{:?}", refused.report);
-    assert!(
-        refused
-            .report
-            .as_deref()
-            .unwrap()
-            .contains("No prompt sent")
-    );
-    assert!(
-        !world
-            .entries(&session)
-            .iter()
-            .any(|entry| matches!(&entry.event,
-        ThreadEvent::WorkerStarted{worker,..} if worker==&waiting.id))
+    world::assert_no_prompt(
+        rows[0].as_ref().unwrap(),
+        &waiting.id,
+        &world.entries(&session),
     );
     session.close().await;
 }
@@ -268,13 +242,7 @@ async fn check_retried_prerequisite(during_init: bool) {
     } else {
         None
     };
-    let folder = world.project.join(".harness");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(
-        folder.join("settings.json"),
-        json!({"workers":{"maxParallel": if during_init { 2 } else { 1 }}}).to_string(),
-    )
-    .unwrap();
+    world.project_settings(json!({"workers":{"maxParallel": if during_init { 2 } else { 1 }}}));
     let script = [
         call(
             "write_task_list",
@@ -291,15 +259,7 @@ async fn check_retried_prerequisite(during_init: bool) {
         .await
         .unwrap();
     let workers = session.workers();
-    let blocker = workers.delegate("reader", "wait").unwrap();
-    let running = workers
-        .wait_until(
-            std::slice::from_ref(&blocker.id),
-            Duration::from_secs(10),
-            |rows| rows[0].as_ref().unwrap().state == WorkerState::Running,
-        )
-        .await;
-    assert_eq!(running[0].as_ref().unwrap().state, WorkerState::Running);
+    let blocker = world::block_slot(workers, "reader").await;
     let dependent = workers
         .delegate_task(
             "reader",

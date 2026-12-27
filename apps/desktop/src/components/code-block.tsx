@@ -2,6 +2,13 @@ import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import type { highlight } from "./highlight";
 
+// Vite's import() helper searches the whole page each time, so a page of code blocks shares one.
+let highlighter: Promise<typeof import("./highlight")> | undefined;
+const loadHighlighter = () => highlighter ??= import("./highlight").catch((error: unknown) => {
+  highlighter = undefined;
+  throw error;
+});
+
 type Tokens = Awaited<ReturnType<typeof highlight>>;
 
 /** `plain` leaves the code uncolored, for code that is still being written. */
@@ -12,7 +19,7 @@ export function CodeBlock({ language, file, code, plain = false }: { language: s
   useEffect(() => {
     if (plain || !language || diff || language === "text" || language === "mermaid") return;
     let active = true;
-    void import("./highlight").then(({ highlight }) => highlight(code, language)).then((tokens) => {
+    void loadHighlighter().then(({ highlight }) => highlight(code, language)).then((tokens) => {
       if (active) setResult({ code, language, tokens });
     }).catch(() => { /* Keep the original text if a grammar cannot load. */ });
     return () => { active = false; };

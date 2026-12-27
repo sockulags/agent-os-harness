@@ -69,24 +69,20 @@ impl Threads {
                 execute(session, &controls, input).await;
                 session.clear_delivery();
                 // Decide whether to release the slot under the same lock as enqueue.
-                let waiting = {
-                    let waiting = queued.next_batch(&controls).unwrap_or_else(|error| {
-                        harness_core::log::note(format!("Waiting messages: {error}"));
-                        controls.scheduled.store(false, Ordering::SeqCst);
-                        Vec::new()
-                    });
-                    if waiting.is_empty() {
-                        if !controls.stopped.load(Ordering::SeqCst)
-                            && queued.check_idle(&controls.id).is_ok()
-                            && let Err(error) = session.archive_after_reply()
-                        {
-                            harness_core::log::note(format!("Could not archive thread: {error}"));
-                        }
-                        break;
+                input = queued.next_batch(&controls).unwrap_or_else(|error| {
+                    harness_core::log::note(format!("Waiting messages: {error}"));
+                    controls.scheduled.store(false, Ordering::SeqCst);
+                    Vec::new()
+                });
+                if input.is_empty() {
+                    if !controls.stopped.load(Ordering::SeqCst)
+                        && queued.check_idle(&controls.id).is_ok()
+                        && let Err(error) = session.archive_after_reply()
+                    {
+                        harness_core::log::note(format!("Could not archive thread: {error}"));
                     }
-                    waiting
-                };
-                input = waiting;
+                    break;
+                }
             }
             drop(guard);
             if let Some(notify) = notify {

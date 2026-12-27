@@ -1,20 +1,8 @@
 use super::super::*;
-use harness_contracts::{CommandCategory::*, CommandPermission::*};
+use harness_contracts::CommandCategory::*;
 
-/// The categories that a Deny would stop this command in.
 fn categories(command: &str) -> Vec<harness_contracts::CommandCategory> {
-    let settings = GateSettings::default();
-    command_access(&settings, &[])
-        .into_iter()
-        .map(|row| row.category)
-        .filter(|category| {
-            let rule = GateSettings {
-                permissions: [(*category, Deny)].into(),
-                ..settings.clone()
-            };
-            denied_category(&rule, command).is_some()
-        })
-        .collect()
+    super::super::tests::categories(&GateSettings::default(), command)
 }
 
 #[test]

@@ -83,28 +83,35 @@ fn each<T: Send, R: Send>(items: Vec<T>, work: impl Fn(T) -> R + Sync) -> Vec<R>
     })
 }
 
+fn inspect(root: PathBuf, threads: &[ThreadMeta]) -> Found {
+    let owners: Vec<ThreadMeta> = threads
+        .iter()
+        .filter(|meta| owned_root(meta) == Some(&root))
+        .cloned()
+        .collect();
+    let state = state(&root, &owners);
+    Found {
+        root,
+        owners,
+        state,
+    }
+}
+
 fn find(home: &Path) -> Result<Vec<Found>, String> {
     let threads = threads(home)?;
-    Ok(each(roots(home, &threads), |root| {
-        let owners: Vec<ThreadMeta> = threads
-            .iter()
-            .filter(|meta| owned_root(meta) == Some(&root))
-            .cloned()
-            .collect();
-        let state = state(&root, &owners);
-        Found {
-            root,
-            owners,
-            state,
-        }
-    }))
+    Ok(each(roots(home, &threads), |root| inspect(root, &threads)))
+}
+
+fn selected_root(home: &Path, threads: &[ThreadMeta], path: &str) -> Result<PathBuf, String> {
+    roots(home, threads)
+        .into_iter()
+        .find(|root| root == Path::new(path))
+        .ok_or_else(|| "This working copy is already gone.".to_owned())
 }
 
 fn find_one(home: &Path, path: &str) -> Result<Found, String> {
-    find(home)?
-        .into_iter()
-        .find(|copy| copy.root == Path::new(path))
-        .ok_or_else(|| "This working copy is already gone.".to_owned())
+    let threads = threads(home)?;
+    Ok(inspect(selected_root(home, &threads, path)?, &threads))
 }
 
 /// The copies, largest first.
@@ -185,7 +192,7 @@ pub fn retire_chosen(home: &Path, path: &str) -> Result<(), String> {
 }
 
 pub fn changes(home: &Path, path: &str) -> Result<CopyChanges, String> {
-    release::copy_changes(&find_one(home, path)?.root)
+    release::copy_changes(&selected_root(home, &threads(home)?, path)?)
 }
 
 /// The copies that hold something of their own, also those in use, by title and path. One that

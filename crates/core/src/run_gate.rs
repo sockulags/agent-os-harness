@@ -4,7 +4,7 @@ use std::future::Future;
 use std::path::{Component, Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use harness_acp::schema as acp;
 use harness_acp::{Gate, GateDecision, GateFuture, GateRequest};
@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::clock::now_millis as now_ms;
 use crate::mcp::{self, ToolFuture, ToolHandler, ToolOutcome};
 
 pub const EVIDENCE: &str = ".agent-os/evidence";
@@ -122,12 +123,6 @@ pub(crate) fn gate_event(
     }
 }
 
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64)
-}
-
 /// The path with every existing part resolved, so links and `..` cannot hide where it points.
 /// `..` is applied first, by name: a folder that does not exist yet cannot be resolved later.
 pub(crate) fn real(path: &Path) -> PathBuf {
@@ -211,14 +206,18 @@ fn beta_stamp(project: &Path, commit: Option<&str>) -> Result<String, String> {
     Ok(format!("{} {prefix:012x}", commit.unwrap_or("no commit")))
 }
 
+pub(crate) fn report_stamp(summary: &str) -> Option<&str> {
+    summary.lines().rev().find_map(|line| {
+        line.strip_prefix("<!-- agent-os-evidence: ")?
+            .strip_suffix(" -->")
+    })
+}
+
 fn check_snapshot(tree: &Snapshot, base: Option<&str>, summary: &str) -> Result<u64, String> {
     let project = &tree.root;
     let committed = tree.commit.as_deref() != base;
     let newest = tree.latest_change()?;
-    let stamp = summary.lines().rev().find_map(|line| {
-        line.strip_prefix("<!-- agent-os-evidence: ")?
-            .strip_suffix(" -->")
-    });
+    let stamp = report_stamp(summary);
     // Older reports may contain only text. A bare timestamp cannot cover a commit or deletion.
     if let Some(stamp) = stamp {
         if stamp != beta_stamp(project, tree.commit.as_deref())? {
@@ -325,7 +324,7 @@ mod hub;
 use hub::*;
 pub use hub::{AskFuture, Asker, CardRequest, PLAN_RUN, Recorder, RunHub};
 mod permission;
-pub(crate) use permission::command_of;
+pub(crate) use permission::{command_of, paths_of};
 
 #[cfg(test)]
 mod tests;

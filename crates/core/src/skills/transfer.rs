@@ -190,12 +190,7 @@ impl Incoming {
                 }
                 // Another version, so this computer's can be restored on the Skills page.
                 Found::Different if replace => {
-                    let id = format!("global:{name}");
-                    let off = library.disabled.contains(&id);
                     library.save(theirs.last().ok_or("a skill has no version")?.clone())?;
-                    if off {
-                        library.disabled.insert(id);
-                    }
                 }
                 _ => continue,
             }

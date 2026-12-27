@@ -19,10 +19,7 @@ pub struct Canceller {
 impl Canceller {
     /// Spec 56: the main agent's provider and process id while its process runs.
     pub fn process(&self) -> Option<(String, u32)> {
-        let live = self
-            .live
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let live = lock(&self.live);
         let (agent, _) = live.as_ref()?;
         Some((agent.provider().to_owned(), agent.pid()?))
     }
@@ -31,11 +28,7 @@ impl Canceller {
     /// agent again and loads its session.
     pub async fn stop_process(&self) {
         self.helpers.stop(&self.hub);
-        let live = self
-            .live
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+        let live = lock(&self.live).take();
         if let Some((agent, session)) = live {
             let _ = agent.cancel(&session);
             agent.stop().await;
@@ -44,11 +37,7 @@ impl Canceller {
 
     pub fn cancel(&self) {
         self.helpers.stop(&self.hub);
-        let live = self
-            .live
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
+        let live = lock(&self.live).clone();
         if let Some((agent, session)) = live {
             let _ = agent.cancel(&session);
         }

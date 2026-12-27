@@ -28,14 +28,7 @@ fn metadata_is_bounded_and_instructions_are_read_only_when_requested() {
     let list = main.describe(crate::mcp::thread_tools());
     let json = list.to_string();
     assert!(json.contains("present") && json.contains("write_skill"));
-    for stale in [
-        "Lucas",
-        "gate_status",
-        "worker.md",
-        "begin_stage",
-        "read_playbook",
-        "Preserve uncertainty",
-    ] {
+    for stale in ["Lucas", "worker.md", "Preserve uncertainty"] {
         assert!(!json.contains(stale), "stale tool instructions: {stale}");
     }
     for retired in ["begin_stage", "end_run", "read_playbook", "gate_status"] {
@@ -100,6 +93,25 @@ fn editing_restoring_and_disabling_the_builtin_preserves_the_original() {
     assert_eq!(tools.expand("/present a flow"), "/present a flow");
     let left = tools.call("list_skills", &json!({})).unwrap().text;
     assert!(!left.contains("global:present") && left.contains("global:proof"));
+
+    // An imported version must respect the local switch. Explicit restore activates it.
+    catalog
+        .update(|library| {
+            library.save(Version {
+                markdown: edited,
+                github: None,
+                directory: None,
+            })
+        })
+        .unwrap();
+    assert_eq!(tools.expand("/present a flow"), "/present a flow");
+    catalog
+        .change(SkillChange::Restore {
+            name: "present".into(),
+            version: 1,
+        })
+        .unwrap();
+    assert_ne!(tools.expand("/present a flow"), "/present a flow");
 }
 
 #[test]

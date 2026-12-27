@@ -14,10 +14,6 @@ pub(super) fn with_current_title(threads: &Threads, mut view: ThreadView) -> Thr
     view
 }
 
-pub(super) async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
-    read_view(threads, id)
-}
-
 pub(super) fn read_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
     let mut view = snapshot_view(threads, id)?;
     harness_core::view::answer_previews(&mut view);

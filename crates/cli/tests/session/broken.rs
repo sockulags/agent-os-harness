@@ -22,11 +22,17 @@ async fn an_agent_that_died_is_started_again_for_the_next_message() {
     assert!(session.send("say half\ndie").await.is_err());
     assert!(arrived.load(Ordering::SeqCst));
     session.send("say back again").await.unwrap();
-    let said = format!("{:?}", session.view().unwrap().items);
-    assert!(
-        said.contains("half") && said.contains("back again"),
-        "{said}"
-    );
+    let replies: Vec<_> = session
+        .view()
+        .unwrap()
+        .items
+        .into_iter()
+        .filter_map(|item| match item {
+            ThreadItem::Agent { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(replies, ["hi", "half", "back again"]);
 
     let arrived = receipt(&mut session);
     assert!(session.send("fail no network").await.is_err());

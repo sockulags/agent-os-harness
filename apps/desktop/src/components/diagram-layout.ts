@@ -83,7 +83,6 @@ function bandsOf(spec: DiagramSpec): Band[] {
 // Longest path from the band's sources, ignoring arrows that close a cycle.
 function columns(nodes: SpecNode[], spec: DiagramSpec): SpecNode[][] {
   const inside = new Set(nodes.map((node) => node.id));
-  const order = new Map(nodes.map((node, at) => [node.id, at]));
   const out = new Map<string, string[]>(nodes.map((node) => [node.id, []]));
   for (const edge of spec.edges) if (inside.has(edge.from) && inside.has(edge.to)) out.get(edge.from)!.push(edge.to);
   const state = new Map<string, number>();
@@ -113,7 +112,7 @@ function columns(nodes: SpecNode[], spec: DiagramSpec): SpecNode[][] {
   }
   const byRank = new Map<number, SpecNode[]>();
   for (const node of nodes) byRank.set(rank.get(node.id)!, [...(byRank.get(rank.get(node.id)!) ?? []), node]);
-  return [...byRank.keys()].sort((a, b) => a - b).map((key) => byRank.get(key)!.sort((a, b) => order.get(a.id)! - order.get(b.id)!));
+  return [...byRank.keys()].sort((a, b) => a - b).map((key) => byRank.get(key)!);
 }
 
 type Row = { top: number; bottom: number; gapAbove: number; gapBelow: number; band: number };

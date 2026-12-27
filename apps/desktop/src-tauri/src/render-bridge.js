@@ -74,7 +74,7 @@
   let previousOverflow;
   let scale = 1;
   let originalZoom;
-  let resize = () => {};
+  let resize = fit;
   function fit() {
     const root = document.documentElement;
     const body = document.body;
@@ -102,7 +102,6 @@
   addEventListener("message", ({ source, data }) => {
     if (source !== parent || data?.type !== "mode") return;
     inline = data.inline !== false;
-    fit();
     resize();
   });
   addEventListener("DOMContentLoaded", () => {

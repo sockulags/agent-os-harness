@@ -21,12 +21,6 @@ pub(super) fn verified_mode(
 }
 
 impl ThreadSession {
-    pub(super) fn matches_mode(&self, id: &str) -> bool {
-        self.mode.as_deref() == Some(id)
-    }
-    pub(super) fn connection_gate(&self) -> Arc<dyn harness_acp::Gate> {
-        Arc::new(self.hub.clone())
-    }
     pub async fn apply_choice(&mut self) -> Result<(), SessionError> {
         let Some(choice) = self.choice.take() else {
             return Ok(());

@@ -9,17 +9,24 @@ impl Asker for Refuse {
     }
 }
 
-#[tokio::test]
-async fn command_prompt_and_record_share_a_subject_without_authorizing_the_tool() {
-    let dir = tempfile::tempdir().unwrap();
+type Events = Arc<Mutex<Vec<ThreadEvent>>>;
+
+fn refusing(project: &Path) -> (RunHub, Events, Arc<Refuse>) {
     let events = Arc::new(Mutex::new(Vec::new()));
     let record = events.clone();
     let asker = Arc::new(Refuse(Mutex::default()));
     let hub = RunHub::new(
-        gate(dir.path()),
+        gate(project),
         Arc::new(move |event| record.lock().unwrap().push(event)),
         asker.clone(),
     );
+    (hub, events, asker)
+}
+
+#[tokio::test]
+async fn command_prompt_and_record_share_a_subject_without_authorizing_the_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, events, asker) = refusing(dir.path());
     for (command, title, expected) in [
         ("", Some("harness: read_playbook"), "harness: read_playbook"),
         ("echo hello", Some("different label"), "echo hello"),
@@ -94,14 +101,7 @@ use harness_contracts::{CommandCategory::*, CommandPermission::*};
 #[tokio::test]
 async fn issue_work_in_compound_commands_obeys_category_and_thread_trust() {
     let dir = tempfile::tempdir().unwrap();
-    let events = Arc::new(Mutex::new(Vec::new()));
-    let record = events.clone();
-    let asker = Arc::new(Refuse(Mutex::default()));
-    let hub = RunHub::new(
-        gate(dir.path()),
-        Arc::new(move |event| record.lock().unwrap().push(event)),
-        asker.clone(),
-    );
+    let (hub, events, asker) = refusing(dir.path());
     let run = |cmd: &str| hub.0.clone().command(cmd.into(), None, None);
     let claim = r#"ts=$(date -u +%FT%TZ); for p in "2523 fix/a" "2481 fix/b"; do set -- $p; gh issue edit $1 --add-label 'status:claimed' >/dev/null && gh issue comment $1 --body "Claimed, branch $2, $ts" >/dev/null && echo "claimed $1"; done"#;
     let release = r#"gh issue edit 2505 --remove-label "status:claimed" >/dev/null && echo removed; for n in 2523 2481 2529; do gh issue view $n --json state; done"#;
@@ -236,18 +236,7 @@ fn category_rules_distinguish_ordinary_work_from_deletion_merge_and_force_push()
         (Network, "gh api -X PATCH /repos/a/b"),
         (Messages, "mail -s subject team"),
     ] {
-        for other in command_access(&settings, &[]) {
-            let rule = GateSettings {
-                permissions: [(other.category, Deny)].into(),
-                ..settings.clone()
-            };
-            assert_eq!(
-                denied_category(&rule, cmd).is_some(),
-                category == other.category,
-                "{cmd} / {:?}",
-                other.category
-            );
-        }
+        assert_eq!(super::categories(&settings, cmd), [category], "{cmd}");
     }
 }
 
