@@ -2,8 +2,11 @@ use std::sync::Mutex;
 
 use super::*;
 
+mod decisions;
+
 #[derive(Default)]
 struct App {
+    start_id: String,
     started: Mutex<Vec<Start>>,
     sent: Mutex<Vec<(String, String)>>,
     schedules: Mutex<Vec<ScheduledThread>>,
@@ -12,7 +15,8 @@ struct App {
 impl Host for App {
     fn start(&self, start: Start) -> Answer<String> {
         self.started.lock().unwrap().push(start);
-        Box::pin(async { Ok("t-new".to_owned()) })
+        let id = self.start_id.clone();
+        Box::pin(async move { Ok(id) })
     }
     fn send(&self, thread: String, message: String) -> Answer<()> {
         self.sent.lock().unwrap().push((thread, message));
@@ -54,7 +58,10 @@ impl Scene {
         let (project, chat) = project(home.path(), "Shop");
         Self {
             home,
-            app: App::default(),
+            app: App {
+                start_id: "t-new".into(),
+                ..Default::default()
+            },
             project,
             chat,
         }
@@ -178,7 +185,8 @@ async fn a_thread_shares_memory_but_cannot_lead() {
         let refused = scene.call(&ours, tool, json!({})).await.unwrap_err();
         assert!(refused.contains("Only the project's chat"));
     }
-    assert_eq!(schemas(false).len(), EVERYONE.len());
+    assert_eq!(schemas(false).len(), EVERYONE.len() + 1);
+    assert!(schemas(false).iter().any(|schema| schema["name"] == VERIFY));
     assert_eq!(schemas(true).len(), EVERYONE.len() + CHAT.len());
     for schema in schemas(true) {
         assert!(is_ours(schema["name"].as_str().unwrap()));

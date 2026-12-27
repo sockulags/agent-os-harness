@@ -89,6 +89,11 @@ impl ThreadStore {
         read_entries(&self.thread_dir(id)?.join(LEDGER))
     }
 
+    /// Read only what arrived after a previous ledger_len observation.
+    pub(crate) fn since(&self, id: &str, offset: u64) -> Result<Vec<LedgerEntry>, LedgerError> {
+        read_from(&self.thread_dir(id)?.join(LEDGER), offset)
+    }
+
     /// Read without opening the log for append or repairing a writer's partial line.
     pub fn run_state(&self, id: &str) -> Result<Option<RunState>, LedgerError> {
         read_run(&self.thread_dir(id)?)
@@ -414,11 +419,18 @@ fn read_run(dir: &Path) -> Result<Option<RunState>, LedgerError> {
 }
 
 fn read_entries(path: &Path) -> Result<Vec<LedgerEntry>, LedgerError> {
-    let file = match File::open(path) {
+    read_from(path, 0)
+}
+
+fn read_from(path: &Path, offset: u64) -> Result<Vec<LedgerEntry>, LedgerError> {
+    let mut file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(io(path)(error)),
     };
+    if offset > 0 {
+        file.seek(SeekFrom::Start(offset)).map_err(io(path))?;
+    }
     let mut reader = BufReader::new(file);
     let mut entries = Vec::new();
     let mut bytes = Vec::new();
