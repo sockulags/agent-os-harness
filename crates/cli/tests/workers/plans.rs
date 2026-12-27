@@ -1,5 +1,12 @@
 use super::*;
 
+fn ask_before_work(settings: &mut Settings) {
+    settings.gate.plan_first = true;
+    settings.gate.question_wait_seconds = 0;
+    // Spec 72: plan-first is one of the run rules, which hold at trust Ask me.
+    settings.threads.default_trust = harness_contracts::Trust::Ask;
+}
+
 #[tokio::test]
 async fn plain_task_list_replaces_a_graph_but_acp_progress_does_not() {
     check_graph_replacement(call(
@@ -80,13 +87,7 @@ async fn stale_plan_answer_during_replacement_cannot_approve_the_new_card() {
     use harness_core::mcp::ToolHandler;
     use harness_core::session::CardAnswerer;
     let world = World::new();
-    let mut deps = world
-        .harness(|settings| {
-            settings.gate.plan_first = true;
-            settings.gate.question_wait_seconds = 0;
-            settings.threads.default_trust = harness_contracts::Trust::Ask;
-        })
-        .await;
+    let mut deps = world.harness(ask_before_work).await;
     let pending = Arc::new(std::sync::Mutex::new(None::<(CardAnswerer, String)>));
     let on_record = Arc::clone(&pending);
     deps.notify = Some(Arc::new(move |_| {
@@ -262,13 +263,7 @@ async fn saved_plan_ahead_of_ledger_invalidates_graph_and_worker_blockers() {
 async fn interrupted_plan_replacement_cannot_inherit_saved_approval() {
     use harness_core::mcp::ToolHandler;
     let world = World::new();
-    let deps = world
-        .harness(|settings| {
-            settings.gate.plan_first = true;
-            settings.gate.question_wait_seconds = 0;
-            settings.threads.default_trust = harness_contracts::Trust::Ask;
-        })
-        .await;
+    let deps = world.harness(ask_before_work).await;
     let (mut session, _) = ThreadSession::start(
         deps.clone(),
         "fake",
@@ -328,13 +323,7 @@ async fn interrupted_plan_replacement_cannot_inherit_saved_approval() {
 #[tokio::test]
 async fn closing_or_rejecting_a_plan_never_approves_it_even_after_restart() {
     let world = World::new();
-    let deps = world
-        .harness(|settings| {
-            settings.gate.plan_first = true;
-            settings.gate.question_wait_seconds = 0;
-            settings.threads.default_trust = harness_contracts::Trust::Ask;
-        })
-        .await;
+    let deps = world.harness(ask_before_work).await;
     let script = call(
         "propose_plan",
         json!({"summary":"Move the field", "steps":["Move it"]}),
@@ -379,14 +368,7 @@ async fn closing_or_rejecting_a_plan_never_approves_it_even_after_restart() {
 #[tokio::test]
 async fn spec_71_no_worker_but_a_reader_starts_before_the_user_approves_the_plan() {
     let world = World::new();
-    let deps = world
-        .harness(|settings| {
-            settings.gate.plan_first = true;
-            settings.gate.question_wait_seconds = 0;
-            // Spec 72: plan-first is one of the run rules, which hold at trust Ask me.
-            settings.threads.default_trust = harness_contracts::Trust::Ask;
-        })
-        .await;
+    let deps = world.harness(ask_before_work).await;
     let script = [
         call("delegate", json!({"role": "verifier", "brief": "check it"})),
         call(

@@ -29,9 +29,7 @@ async fn rejected_worker(
             }
         })
         .await;
-    let folder = world.project.join(".harness");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("settings.json"), local.to_string()).unwrap();
+    world.project_settings(local);
     deps.providers[0]
         .env
         .insert("FAKE_ACP_QUOTA".into(), mode.into());

@@ -77,10 +77,7 @@ async fn unreadable_isolated_checkout_stops_before_provider_access() {
     let actual = tree_stamp(&path);
     session.send("say Never").await.unwrap();
     assert_eq!(session.hub().state().opened_stamp, actual);
-    let sent = std::fs::read_dir(&world.agent_state)
-        .unwrap()
-        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
-        .collect::<String>();
+    let sent = work::prompts(&world).concat();
     assert_eq!(sent.matches("say Never").count(), 1);
     assert!(sent.starts_with(work::ENTRY));
     session.close().await;

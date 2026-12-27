@@ -62,11 +62,16 @@ mod tests {
 
     #[test]
     fn built_in_adapters_name_an_exact_version() {
-        let exact = regex::Regex::new(r"@\d+\.\d+\.\d+$").unwrap();
-        for provider in builtin() {
-            for arg in provider.args.iter().filter(|arg| arg.starts_with('@')) {
-                assert!(exact.is_match(arg), "{}: {arg}", provider.id);
-            }
+        let exact =
+            regex::Regex::new(r"^@agentclientprotocol/[a-z-]+@[0-9]+\.[0-9]+\.[0-9]+$").unwrap();
+        let providers = builtin();
+        for id in ["claude", "codex"] {
+            let provider = providers.iter().find(|p| p.id == id).unwrap();
+            assert_eq!(provider.command, npx());
+            assert!(
+                matches!(provider.args.as_slice(), [flag, package] if flag == "-y" && exact.is_match(package)),
+                "{id}"
+            );
         }
     }
 

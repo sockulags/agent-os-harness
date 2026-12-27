@@ -135,11 +135,9 @@ impl Checkouts {
 
     fn set_current(&self, current: &Current) -> Result<(), String> {
         let path = self.dir.join(CURRENT);
-        let temp = tempfile::NamedTempFile::new_in(&self.dir).map_err(|e| e.to_string())?;
-        serde_json::to_writer(temp.as_file(), current).map_err(|e| e.to_string())?;
-        temp.persist(&path)
-            .map_err(|e| format!("could not write {}: {e}", path.display()))?;
-        Ok(())
+        let bytes = serde_json::to_vec(current).map_err(|e| e.to_string())?;
+        crate::atomic::replace(&path, &bytes, false)
+            .map_err(|e| format!("could not write {}: {e}", path.display()))
     }
 
     /// The commit's own folder, made on first use and never changed after.

@@ -15,6 +15,15 @@ pub(super) fn subject(command: String, title: Option<String>) -> String {
         .unwrap_or_else(|| "an unnamed tool (provider supplied no command)".into())
 }
 
+pub(crate) fn paths_of(fields: &acp::ToolCallUpdateFields) -> Vec<PathBuf> {
+    fields
+        .locations
+        .iter()
+        .flatten()
+        .map(|location| location.path.clone())
+        .collect()
+}
+
 /// The command a shell tool call runs, from its raw input or else its title.
 pub(crate) fn command_of(fields: &acp::ToolCallUpdateFields) -> String {
     let raw = fields.raw_input.as_ref().map(|input| {
@@ -109,12 +118,7 @@ impl Gate for RunHub {
                 let title = fields.title.clone().unwrap_or_default();
                 match fields.kind {
                     Some(acp::ToolKind::Edit | acp::ToolKind::Delete | acp::ToolKind::Move) => {
-                        let paths: Vec<PathBuf> = fields
-                            .locations
-                            .iter()
-                            .flatten()
-                            .map(|location| location.path.clone())
-                            .collect();
+                        let paths = paths_of(fields);
                         let session = request.session_id.to_string();
                         let asks = hub.lock().trust() == Trust::Ask;
                         let decision = hub.clone().change_with_trust(&paths, title.clone());
