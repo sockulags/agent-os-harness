@@ -388,9 +388,15 @@ pub async fn send_message(
     other: Option<bool>,
 ) -> Result<(), String> {
     crate::projects::user_wrote(&threads, &id);
+    let submission =
+        harness_core::projects::tools::Submission::begin(&threads.deps().home, &id, &message);
     threads
         .send_now(id, message, attachments.unwrap_or_default(), other)
-        .await
+        .await?;
+    if let Some(submission) = submission {
+        submission.accepted();
+    }
+    Ok(())
 }
 
 impl Threads {
