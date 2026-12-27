@@ -164,8 +164,11 @@ export function ThreadPage({
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const block = view.run.blocked;
   const answering = useAnswering(view, draft);
-  const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection } =
+  const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom: scrollDown, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
+  const history = useHistoryWindow(view, itemsRef);
+  const { first, end: drawnEnd, latest } = history;
+  const toBottom = () => { latest(); scrollDown(); };
   const skills = useSkillPicker(playbooks, draft, setDraft, composerRef);
   const { lastSent, hasTurn } = useHistoryActions(view.items);
   const end = view.items.at(-1);
@@ -213,10 +216,9 @@ export function ThreadPage({
     composerRef.current?.focus();
   }, [composerRef, setDraft]);
   const spare = agents?.find(({ available, provider }) => available && provider !== view.meta.provider)?.provider;
-  const { first, earlier, sentinel, reach } = useHistoryWindow(view, navigation.open, itemsRef);
-  const history = useMemo(() => view.items.slice(first, told ? -1 : undefined).map((item, index) => (
+  const rows = useMemo(() => view.items.slice(first, drawnEnd ?? (told ? -1 : undefined)).map((item, index) => (
     <HistoryItem key={item.type === "card" ? `card:${item.id}` : first + index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
-  )), [first, told, view.items, onAnswer, onDismiss, onUndoSetting, edit]);
+  )), [first, drawnEnd, told, view.items, onAnswer, onDismiss, onUndoSetting, edit]);
   const takeBack = (messages: WaitingMessage[]) => {
     restoreDraft(messages.map(item => item.text).filter(Boolean).join("\n\n"));
     restore(messages.flatMap(item => item.attachments));
@@ -305,21 +307,25 @@ export function ThreadPage({
       <StepSummary view={view} />
       <div className="relative flex min-h-0 flex-1 flex-col @min-[56rem]:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <ThreadNavigation navigation={navigation} thread={threadId} items={view.items} content={contentRef} onNavigate={readHistory} />
+          <ThreadNavigation navigation={navigation} thread={threadId} items={view.items} content={contentRef} history={history} told={told} onNavigate={readHistory} />
           <div
             className={cn("min-h-0 flex-1 overflow-y-auto px-4 sm:px-8", !pinned && "fade-bottom")}
             ref={itemsRef}
-            onScroll={event => rememberPosition(event.currentTarget)}
+            onScroll={event => rememberPosition(event.currentTarget, drawnEnd !== null)}
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-6 [&_[data-thread-match]]:rounded-lg [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-4 [&_[data-thread-match]]:outline-primary/50" ref={contentRef}>
-              {first > 0 && <button type="button" ref={sentinel} onClick={earlier}
+              {first > 0 && <button type="button" ref={history.sentinel} onClick={history.earlier}
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
-                  <OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}>{history}</SkillNames.Provider></OpenThread.Provider>
+                  <OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}>{rows}</SkillNames.Provider></OpenThread.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
-              {place?.questions?.(readHistory)}
+              {drawnEnd !== null && <button type="button" ref={history.endSentinel} onClick={history.later}
+                className="self-center text-xs text-muted-foreground hover:text-foreground">Show later messages</button>}
+              {/* What stands under the last message waits until that message is drawn. */}
+              <div className={drawnEnd === null ? "contents" : "hidden"}>
+                {place?.questions?.(readHistory)}
               {told && failed && lastSent && (
                 <FailedTurn why={failed} provider={view.meta.provider} begun={Boolean(begun)} files={review?.data?.files.length ?? 0} onFiles={() => review?.show("Changes")}
                   onRetry={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}
@@ -331,23 +337,19 @@ export function ThreadPage({
               {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive} />}
               <TroubleNotices view={view} held={held || answering.allowing} showWorker={showWorker} onSend={onSend} onSteer={onSteer} onStopWorker={onStopWorker}
                 stopTurn={() => void onStop().then(takeBack)} />
+              </div>
             </div>
           </div>
           <footer className="relative px-4 pb-1 sm:px-8">
             {/* Both come and go while reading, so they lie over the end of the history instead of pushing it. */}
             <div className="pointer-events-none has-[[role=status]]:[&>button]:hidden has-[[data-asks]]:[&>button]:hidden absolute inset-x-4 bottom-full mx-auto mb-3 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
               {showJump && (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  className={cn("pointer-events-auto mx-auto flex w-fit rounded-full bg-popover shadow-md ring-1 ring-foreground/10")}
-                  onClick={toBottom}
-                >
-                  <IconArrowDown data-icon="inline-start" />
-                  Latest
+                <Button variant="secondary" size="xs" onClick={toBottom}
+                  className="pointer-events-auto mx-auto flex w-fit rounded-full bg-popover shadow-md ring-1 ring-foreground/10">
+                  <IconArrowDown data-icon="inline-start" />Latest
                 </Button>
               )}
-              <WaitingBar view={view} viewport={itemsRef} reach={reach} onNavigate={readHistory} onAnswer={onAnswer}
+              <WaitingBar view={view} viewport={itemsRef} reach={history.reach} drawn={`${first}:${drawnEnd}`} onNavigate={readHistory} onAnswer={onAnswer}
                 showWorker={showWorker} />
             </div>
             <div className="mx-auto flex max-w-3xl flex-col gap-2 [&>:last-child]:-mt-1.5">
@@ -376,11 +378,7 @@ export function ThreadPage({
                 <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
                   <IconPencil className="size-3.5" />
                   <span className="min-w-0 flex-1 truncate">Changing an earlier message; the agent redoes from it</span>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="h-5 px-1.5"
-                    onClick={() => {
+                  <Button variant="ghost" size="xs" className="h-5 px-1.5" onClick={() => {
                       setEditing(null);
                       setDraft("");
                     }}

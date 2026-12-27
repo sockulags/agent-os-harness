@@ -2,6 +2,7 @@ import { createContext, lazy, Suspense, useContext, useMemo, type ReactNode } fr
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { inlineCode } from "@/lib/markdownText";
 import { cn } from "@/lib/utils";
 import { CodeBlock } from "./code-block";
 import { Diagram } from "./diagram";
@@ -11,9 +12,9 @@ export { CodeBlock };
 /** A whole path is mostly folders, so the text names the file and keeps the rest in the tooltip. */
 function InlineCode({ children }: { children?: ReactNode }) {
   const text = String(children);
-  const file = /^(?:[A-Za-z]:\\|\/)(?:[^\\/\n]+[\\/]){2,}([^\\/\n]+\.\w+)$/.exec(text)?.[1];
-  const shown = file ?? text;
-  return <code className={cn("rounded-md bg-muted px-1 py-0.5", shown.length < 36 && "whitespace-nowrap")} title={file ? text : undefined}>{file ?? children}</code>;
+  const shown = inlineCode(text);
+  const file = shown !== text;
+  return <code className={cn("rounded-md bg-muted px-1 py-0.5", shown.length < 36 && "whitespace-nowrap")} title={file ? text : undefined}>{file ? shown : children}</code>;
 }
 
 const RichMarkdown = lazy(() => import("./rich-markdown"));

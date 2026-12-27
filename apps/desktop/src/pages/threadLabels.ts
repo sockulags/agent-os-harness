@@ -32,3 +32,9 @@ export function sendHint(view: ThreadView): string {
   if (!view.turnRunning) return "Enter sends · Shift+Enter new line";
   return view.followUp === "steer" ? "Enter adds to this turn · Ctrl+Enter after it" : "Enter sends after this turn · Ctrl+Enter adds to it";
 }
+
+/** `"a"` reads as a, and a missing value as unset. */
+export function settingValue(json: string | null): string {
+  if (json === null) return "unset";
+  return short(json.startsWith('"') ? (JSON.parse(json) as string) : json, 60);
+}

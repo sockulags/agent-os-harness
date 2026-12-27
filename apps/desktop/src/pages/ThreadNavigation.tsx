@@ -5,6 +5,7 @@ import { IconBookmark, IconBookmarkFilled, IconChevronDown, IconChevronUp, IconF
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ThreadItem } from "@/contracts/ThreadItem";
+import { bookmarkId, type Filter, filters, itemText, matches, rowAfter, threadEntries } from "./threadSearch";
 import { hasOpenQuestion } from "./work-status";
 
 const draftEvent = "harness-draft-changed";
@@ -38,12 +39,7 @@ export const Bookmarks = createContext<{ ids: Set<string>; toggle(id: string): v
 
 export function MessageBookmark({ author, at, text }: { author: string; at: string; text: string }) {
   const bookmarks = useContext(Bookmarks);
-  // Two ledger entries can share a millisecond. Their visible row numbers change when a turn folds.
-  const id = useMemo(() => {
-    let hash = 0;
-    for (let index = 0; index < text.length; index++) hash = (Math.imul(31, hash) + text.charCodeAt(index)) | 0;
-    return `${author}:${at}:${hash}`;
-  }, [author, at, text]);
+  const id = useMemo(() => bookmarkId(author, at, text), [author, at, text]);
   if (!bookmarks) return null;
   const saved = bookmarks.ids.has(id);
   const label = saved ? "Remove bookmark" : "Bookmark message";
@@ -93,6 +89,10 @@ type Props = {
   thread: string;
   content: RefObject<HTMLDivElement | null>;
   navigation: Navigation;
+  /** The rows that are drawn, and ways to draw another one: `show` with the next commit, `reach` at once. */
+  history: { first: number; end: number | null; show(row: number): void; reach(row: number): void };
+  /** The last row is an error that the card under the history shows instead. */
+  told: boolean;
   onNavigate(): void;
 };
 
@@ -103,46 +103,54 @@ export function reveal(element: HTMLElement) {
   element.scrollIntoView?.({ block: "center" });
 }
 
-const filters = ["All", "Decisions", "Code", "Questions", "Results", "Bookmarks"] as const;
-type Filter = (typeof filters)[number];
-
-function matches(entry: HTMLElement, filter: Filter) {
-  switch (filter) {
-    case "All": return true;
-    case "Bookmarks": return !!entry.querySelector("[data-bookmarked]");
-    case "Code": return !!entry.querySelector("[data-kind=code], [data-kind=diffs]");
-    case "Decisions": return entry.matches('[data-thread-entry="decision"], [data-thread-entry="answered"]');
-    case "Questions": return entry.matches('[data-thread-entry="question"], [data-thread-entry="answered"]');
-    case "Results": return entry.matches('[data-thread-entry="result"]');
-  }
-}
-
-function Find({ navigation, items, content, onNavigate }: Props) {
+function Find({ navigation, items, content, history, told, onNavigate }: Props) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("All");
   const [index, setIndex] = useState(0);
-  const [hits, setHits] = useState<{ entries: HTMLElement[]; needle: string; filter: Filter }>({ entries: [], needle: "", filter: "All" });
+  // Kept while find is open: an update brings new objects only for the rows that changed.
+  const [texts] = useState(() => new WeakMap<ThreadItem, string>());
   const needle = query.trim().toLowerCase();
   const searching = filter !== "All" || !!needle;
-  useLayoutEffect(() => {
-    const all = searching && content.current?.querySelectorAll<HTMLElement>("[data-thread-entry]");
-    const entries = all ? [...all].filter((entry) =>
-      matches(entry, filter) && (!needle || entry.textContent?.toLowerCase().includes(needle))) : [];
-    setHits({ entries, needle, filter });
-  }, [items, content, filter, needle, searching, navigation.bookmarks]);
-  const count = hits.entries.length;
+  const { ids } = navigation.bookmarks;
+  const entries = useMemo(() => searching ? threadEntries(told ? items.slice(0, -1) : items) : [], [items, told, searching]);
+  const hits = useMemo(() => entries.filter((entry) => {
+    if (!matches(entry, filter, ids)) return false;
+    if (!needle) return true;
+    let text = texts.get(entry.item);
+    if (text === undefined) texts.set(entry.item, text = itemText(entry.item));
+    return text.includes(needle);
+  }), [entries, texts, filter, needle, ids]);
+  const count = hits.length;
   const current = count ? index % count : 0;
-  const selected = hits.entries[current];
+  const selected = hits[current];
+  const goal = selected && JSON.stringify([filter, needle, selected.key]);
+  // A hit scrolls into view once. After that the reader is free to scroll away from it.
+  const revealed = useRef<string>(undefined);
+  const { first, end, show } = history;
   useLayoutEffect(() => {
-    if (!selected) return;
-    onNavigate();
-    const detail = [...selected.querySelectorAll<HTMLElement>("details")].find((item) =>
-      hits.needle ? item.textContent?.toLowerCase().includes(hits.needle) : hits.filter === "Code");
-    const target = detail ?? selected;
+    const fresh = goal !== revealed.current;
+    if (!selected) {
+      revealed.current = undefined;
+      return;
+    }
+    if (fresh) onNavigate();
+    if (selected.row < first || (end !== null && selected.row >= end)) {
+      if (fresh) show(selected.row);
+      return;
+    }
+    const before = entries.find(({ row }) => row >= first)?.order ?? 0;
+    const element = content.current?.querySelectorAll<HTMLElement>("[data-thread-entry]")[selected.order - before];
+    if (!element) return;
+    const detail = [...element.querySelectorAll<HTMLElement>("details")].find((item) =>
+      needle ? item.textContent?.toLowerCase().includes(needle) : filter === "Code");
+    const target = detail ?? element;
     target.dataset.threadMatch = "true";
-    reveal(target);
+    if (fresh) {
+      revealed.current = goal;
+      reveal(target);
+    }
     return () => { delete target.dataset.threadMatch; };
-  }, [selected, hits.needle, hits.filter, onNavigate]);
+  }, [selected, goal, entries, needle, filter, first, end, show, content, onNavigate]);
 
   const move = (offset: number) => {
     if (count) setIndex((current + offset + count) % count);
@@ -225,6 +233,7 @@ export function ThreadNavigation(props: Props) {
   return (
     <div className="absolute top-2 left-1/2 z-10 flex -translate-x-1/2 items-center rounded-full border bg-popover p-0.5 text-xs shadow-md">
       <Button variant="ghost" size="xs" className="rounded-full" onClick={() => {
+        props.history.reach(rowAfter(props.items, updates.since));
         const first = [...(props.content.current?.querySelectorAll<HTMLElement>("[data-thread-at]") ?? [])]
           .find((entry) => (entry.dataset.threadAt ?? "") > updates.since);
         if (first) { props.onNavigate(); reveal(first); }

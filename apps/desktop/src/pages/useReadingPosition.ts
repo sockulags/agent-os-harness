@@ -97,8 +97,9 @@ export function useReadingPosition(thread: string, count: number, draft: string)
     pending.save();
   }, []);
   useEffect(() => flush, [key, flush]);
-  function rememberPosition(items: HTMLDivElement) {
-    const near = items.scrollHeight - items.scrollTop - items.clientHeight < 48;
+  /** `more` says that the history goes on below what is drawn, so its last row is not the end. */
+  function rememberPosition(items: HTMLDivElement, more: boolean) {
+    const near = !more && items.scrollHeight - items.scrollTop - items.clientHeight < 48;
     const up = items.scrollTop < lastTop.current;
     lastTop.current = items.scrollTop;
     // A picture that loads makes the thread longer. That is not the reader leaving the end.

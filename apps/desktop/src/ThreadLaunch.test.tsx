@@ -35,7 +35,8 @@ describe("thread view", () => {
     expect(screen.getByText("Question 49")).toBeTruthy();
     expect(screen.queryByText("Question 0")).toBeNull();
     await pickInThreadMenu(/Find in thread/);
-    expect(screen.getByText("Question 0")).toBeTruthy();
+    // Opening find draws nothing more; a hit far back brings its own page.
+    expect(screen.queryByText("Question 0")).toBeNull();
     fireEvent.change(screen.getByLabelText("Search messages"), { target: { value: "Question 0" } });
     expect(screen.getByText("Question 0").closest("[data-thread-match]")).toBeTruthy();
   });

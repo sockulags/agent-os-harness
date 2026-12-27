@@ -7,7 +7,7 @@ import { PlanSteps, SwapProvider } from "./PlanSteps";
 import type { UsageSource } from "./ProviderUsage";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
-import { short, argumentsLine } from "./threadLabels";
+import { short, argumentsLine, settingValue } from "./threadLabels";
 import { type ComponentProps, createContext, type ReactNode, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import { PlanRouting } from "./ProjectButton";
@@ -24,12 +24,6 @@ import { CloseQuestion } from "@/components/decision-inbox";
 import { putOff, usePutOff } from "@/lib/later";
 import { hasOpenQuestion } from "./WorkCard";
 import { cardTitle, typedAnswer } from "./waiting";
-
-/** `"a"` reads as a, and a missing value as unset. */
-function settingValue(json: string | null): string {
-  if (json === null) return "unset";
-  return short(json.startsWith('"') ? (JSON.parse(json) as string) : json, 60);
-}
 
 export const HistoryItem = memo(Item);
 

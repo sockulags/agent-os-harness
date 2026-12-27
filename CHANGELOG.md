@@ -5,6 +5,9 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- **Find in thread** opens at once and jumps between matches without a pause, also in a thread with
+  thousands of messages. The names of buttons, such as Copy, are no longer among the matches.
+
 ## 0.21.3 · 2026-12-27
 
 - Archived copies keep ignored files like .env outside target and node_modules. When removing a
