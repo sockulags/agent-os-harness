@@ -7,6 +7,7 @@ use harness_contracts::{SettingChange, SettingScope, SettingValue, Settings, Set
 use serde_json::{Map, Value};
 
 use crate::clock;
+use crate::settings::read_value as read_file;
 
 mod fields;
 mod page;
@@ -240,15 +241,6 @@ impl SettingsFiles {
     }
 }
 
-fn read_file(path: &Path) -> Result<Value, String> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text)
-            .map_err(|error| format!("{} has an error: {error}", path.display())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Value::Object(Map::new())),
-        Err(error) => Err(format!("could not read {}: {error}", path.display())),
-    }
-}
-
 /// What the user types on the settings page: JSON, or else plain text taken as a string.
 pub fn typed_value(text: &str) -> Value {
     serde_json::from_str(text.trim()).unwrap_or_else(|_| Value::String(text.trim().to_owned()))
@@ -289,7 +281,6 @@ fn read_key(file: &Path, key: &str) -> Result<Option<Value>, String> {
     Ok(get(&read_file(file)?, &segments(key)?).cloned())
 }
 
-/// Sets or removes the key, checks the result, writes the file, and returns the value before.
 /// A pattern that cannot be read would stop every thread, so it is refused before it is saved.
 /// Other keys can still change while an older file holds a bad one.
 fn check_patterns(gate: &harness_contracts::GateSettings, key: &str) -> Result<(), String> {
@@ -315,6 +306,7 @@ fn check_patterns(gate: &harness_contracts::GateSettings, key: &str) -> Result<(
     Ok(())
 }
 
+/// Sets or removes the key, checks the result, writes the file, and returns the value before.
 fn write_key(file: &Path, key: &str, value: Value) -> Result<Option<Value>, String> {
     let parts = segments(key)?;
     let mut document = read_file(file)?;

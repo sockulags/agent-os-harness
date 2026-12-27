@@ -98,8 +98,14 @@ async fn failed_retirement_preserves_the_session_and_pending_choice() {
     assert_eq!(deps.store().meta(&id).unwrap().trust, Trust::Ask);
 }
 
+#[test]
+fn the_retired_explore_mode_is_rejected() {
+    let stale = r#"{"model":null,"thoughtLevel":null,"trust":"full","mode":"explore"}"#;
+    assert!(serde_json::from_str::<ThreadChoice>(stale).is_err());
+}
+
 #[tokio::test]
-async fn rejected_explore_keeps_the_earlier_pending_choice_for_the_next_turn() {
+async fn a_choice_made_while_busy_applies_on_the_next_turn() {
     let (_home, deps, threads) = test_threads().await;
     let mut thread = deps.store().create("pending", "fake", None).unwrap();
     let id = thread.meta().id.clone();
@@ -121,8 +127,6 @@ async fn rejected_explore_keeps_the_earlier_pending_choice_for_the_next_turn() {
     controls.apply_picker(pending.clone()).await.unwrap();
     drop(running);
 
-    let stale = r#"{"model":null,"thoughtLevel":null,"trust":"full","mode":"explore"}"#;
-    assert!(serde_json::from_str::<ThreadChoice>(stale).is_err());
     assert_eq!(controls.choice.peek(), Some(pending));
     assert_eq!(controls.hub.trust(), Trust::Full);
 

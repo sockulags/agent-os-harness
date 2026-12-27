@@ -11,6 +11,13 @@ fn request<'a>(key: &'a str, value: Value) -> ChangeRequest<'a> {
     }
 }
 
+fn user(key: &str, value: Value) -> ChangeRequest<'_> {
+    ChangeRequest {
+        thread: None,
+        ..request(key, value)
+    }
+}
+
 fn file(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }

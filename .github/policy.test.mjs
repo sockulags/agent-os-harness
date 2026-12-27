@@ -18,10 +18,12 @@ function violations(path, source) {
       errors.push("contract export outside crates/contracts");
     if (path.startsWith("crates/") && /Command::new\(\s*"node(?:\.exe)?"/i.test(source))
       errors.push("direct Node launch");
-    if (path.includes("/tests/") || /#\[cfg\(test\)\]/.test(source)) {
-      const tests = path.includes("/tests/") ? source : source.slice(source.indexOf("#[cfg(test)]"));
-      if (/\b(?:sleep|sleep_until|park_timeout)\s*\(/.test(tests)) errors.push("timed Rust test");
-    }
+    // Standalone test files, inline test modules and individual Rust tests.
+    const standalone = /(?:^|\/)(?:tests?|\w+_tests)(?:\/|\.rs$)/.test(path);
+    const tests = standalone ? source : [...source.matchAll(
+      /^([ \t]*)#\[(?:cfg\(test\)|(?:tokio::)?test(?:\(.*\))?)\][^;{]*\{(?:[^\n]*\}$|[\s\S]*?^\1\})/gm
+    )].map(match => match[0]).join("\n");
+    if (/\b(?:sleep|sleep_until|park_timeout)\s*\(/.test(tests)) errors.push("timed Rust test");
   }
   if (/\.test\.tsx?$/.test(path) && /\b(?:setTimeout|setInterval|sleep|retry|poll)\s*\(/.test(source))
     errors.push("timed UI test");
@@ -40,9 +42,13 @@ test("reject representative violations without banning runtime timers", () => {
     [".env.local", ""], ["config.pem", "-----BEGIN " + "PRIVATE KEY-----"],
     [".harness/state", ""], ["crates/core/x.sh", ""], ["src/a.rs", "use ts_rs::TS;"],
     ["crates/a.rs", 'Command::new("node")'], ["ui.test.ts", "setTimeout(fn, 30)"],
+    ["src/module/tests.rs", "fn helper() { sleep(d); }"], ["src/server_tests.rs", "sleep(d);"],
+    ["src/a.rs", "#[tokio::test]\nasync fn example() { tokio::time::sleep(d).await; }"],
+    ["src/a.rs", "#[cfg(test)]\nmod tests {\n    fn first() {}\n    fn second() { sleep(d); }\n}"],
     ["src/a.rs", "#[cfg(test)] mod tests { tokio::time::sleep(t).await; }"],
   ]) assert.equal(violations(file, text).length, 1, file);
   assert.deepEqual(violations(".env.example", ""), []);
+  assert.deepEqual(violations("src/x.rs", "#[cfg(test)]\nmod tests;\nfn run() { sleep(d); }"), []);
   assert.deepEqual(violations("src/x.rs", "tokio::time::sleep(t).await;"), []);
 });
 

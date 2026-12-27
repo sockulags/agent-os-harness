@@ -218,4 +218,15 @@ fn contents_harness_cannot_read_are_refused_before_anything_changes() {
         ],
     );
     assert!(refusal(&desk, &file).contains("t1"));
+    let id = desk.thread("Valid metadata", vec![]);
+    let valid = desk.read(&format!("threads/{id}/meta.json"));
+    let file = archive(
+        &desk,
+        &[
+            (&format!("threads/{id}/meta.json"), valid.as_bytes()),
+            (&format!("threads/{id}/ledger.jsonl"), b"x\n"),
+        ],
+    );
+    let error = refusal(&desk, &file);
+    assert!(error.contains("line 1 cannot be read"), "{error}");
 }

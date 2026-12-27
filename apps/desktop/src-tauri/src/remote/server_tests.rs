@@ -201,12 +201,19 @@ async fn the_cookie_alone_runs_nothing_and_a_removed_phone_cannot_finish_a_reque
 
     let mut stream = TcpStream::connect(("127.0.0.1", app.port)).await.unwrap();
     let start = format!(
-        "POST /api/call/list_threads HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 2\r\n{headers}\r\n{{"
+        "POST /api/call/list_threads HTTP/1.1\r\nHost: a\r\nConnection: close\r\nExpect: 100-continue\r\nContent-Length: 2\r\n{headers}\r\n"
     );
     stream.write_all(start.as_bytes()).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    // Hyper asks for the body once paired_only has admitted the request.
+    const READY: &[u8] = b"HTTP/1.1 100 Continue\r\n\r\n";
+    let mut response = [0; READY.len()];
+    tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut response))
+        .await
+        .expect("server asked for the body")
+        .unwrap();
+    assert_eq!(response, READY);
     app.store.forget(&app.store.devices()[0].id).unwrap();
-    stream.write_all(b"}").await.unwrap();
+    stream.write_all(b"{}").await.unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).await.unwrap();
     assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
@@ -258,6 +265,12 @@ async fn files_and_pages_reach_the_apps_protocols() {
 
 #[tokio::test]
 async fn events_stream_until_the_phone_is_forgotten() {
+    tokio::time::timeout(Duration::from_secs(30), check_events())
+        .await
+        .expect("event stream ended");
+}
+
+async fn check_events() {
     let app = running().await;
     let cookie = app.cookie().await;
     let mut stream = app.open("GET /api/events", &cookie, "").await;

@@ -1,12 +1,7 @@
 use super::*;
 use crate::worktree::git;
 
-pub(super) fn download(
-    home: &Path,
-    repository: &str,
-    branch: &str,
-    folder: &str,
-) -> Result<(tempfile::TempDir, Vec<Version>), String> {
+fn validate(repository: &str, branch: &str, folder: &str) -> Result<(), String> {
     let repo = repository.split('/').collect::<Vec<_>>();
     let safe = |s: &str| {
         !s.is_empty()
@@ -22,6 +17,16 @@ pub(super) fn download(
     {
         return Err("Use owner/repo, a branch or tag and an optional relative folder.".into());
     }
+    Ok(())
+}
+
+pub(super) fn download(
+    home: &Path,
+    repository: &str,
+    branch: &str,
+    folder: &str,
+) -> Result<(tempfile::TempDir, Vec<Version>), String> {
+    validate(repository, branch, folder)?;
     let packages = home.join("packages");
     std::fs::create_dir_all(&packages).map_err(|e| e.to_string())?;
     let dir = tempfile::Builder::new()
@@ -135,7 +140,8 @@ mod tests {
         );
         add("plugins/one/skills/second");
         assert!(collect(packages, &checkout, repo).is_err());
-        assert!(download(packages, "org/repo", "--option", "").is_err());
-        assert!(download(packages, "org/repo", "main", "../other").is_err());
+        assert!(validate("org/repo", "feat/one", "plugins/one").is_ok());
+        assert!(validate("org/repo", "--option", "").is_err());
+        assert!(validate("org/repo", "main", "../other").is_err());
     }
 }

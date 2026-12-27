@@ -202,7 +202,7 @@ mod tests {
     use super::*;
     #[test]
     fn version_comparison_uses_components() {
-        assert!(version("1.5.9") < version("1.5.26"));
+        assert!(version("1.5.9").unwrap() < version("1.5.26").unwrap());
         assert_eq!(version("v1.5.32+build"), Some((1, 5, 32)));
         assert_eq!(version("unknown"), None);
     }

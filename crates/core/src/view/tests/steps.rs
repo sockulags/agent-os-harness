@@ -89,13 +89,6 @@ fn folds_tool_updates_and_joins_card_answers() {
 #[test]
 fn folds_steps_between_messages_into_one_activity_line() {
     let meta = meta();
-    let tool = |id: &str, kind: &str| ThreadEvent::ToolCall {
-        id: id.into(),
-        title: format!("{kind} {id}"),
-        kind: kind.into(),
-        status: "completed".into(),
-        diffs: Vec::new(),
-    };
     let gate = |decision| ThreadEvent::Gate {
         rule: "edit".into(),
         subject: "Edit a.rs".into(),
@@ -144,11 +137,7 @@ fn folds_steps_between_messages_into_one_activity_line() {
             text: "done".into(),
         },
     ];
-    let entries: Vec<LedgerEntry> = events
-        .into_iter()
-        .enumerate()
-        .map(|(index, event)| entry(index as u64 + 1, event))
-        .collect();
+    let entries = entries(events);
     let view = thread_view(meta, &entries, RunState::default(), false);
     let shape: Vec<String> = view
         .items
@@ -197,12 +186,6 @@ fn a_finished_task_list_clears_when_the_user_starts_something_new() {
     let user = || ThreadEvent::UserMessage {
         text: "next".into(),
         attachments: Vec::new(),
-    };
-    let entries = |events: Vec<ThreadEvent>| -> Vec<LedgerEntry> {
-        (1..)
-            .zip(events)
-            .map(|(seq, event)| entry(seq, event))
-            .collect()
     };
     let open = entries(vec![plan(&["completed", "in_progress"]), user()]);
     let view = thread_view(meta.clone(), &open, RunState::default(), false);

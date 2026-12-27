@@ -80,7 +80,8 @@ type Sessions = Arc<Mutex<HashMap<String, Arc<dyn ToolHandler>>>>;
 pub struct McpServer {
     address: SocketAddr,
     sessions: Sessions,
-    shutdown: Option<oneshot::Sender<()>>,
+    // Dropping the sender resolves stopped.await and shuts down the listener.
+    _shutdown: oneshot::Sender<()>,
 }
 
 impl McpServer {
@@ -103,7 +104,7 @@ impl McpServer {
         Ok(Self {
             address,
             sessions,
-            shutdown: Some(shutdown),
+            _shutdown: shutdown,
         })
     }
 
@@ -185,14 +186,6 @@ pub fn extra_servers(
             }
         })
         .collect()
-}
-
-impl Drop for McpServer {
-    fn drop(&mut self) {
-        if let Some(shutdown) = self.shutdown.take() {
-            let _ = shutdown.send(());
-        }
-    }
 }
 
 async fn no_stream() -> Response {
@@ -344,7 +337,7 @@ mod tests {
     }
 
     /// A bare HTTP/1.1 client, so the test sees exactly what goes over the wire.
-    fn post(url: &str, token: Option<&str>, body: &Value) -> (u16, String) {
+    fn post(url: &str, token: Option<&str>, body: &Value, origin: Option<&str>) -> (u16, String) {
         let address = url
             .strip_prefix("http://")
             .and_then(|rest| rest.strip_suffix("/mcp"))
@@ -354,8 +347,11 @@ mod tests {
         let auth = token
             .map(|token| format!("Authorization: Bearer {token}\r\n"))
             .unwrap_or_default();
+        let origin = origin
+            .map(|value| format!("Origin: {value}\r\n"))
+            .unwrap_or_default();
         let request = format!(
-            "POST /mcp HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\n{auth}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "POST /mcp HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\n{auth}{origin}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
         let mut stream = std::net::TcpStream::connect(&address).unwrap();
@@ -371,7 +367,7 @@ mod tests {
     }
 
     async fn call(url: String, token: Option<String>, body: Value) -> (u16, String) {
-        tokio::task::spawn_blocking(move || post(&url, token.as_deref(), &body))
+        tokio::task::spawn_blocking(move || post(&url, token.as_deref(), &body, None))
             .await
             .unwrap()
     }
@@ -424,23 +420,19 @@ mod tests {
     async fn a_foreign_origin_is_refused() {
         let server = McpServer::start(&McpSettings::default()).await.unwrap();
         let session = server.register(Arc::new(Echo)).unwrap();
-        let address = server.url().replace("http://", "").replace("/mcp", "");
-        let token = session.token.clone();
-        let status = tokio::task::spawn_blocking(move || {
-            let body = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
-            let request = format!(
-                "POST /mcp HTTP/1.1\r\nHost: {address}\r\nOrigin: https://evil.example\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            let mut stream = std::net::TcpStream::connect(&address).unwrap();
-            stream.write_all(request.as_bytes()).unwrap();
-            let mut response = String::new();
-            stream.read_to_string(&mut response).unwrap();
-            response[9..12].to_owned()
+        let url = server.url();
+        let ping = json!({"jsonrpc":"2.0","id":1,"method":"ping"});
+        let (status, _) = tokio::task::spawn_blocking(move || {
+            post(
+                &url,
+                Some(&session.token),
+                &ping,
+                Some("https://evil.example"),
+            )
         })
         .await
         .unwrap();
-        assert_eq!(status, "403");
+        assert_eq!(status, 403);
     }
 
     #[test]

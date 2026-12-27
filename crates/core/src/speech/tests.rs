@@ -27,6 +27,18 @@ fn desk() -> Desk {
 }
 
 impl Desk {
+    async fn through_stop(&mut self) -> Vec<SpeechEvent> {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let mut heard = Vec::new();
+            while heard.last() != Some(&SpeechEvent::Stopped) {
+                heard.push(self.reports.recv().await.unwrap());
+            }
+            heard
+        })
+        .await
+        .expect("speech did not stop")
+    }
+
     async fn start(&mut self) {
         let start = Order::Start {
             language: "sv".into(),
@@ -45,7 +57,7 @@ impl Desk {
 }
 
 /// Answers like the engine's server, and says what it was sent.
-async fn server(answers: &'static [&'static str]) -> (u16, mpsc::UnboundedReceiver<String>) {
+async fn server(answers: &'static [&'static str]) -> (u16, mpsc::UnboundedReceiver<Vec<u8>>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (sender, asked) = mpsc::unbounded_channel();
@@ -56,9 +68,10 @@ async fn server(answers: &'static [&'static str]) -> (u16, mpsc::UnboundedReceiv
             let mut part = [0; 4096];
             while !got.ends_with(b"--\r\n") {
                 let size = stream.read(&mut part).await.unwrap();
+                assert!(size > 0, "incomplete speech request");
                 got.extend_from_slice(&part[..size]);
             }
-            let _ = sender.send(String::from_utf8_lossy(&got).into_owned());
+            let _ = sender.send(got);
             let body = json!({"text": answer}).to_string();
             let reply = format!(
                 "HTTP/1.0 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
@@ -105,10 +118,7 @@ async fn each_utterance_gets_its_words_in_order_and_stop_waits_for_the_last() {
     assert_eq!(desk.told().await["cmd"], "serve_transcription");
     desk.say(json!({"event": "ok", "cmd": "serve_transcription", "port": port}))
         .await;
-    let mut heard = Vec::new();
-    while heard.last() != Some(&SpeechEvent::Stopped) {
-        heard.push(desk.reports.recv().await.unwrap());
-    }
+    let heard = desk.through_stop().await;
     let sentence = |text: &str| SpeechEvent::Sentence { text: text.into() };
     let sentences: Vec<_> = heard
         .iter()
@@ -124,14 +134,15 @@ async fn each_utterance_gets_its_words_in_order_and_stop_waits_for_the_last() {
         .filter(|event| **event == SpeechEvent::Voice { on: true })
         .count();
     assert_eq!(began, sentences.len());
-    let request = asked.recv().await.unwrap();
+    let bytes = asked.recv().await.unwrap();
+    let request = String::from_utf8_lossy(&bytes);
     assert!(request.starts_with("POST /v1/audio/transcriptions "));
     assert!(request.contains("name=\"language\"\r\n\r\nsv\r\n"));
 }
 
 #[tokio::test]
 async fn a_new_session_gets_nothing_from_the_old_one() {
-    let (port, _asked) = server(&["New"]).await;
+    let (port, mut asked) = server(&["New"]).await;
     let mut desk = desk();
     desk.start().await;
     assert!(
@@ -141,24 +152,41 @@ async fn a_new_session_gets_nothing_from_the_old_one() {
             .is_ok()
     );
     desk.start().await;
+    assert!(desk.orders.send(Order::Audio(sound(7, 4000))).await.is_ok());
+    assert!(desk.orders.send(Order::Stop).await.is_ok());
+    desk.told().await;
+    desk.told().await;
     assert!(
-        desk.orders
-            .send(Order::Audio([sound(5, 4000), sound(6, 10)].concat()))
+        !desk
+            .through_stop()
             .await
-            .is_ok()
+            .iter()
+            .any(|e| matches!(e, SpeechEvent::Sentence { .. }))
     );
-    desk.told().await;
-    desk.told().await;
     desk.say(json!({"event": "model_ready"})).await;
     desk.say(json!({"event": "ok", "cmd": "serve_transcription", "port": port}))
         .await;
-    let mut said = Vec::new();
-    while said.is_empty() {
-        if let SpeechEvent::Sentence { text } = desk.reports.recv().await.unwrap() {
-            said.push(text);
-        }
-    }
+    let said = desk
+        .through_stop()
+        .await
+        .into_iter()
+        .filter_map(|event| match event {
+            SpeechEvent::Sentence { text } => Some(text),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
     assert_eq!(said, ["New"]);
+    let request = asked.recv().await.unwrap();
+    let wav = request
+        .windows(4)
+        .position(|bytes| bytes == b"RIFF")
+        .unwrap();
+    let length = u32::from_le_bytes(request[wav + 40..wav + 44].try_into().unwrap());
+    assert_eq!(length, 7 * 1600 * 2);
+    assert_eq!(
+        request[wav + 44..wav + 44 + length as usize],
+        sound(7, 4000)
+    );
 }
 #[tokio::test]
 async fn an_engine_that_stops_is_reported() {
@@ -177,7 +205,8 @@ async fn an_engine_that_stops_is_reported() {
 fn the_prompt_holds_each_word_once_and_stays_short() {
     let words = ["Harness", " ", "work-minimal", "Harness"].map(String::from);
     assert_eq!(prompt(&words), "Harness, work-minimal");
-    assert!(prompt(&vec!["å".repeat(50); 1]).len() <= MOST_PROMPT);
+    let swedish = ["å".repeat(148), "ä".repeat(150), "ö".repeat(2)];
+    assert_eq!(prompt(&swedish), swedish[..2].join(", "));
     let many: Vec<String> = (0..500).map(|at| format!("word{at}")).collect();
     assert!(prompt(&many).len() <= MOST_PROMPT);
 }

@@ -36,7 +36,6 @@ async fn rule_19_no_file_changes_before_the_run_begins_except_evidence() {
         .into_iter()
         .filter(|(rule, ..)| rule == "edit")
         .collect();
-    assert_eq!(log[0].0, "edit");
     assert_eq!(log[0].1, Decision::Refused);
     assert!(
         log[0]

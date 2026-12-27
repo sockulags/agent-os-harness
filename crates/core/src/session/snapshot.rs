@@ -48,18 +48,22 @@ pub fn ledger_view(
             helper.status = harness_contracts::SubagentStatus::Stopped;
         }
     }
-    view.render_max_height = deps.settings.media.render_max_height;
-    view.history_page_size = deps.settings.threads.history_page_size;
-    view.thumbnails = deps.settings.media.thumbnails;
-    view.paste_as_file_lines = deps.settings.media.paste_as_file_lines;
-    view.table_rows = deps.settings.media.table_rows;
-    crate::view::mark_stalled(
-        &mut view,
-        crate::clock::now_millis(),
-        deps.settings.threads.stall_minutes,
-    );
-    view.follow_up = deps.settings.threads.follow_up;
+    apply_settings(&mut view, &deps.settings);
     Ok(view)
+}
+
+fn apply_settings(view: &mut ThreadView, settings: &Settings) {
+    view.render_max_height = settings.media.render_max_height;
+    view.history_page_size = settings.threads.history_page_size;
+    view.thumbnails = settings.media.thumbnails;
+    view.paste_as_file_lines = settings.media.paste_as_file_lines;
+    view.table_rows = settings.media.table_rows;
+    view.follow_up = settings.threads.follow_up;
+    crate::view::mark_stalled(
+        view,
+        crate::clock::now_millis(),
+        settings.threads.stall_minutes,
+    );
 }
 
 impl SessionDeps {
@@ -99,22 +103,12 @@ impl ThreadSession {
         );
         self.mark_live(&mut view);
         view.undo_builder = self.workers.undoable_builder();
-        view.render_max_height = self.deps.settings.media.render_max_height;
-        view.history_page_size = self.deps.settings.threads.history_page_size;
-        view.thumbnails = self.deps.settings.media.thumbnails;
-        view.paste_as_file_lines = self.deps.settings.media.paste_as_file_lines;
-        view.table_rows = self.deps.settings.media.table_rows;
-        view.live = lock_words(&self.stream.words).clone();
-        crate::view::mark_stalled(
-            &mut view,
-            crate::clock::now_millis(),
-            self.deps.settings.threads.stall_minutes,
-        );
+        view.live = live_words(&self.stream.words);
+        apply_settings(&mut view, &self.deps.settings);
         crate::view::mark_repeated_failures(
             &mut view,
             self.deps.settings.threads.failure_warning_count,
         );
-        view.follow_up = self.deps.settings.threads.follow_up;
         Ok(view)
     }
 }

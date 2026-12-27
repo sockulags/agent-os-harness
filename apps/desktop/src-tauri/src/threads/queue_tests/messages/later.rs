@@ -5,20 +5,15 @@ fn seconds() -> u64 {
     harness_core::clock::now_millis() / 1000
 }
 
-fn make(deps: &SessionDeps) -> String {
-    let thread = deps.store().create("later", "fake", None).unwrap();
-    thread.meta().id.clone()
-}
-
 #[tokio::test]
 async fn a_message_stays_until_its_time_and_is_then_claimed_once() {
     let (_home, deps, threads) = test_threads().await;
-    let id = make(&deps);
+    let id = thread(&deps, "later");
     let at = seconds() + 3600;
     threads.defer_until(&id, "go on", &[], at).unwrap();
     threads.dispatch_waiting().await;
     assert!(!threads.running(&id));
-    let view = open_view(&threads, id.clone()).await.unwrap();
+    let view = read_view(&threads, id.clone()).unwrap();
     assert_eq!(view.waits_for, Some(QueueWait::Time { at }));
     assert_eq!(view.queued, ["go on"]);
     assert!(threads.has_work() && !threads.can_wake(&id));
@@ -53,7 +48,7 @@ async fn a_message_stays_until_its_time_and_is_then_claimed_once() {
 async fn the_clock_sends_it_without_another_event() {
     let (_home, deps, threads) = test_threads().await;
     let threads = Arc::new(threads);
-    let id = make(&deps);
+    let id = thread(&deps, "later");
     let (tell, mut changed) = tokio::sync::mpsc::unbounded_channel();
     threads.deps.lock().unwrap().notify = Some(Arc::new(move |_| {
         let _ = tell.send(());
@@ -76,14 +71,14 @@ async fn the_clock_sends_it_without_another_event() {
 async fn sending_or_taking_back_by_hand_ends_the_wait() {
     let (_home, deps, threads) = test_threads().await;
     let at = seconds() + 3600;
-    let sent = make(&deps);
+    let sent = thread(&deps, "later");
     threads.defer_until(&sent, "sooner", &[], at).unwrap();
     let controls = threads.activate(&sent).await.unwrap();
     threads.send_waiting(controls).unwrap();
     assert!(threads.running(&sent) && !threads.deferred.any());
     assert!(threads.defer_until(&sent, "again", &[], at).is_err());
 
-    let taken = make(&deps);
+    let taken = thread(&deps, "later");
     threads.defer_until(&taken, "never mind", &[], at).unwrap();
     let (_, revision) = threads.queued.snapshot(&taken).unwrap();
     threads.queued.remove(&taken, 0, revision).unwrap();

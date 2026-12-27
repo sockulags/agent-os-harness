@@ -173,32 +173,33 @@ fn told(session: &ThreadSession) -> Vec<String> {
         .collect()
 }
 
-async fn until(session: &ThreadSession, expected: &[&str]) {
+async fn until(session: &ThreadSession, changed: &tokio::sync::Notify, expected: &[&str]) {
     let waited = tokio::time::timeout(Duration::from_secs(3), async {
         while told(session) != expected {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            changed.notified().await;
         }
     });
-    if waited.await.is_err() {
-        assert_eq!(told(session), expected);
-    }
+    waited
+        .await
+        .expect("ledger did not reach the expected state");
 }
 
 #[tokio::test]
 async fn an_agent_that_wakes_between_turns_is_shown_without_another_message() {
-    let (_home, mut session, _) = fixture().await;
+    let (_home, mut session, changed) = fixture().await;
     let (sender, events) = mpsc::unbounded_channel();
     session.events = Some(events);
     session.watch_background();
     sender.send(says("The tests ")).unwrap();
     sender.send(says("passed.")).unwrap();
     sender.send(result()).unwrap();
-    until(&session, &["agent: The tests passed.", "end"]).await;
+    until(&session, &changed, &["agent: The tests passed.", "end"]).await;
     // The next wake-up is its own turn, also when the context did not move.
     sender.send(says("Lint too.")).unwrap();
     sender.send(result()).unwrap();
     until(
         &session,
+        &changed,
         &["agent: The tests passed.", "end", "agent: Lint too.", "end"],
     )
     .await;
@@ -242,8 +243,7 @@ async fn words_that_arrive_within_the_refresh_pause_are_shown_without_more_words
     session.flush().unwrap();
     while heard.try_recv().is_ok() {}
     let pause = Duration::from_millis(session.deps.settings.threads.live_refresh_ms * 2);
-    tokio::time::sleep(pause).await;
-    assert!(heard.try_recv().is_err());
+    assert!(tokio::time::timeout(pause, heard.recv()).await.is_err());
     session.close().await;
 }
 
