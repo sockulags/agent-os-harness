@@ -5,8 +5,10 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
-- Accepting a builder's result with many changed files no longer starts two Git processes for each
-  file to check that you have not edited it. Files you did edit are still kept, with the same message.
+## 0.21.6 · 2026-12-27
+
+- Harness checks large sets of edits in fewer Git calls and keeps files you changed yourself.
+  On Windows, you can undo edits to thousands of files even when their names exceed the command line limit.
 - With hundreds of threads, the thread list shows sooner after Harness starts. It reads only the
   conversations that changed since last time.
 - While an agent works, a phone downloads only the threads that changed, instead of the whole thread
