@@ -5,6 +5,9 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Accepting a builder's result with many changed files no longer starts two Git processes for each
+  file to check that you have not edited it. Files you did edit are still kept, with the same message.
+
 ## 0.21.4 · 2026-12-27
 
 - Scan a fresh QR code inside Harness on your phone if the Home Screen app opens without a pairing code or the previous code has expired.
@@ -19,8 +22,6 @@ What changed for the person using Harness, newest first. The app shows this file
   every step of a turn sent the whole conversation again to both, which was slow on mobile data.
 - **Find in thread** opens at once and jumps between matches without a pause, also in a thread with
   thousands of messages. The names of buttons, such as Copy, are no longer among the matches.
-- Accepting a builder's result with many changed files no longer starts two Git processes for each
-  file to check that you have not edited it. Files you did edit are still kept, with the same message.
 
 ## 0.21.3 · 2026-12-27
 
