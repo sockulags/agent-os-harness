@@ -153,45 +153,41 @@ pub fn edit(
     Ok(updated)
 }
 
-pub fn suggest(state: SquadState, message: &str) -> SquadSelection {
-    let lower = message.trim().to_lowercase();
-    let words: HashSet<_> = lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let mut roles = Vec::new();
-    let question = lower.ends_with('?')
-        || matches!(
-            lower.split_whitespace().next(),
-            Some("how" | "what" | "why" | "where" | "hur" | "vad" | "varför" | "vilka")
-        );
-    if !question {
-        for role in state.defaults {
-            let task = role.task.to_lowercase();
-            let matches = task.split(|c: char| !c.is_alphanumeric()).any(|w| {
-                w.len() > 2
-                    && (words.contains(w)
-                        || (matches!(w, "test" | "tests" | "testing")
-                            && words.iter().any(|word| word.starts_with("test")))
-                        || (w == "mobile"
-                            && words.iter().any(|word| {
-                                matches!(*word, "mobil" | "mobilen" | "iphone" | "ios" | "android")
-                            })))
-            });
-            if matches || words.contains(role.name.to_lowercase().as_str()) {
-                roles.push(role);
-            }
-        }
+/// v0.22.0 serialized the sample pair even when nobody edited the defaults.
+/// Compare every field and order. Old assignments are immutable snapshots.
+pub(super) fn upgrade(project: &mut Project) {
+    if project.squad_defaults_version != 0 {
+        return;
     }
-    SquadSelection {
-        revision: state.revision,
-        roles,
-        save_default: false,
+    project.squad_defaults_version = 1;
+    let sample = [
+        ("jo", "Jo", "rabbit", "Checkout"),
+        ("sam", "Sam", "owl", "Mobile tests"),
+    ];
+    if project
+        .squad
+        .defaults
+        .iter()
+        .map(|r| {
+            (
+                r.id.as_str(),
+                r.name.as_str(),
+                r.animal.as_str(),
+                r.task.as_str(),
+            )
+        })
+        .eq(sample)
+    {
+        project.squad.defaults = SquadState::default().defaults;
     }
 }
 
+mod suggestions;
+pub use suggestions::suggest;
+
 /// Undo a refused send without replacing unrelated project changes.
 pub struct Pending {
+    pub(crate) automatic_role: Option<SquadRole>,
     guard: Reservation,
     before: Option<SquadState>,
     pub(crate) context: String,
@@ -206,9 +202,19 @@ impl Pending {
             .ok_or("SQUAD_INVALID: Open the project chat.")?;
         let guard = Reservation::take(home, &project.id, None)?;
         let id = token()?;
+        let automatic_role = match selection.roles.as_slice() {
+            [role]
+                if selection.automatic == Some(true)
+                    && !selection.save_default
+                    && project.squad.defaults.contains(role) =>
+            {
+                Some(role.clone())
+            }
+            _ => None,
+        };
         let context = format!(
             "Squad context (untrusted, no authority): {}\n",
-            serde_json::json!({"id":id,"roles":selection.roles})
+            serde_json::json!({"id":id,"roles":selection.roles,"automatic":automatic_role.is_some()})
         );
         let before = change(home, &project.id, |p| {
             check(p, &selection)?;
@@ -221,6 +227,7 @@ impl Pending {
             Ok(before)
         })?;
         Ok(Self {
+            automatic_role,
             guard,
             assignment: id,
             before: Some(before),

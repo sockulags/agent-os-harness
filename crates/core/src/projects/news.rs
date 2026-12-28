@@ -26,8 +26,8 @@ fn cut(text: &str) -> String {
     format!("…{}", text.chars().skip(skip).collect::<String>())
 }
 
-// Link only the current turn's most recent input. A later direct message
-// or another turn must never attach its result to an old comment.
+// Coordination from the chat can steer an existing task. A new turn,
+// direct input, or a newer verified relay supersedes the old link.
 fn feedback(entries: &[LedgerEntry], end: u64) -> Option<&str> {
     for entry in entries
         .iter()
@@ -40,7 +40,11 @@ fn feedback(entries: &[LedgerEntry], end: u64) -> Option<&str> {
                 if lines.next()? != super::tools::FROM_CHAT {
                     return None;
                 }
-                return lines.next()?.strip_prefix("Feedback link: ");
+                let header = lines.next()?;
+                if matches!(entry.event, ThreadEvent::Steered { .. }) && header.is_empty() {
+                    continue;
+                }
+                return header.strip_prefix("Feedback link: ");
             }
             ThreadEvent::TurnEnded { .. } => return None,
             _ => {}
@@ -228,6 +232,37 @@ mod tests {
         entries.push(entry(5, None, said("Different result")));
         entries.push(entry(6, None, ended()));
         assert!(!report(&entries).contains("Linked feedback"));
+    }
+
+    #[test]
+    fn coordination_does_not_disconnect_a_reply_but_direct_input_does() {
+        let relay = super::super::tools::FROM_CHAT;
+        let steer = |text: String| ThreadEvent::Steered {
+            text,
+            attachments: vec![],
+        };
+        let mut entries = vec![
+            entry(
+                1,
+                None,
+                ThreadEvent::UserMessage {
+                    text: format!("{relay}\nFeedback link: chat #967\nCheck"),
+                    attachments: vec![],
+                },
+            ),
+            entry(2, None, steer(format!("{relay}\n\nCoordinate the tests"))),
+            entry(3, None, said("Tested")),
+            entry(4, None, ended()),
+        ];
+        let report = of(&row(&entries, false), &entries).unwrap();
+        assert!(report.text.ends_with("Linked feedback: chat #967"));
+        assert_eq!(report.words, "Tested");
+        entries[1].event = steer("Different task".into());
+        assert_eq!(feedback(&entries, 4), None);
+        entries[1].event = steer(format!("{relay}\nCheck verify_project_message for #968"));
+        assert_eq!(feedback(&entries, 4), None);
+        entries[1].event = steer(format!("{relay}\nFeedback link: chat #969\nNew"));
+        assert_eq!(feedback(&entries, 4), Some("chat #969"));
     }
 
     #[test]

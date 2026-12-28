@@ -19,7 +19,7 @@ const mount = async (extra: Partial<Api> = {}) => {
   const send = vi.fn(async () => {});
   showProject({
     getSquad: async () => state,
-    suggestSquad: async (_, text) => text.endsWith("?") ? { ...selection, roles: [] } : selection,
+    suggestSquad: async (_, text) => text.endsWith("?") ? { ...selection, roles: [] } : { ...selection, automatic: true },
     threadView: async () => ({ ...SAMPLE_THREAD, meta: SAMPLE_PROJECT_ROWS[0]!.meta, turnRunning: false, workers: [], plan: [],
       items: [{ type: "user", text: body, at: "2026-12-25T09:00:00Z", attachments: [], steered: false }] }),
     sendMessage: send, ...extra,
@@ -31,13 +31,38 @@ const mount = async (extra: Partial<Api> = {}) => {
 const button = (name: string) => screen.getByRole("button", { name });
 const type = (value: string, name = "Message") => fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
 const click = (name: string) => fireEvent.click(button(name));
+const settings = async () => {
+  click("Project settings");
+  return within(await screen.findByRole("dialog", { name: "Project overview" }));
+};
+const nextTask = async () => {
+  const page = await settings();
+  fireEvent.click(page.getByRole("button", { name: /^Next task/ }));
+  await screen.findByRole("dialog", { name: "Roles for this task" });
+};
+const back = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Close the overview" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+};
 const check = (name: string | RegExp) => fireEvent.click(screen.getByRole("checkbox", { name }));
+
+it("manages project defaults only in settings without sending a message", async () => {
+  const editSquad = vi.fn(async () => state);
+  const send = await mount({ editSquad });
+  expect(screen.queryByRole("button", { name: /^(Roles|2 roles)$/ })).toBeNull();
+  await settings();
+  click("Edit defaults");
+  check("Sam");
+  click("Save project defaults");
+  await waitFor(() => expect(editSquad).toHaveBeenCalledWith("p1", null, { ...selection, roles: [jo], saveDefault: true }, false));
+  expect(send).not.toHaveBeenCalled();
+});
 
 it("sends a quick task with its suggestion but keeps questions plain", async () => {
   const send = await mount();
   type("Fix checkout");
   click("Send");
-  await waitFor(() => expect(send).toHaveBeenCalledWith("p1-chat", "Fix checkout", [], false, undefined, selection));
+  await waitFor(() => expect(send).toHaveBeenCalledWith("p1-chat", "Fix checkout", [], false, undefined, { ...selection, automatic: true }));
   type("Why?");
   click("Send");
   await waitFor(() => expect(send).toHaveBeenLastCalledWith("p1-chat", "Why?", []));
@@ -55,15 +80,15 @@ it("uses the existing reply route and never attaches a roster to feedback", asyn
 
 it("preserves the role id on edit and only changes defaults on request", async () => {
   const send = await mount();
-  click("Roles");
-  fireEvent.click(screen.getByText("Sam"));
+  await nextTask();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Roles for this task" })).getByText("Sam"));
   type("Luna", "Name");
   type("Safari tests", "Task");
   click("turtle");
   click("Apply to this task");
   check(/Save selected roles/);
   click("Use 1 role");
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await back();
   type("Check Safari");
   click("Send");
   await waitFor(() => expect(send).toHaveBeenCalledWith("p1-chat", "Check Safari", [], false, undefined, {
@@ -74,8 +99,10 @@ it("preserves the role id on edit and only changes defaults on request", async (
 it("keeps bound work until explicitly confirmed and supports cancelling", async () => {
   const editSquad = vi.fn(async () => state);
   await mount({ editSquad });
+  const page = await settings();
+  fireEvent.click(page.getByText("Assigned tasks"));
   for (const choice of ["Cancel", "Let work continue separately"]) {
-    click("2 roles");
+    fireEvent.click(page.getByText("Fix mobile checkout"));
     check("Sam");
     click("Use 1 role");
     expect(editSquad).not.toHaveBeenCalled();
@@ -91,13 +118,13 @@ it("adds a new task role and ignores a late suggestion", async () => {
   const send = await mount({ suggestSquad });
   type("Review this");
   await waitFor(() => expect(suggestSquad).toHaveBeenCalled());
-  click("Roles");
+  await nextTask();
   click("Add role");
   type("Pip", "Name");
   type("Research", "Task");
   click("Apply to this task");
   click("Use 1 role");
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await back();
   await act(async () => resolve(selection));
   click("Send");
   await waitFor(() => expect(send).toHaveBeenCalledWith("p1-chat", "Review this", [], false, undefined,
@@ -111,19 +138,19 @@ it("blocks a stale manual choice until reviewed and clears the old default opt-i
     getSquad: async () => ({ ...state, revision }),
     onProjectsChanged: cb => { refresh = cb; return () => {}; },
   });
-  click("Roles");
+  await nextTask();
   check("Sam");
   check(/Save selected roles/);
   click("Use 1 role");
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await back();
   type("Check Safari");
   revision = "2";
   await act(async () => refresh());
   expect((button("Send") as HTMLButtonElement).disabled).toBe(true);
-  click("Review roles");
+  await nextTask();
   expect((screen.getByRole("checkbox", { name: /Save selected roles/ }) as HTMLInputElement).checked).toBe(false);
   click("Use 1 role");
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await back();
   click("Send");
   await waitFor(() => expect(send).toHaveBeenCalledWith("p1-chat", "Check Safari", [], false, undefined,
     { ...selection, revision, roles: [sam] }));
@@ -131,9 +158,9 @@ it("blocks a stale manual choice until reviewed and clears the old default opt-i
 
 it("keeps an explicit empty roster distinct from an ordinary question", async () => {
   const send = await mount();
-  click("Roles");
+  await nextTask();
   click("Use project agent only");
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await back();
   type("Fix checkout");
   click("Send");
   await waitFor(() => expect(send).toHaveBeenCalledWith("p1-chat", "Fix checkout", [], false, undefined,

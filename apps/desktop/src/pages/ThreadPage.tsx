@@ -9,6 +9,7 @@ import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { BackgroundWork } from "./Working";
 import { ProjectSheet, type ProjectPlace, useAnswerHistory } from "./projects/place";
+import { FeedbackJump } from "./projects/FeedbackJump";
 import { FeedbackContext, useFeedback } from "./projects/ProjectFeedback";
 import { SquadContext, useSquad } from "./projects/squad/Squad";
 import { unpack } from "./projects/feedback";
@@ -166,7 +167,7 @@ export function ThreadPage({
   const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom: scrollDown, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const feedback = useFeedback(threadId, place?.history, view.items, useCallback(() => { setEditing(null); composerRef.current?.focus(); }, [composerRef]));
-  const squad = useSquad(place?.squad, draft, !feedback.reply && !answering.card && editing === null);
+  const squad = useSquad(place?.squad, view.items, draft, !feedback.reply && !answering.card && editing === null);
   const history = useHistoryWindow(view, itemsRef);
   const { first, end: drawnEnd, latest } = history;
   const toBottom = () => { latest(); scrollDown(); };
@@ -174,7 +175,6 @@ export function ThreadPage({
   const { lastSent, hasTurn } = useHistoryActions(view.items);
   const end = view.items.at(-1);
   const failed = !view.turnRunning && lastSent?.text && end?.type === "error" && end.message;
-  // The card under the history says it, with the ways on.
   const told = Boolean(failed) && !held && !view.uncertain;
   const hasTasks = view.workers.length > 0 || view.plan.length > 0 || view.subagents.some((helper) => !isCommand(helper))
     || Boolean(view.run.acceptance || view.run.qualityIssue);
@@ -264,7 +264,7 @@ export function ThreadPage({
   return (
     <ThreadReplies value={cards}>
     <ProjectRouting id={threadId} api={projectApi} project={view.meta.project}>
-    <MediaContext.Provider value={actions}>
+    <SquadContext.Provider value={squad.context}><MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
     <div data-project-chat={place?.side ? "" : undefined} className="@container flex h-full min-h-0 flex-col">
       <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-x-1 @max-[34rem]:gap-y-0 @max-[34rem]:px-0 @max-[34rem]:before:h-12 @max-[34rem]:before:w-11 @max-[34rem]:before:shrink-0",
@@ -295,7 +295,7 @@ export function ThreadPage({
             Own working copy
           </span>
         )}
-        {squad.header}{projectControls}
+        {projectControls}
         {menu}
         {ownPanel && (
           <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} bare={Boolean(place?.home)} className="@min-[56rem]:hidden" />
@@ -324,7 +324,7 @@ export function ThreadPage({
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
-                  <SquadContext.Provider value={squad.context}><FeedbackContext.Provider value={feedback.value}><OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}><WorkingTreeReview value={review ? () => review.show("Changes") : null}>{answers.insert(rows, first)}</WorkingTreeReview></SkillNames.Provider></OpenThread.Provider></FeedbackContext.Provider></SquadContext.Provider>
+                  <FeedbackContext.Provider value={feedback.value}><OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}><WorkingTreeReview value={review ? () => review.show("Changes") : null}>{answers.insert(rows, first)}</WorkingTreeReview></SkillNames.Provider></OpenThread.Provider></FeedbackContext.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {drawnEnd !== null && <button type="button" ref={history.endSentinel} onClick={history.later}
@@ -347,7 +347,6 @@ export function ThreadPage({
             </div>
           </div>
           <footer className="relative px-4 pb-1 sm:px-8">
-            {/* Both come and go while reading, so they lie over the end of the history instead of pushing it. */}
             <div className="pointer-events-none has-[[role=status]]:[&>button]:hidden has-[[data-asks]]:[&>button]:hidden absolute inset-x-4 bottom-full mx-auto mb-3 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
               {showJump && (
                 <Button variant="secondary" size="xs" onClick={toBottom}
@@ -359,6 +358,7 @@ export function ThreadPage({
                 showWorker={showWorker} />
             </div>
             <div className="mx-auto flex max-w-3xl flex-col gap-2 [&>:last-child]:-mt-1.5">
+              {feedback.value && <FeedbackJump feedback={feedback.value} viewport={itemsRef} reach={history.reach} drawn={`${first}:${drawnEnd}`} navigate={readHistory} />}
               <WaitingMessages view={view} held={held} pausing={pausing} onSteer={onSteer}
                 onUnqueue={onUnqueue} takeBack={texts => restoreDraft(texts.join("\n\n"))} dismiss={projectApi?.dismissDelivery}
                 restore={restore} />
@@ -379,7 +379,7 @@ export function ThreadPage({
                   onUndoBuilder={onUndoBuilder}
                 />
               )}
-              {!held && (feedback.banner ?? (editing === null && answering.note))}
+              {!held && (feedback.banner ?? squad.notice ?? (editing === null && answering.note))}
               {editing !== null && (
                 <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
                   <IconPencil className="size-3.5" />
@@ -493,7 +493,7 @@ export function ThreadPage({
       </div>
     </div>
       </AnnotationContext.Provider>
-    </MediaContext.Provider>
+    </MediaContext.Provider></SquadContext.Provider>
     </ProjectRouting>
     </ThreadReplies>
   );

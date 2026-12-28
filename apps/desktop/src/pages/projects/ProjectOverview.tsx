@@ -8,15 +8,16 @@ import type { Project } from "@/contracts/Project";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { WINDOW } from "@/lib/glass";
 import { cn, message } from "@/lib/utils";
+import { RoleSettings } from "./squad/RoleSettings";
 import { ProjectFiles, type useProjectFiles } from "./ProjectFiles";
 import { About, Memory, Repositories, type Source } from "./ProjectPanel";
 import { ProjectSchedules, type useProjectSchedules } from "./ProjectSchedules";
 
 /** What the side beside the chat leads to. */
-export type OverviewPart = "Repositories" | "Schedules" | "Memory";
+export type OverviewPart = "Roles" | "Repositories" | "Schedules" | "Memory";
 
 /** Always in the same place, whichever way the user came in. */
-const COLUMNS: (OverviewPart | "Files")[][] = [["Memory", "Repositories"], ["Schedules", "Files"]];
+const COLUMNS: (OverviewPart | "Files")[][] = [["Roles", "Memory", "Repositories"], ["Schedules", "Files"]];
 
 interface Props {
   open: boolean;
@@ -61,6 +62,7 @@ export function ProjectOverview({ open, start, onOpenChange, api, project, rows,
     onOpen(thread);
   };
   const parts: Record<OverviewPart | "Files", ReactNode> = {
+    Roles: <RoleSettings />,
     Files: api.projectFiles && <ProjectFiles api={api} project={project.id} known={files} rows={rows} onOpen={go} managed />,
     Repositories: <Repositories api={api} project={project} />,
     Schedules: api.automations && <ProjectSchedules api={api} project={project.id} known={schedules} />,

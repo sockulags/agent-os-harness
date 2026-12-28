@@ -45,6 +45,9 @@ pub struct Project {
     #[serde(default)]
     #[ts(skip)]
     pub squad: SquadState,
+    #[serde(default)]
+    #[ts(skip)]
+    pub squad_defaults_version: u8,
     pub id: String,
     pub name: String,
     /// What the project is about, in the user's words.
@@ -204,6 +207,10 @@ pub struct SquadAssignment {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct SquadSelection {
+    // Only automatic suggestions may continue existing work on first dispatch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub automatic: Option<bool>,
     pub revision: String,
     pub roles: Vec<SquadRole>,
     pub save_default: bool,
@@ -223,8 +230,10 @@ impl Default for SquadState {
         Self {
             revision: "0".into(),
             defaults: [
-                ("jo", "Jo", "rabbit", "Checkout"),
-                ("sam", "Sam", "owl", "Mobile tests"),
+                ("jo", "Jo", "rabbit", "Builder"),
+                ("sam", "Sam", "owl", "Reviewer"),
+                ("kit", "Kit", "octopus", "Researcher"),
+                ("pip", "Pip", "turtle", "Tester"),
             ]
             .into_iter()
             .map(|(id, name, animal, task)| SquadRole {

@@ -26,7 +26,7 @@ export function unpack(text: string) {
 }
 
 type Update = { mine?: boolean; id: string; title: string; words: string; at: string };
-type Delivery = { id: string; title: string; updates: Update[] };
+type Delivery = { id: string; title: string; updates: Update[]; index: number; status?: string };
 const delivered = "Feedback delivered: ";
 
 // Receipts live inside folded turns. Never infer success from a tool call,
@@ -41,11 +41,11 @@ export function feedbackHistory(chat: string, members: ThreadRow[], items: Threa
   const hidden = new Set<string>();
   const inline = new Set<string>();
   const redundant = new Set<ThreadItem>();
-  const inputs = new Set<string>();
+  const inputs = new Map<string, number>();
   const ambiguous = new Set<string>();
-  for (const item of items) if (item.type === "user") {
+  for (const [index, item] of items.entries()) if (item.type === "user") {
     if (inputs.has(item.at)) ambiguous.add(item.at);
-    inputs.add(item.at);
+    inputs.set(item.at, index);
   }
   // A real delivery often shares its activity with the lookups used to
   // select the recipient. Keep standalone lookups and failures visible.
@@ -68,7 +68,7 @@ export function feedbackHistory(chat: string, members: ThreadRow[], items: Threa
       const { at, recipient, sequence } = receipt;
       const title = names.get(recipient);
       if (receipt.chat !== chat || !title || !inputs.has(at) || ambiguous.has(at) || deliveries.has(at)) return;
-      const delivery = { id: recipient, title, updates: [] };
+      const delivery: Delivery = { id: recipient, title, updates: [], index: inputs.get(at)! };
       redundant.add(item);
       deliveries.set(at, delivery);
       links.set(sequence, delivery);
@@ -77,37 +77,47 @@ export function feedbackHistory(chat: string, members: ThreadRow[], items: Threa
   items.forEach(collect);
   let current: string[] = [];
   let quiet = false;
+  const pending = new Map<string, Delivery>();
+  const roots = new Map<Delivery, Delivery>();
   for (const item of items) {
     if (item.type === "user") {
       const delivery = deliveries.get(item.at);
       const news = newsThreads(item.text);
       current = delivery ? [delivery.id] : news.filter(n => n.state !== "waits for you" && names.has(n.id)).map(n => n.id);
       if (delivery) {
+        pending.set(delivery.id, delivery);
         sources.set(item.at, current);
         const { reply, text } = unpack(item.text);
         const parent = reply?.parent && parents.get(reply.parent + ":" + delivery.id);
         if (parent && reply.thread === delivery.id && !item.attachments.length) {
           parent.updates.push({ mine: true, words: text, at: item.at, id: delivery.id, title: delivery.title });
           delivery.updates = parent.updates;
+          roots.set(delivery, roots.get(parent) ?? parent);
           nested.add(item.at);
         }
       }
-      let linked = 0;
       for (const row of news) {
         const match = row.link;
         const origin = match?.chat === chat && links.get(match.sequence);
-        if (!origin || origin.id !== row.id || !row.words || row.state === "waits for you") continue;
+        if (row.state === "waits for you") continue;
+        if (!match || pending.get(row.id) === origin) pending.delete(row.id);
+        if (!origin || origin.id !== row.id || !row.words) continue;
         origin.updates.push({ ...row, at: item.at });
         parents.set(item.at + ":" + row.id, origin);
         hidden.add(item.at + ":" + row.id);
-        linked++;
       }
-      quiet = !!delivery || (linked > 0 && linked === news.length);
+      quiet = !!delivery || news.length > 0;
     }
     if (item.type === "agent") {
       if (quiet && item.text.trim() === "[feedback-inline]" && !item.media.length && !item.diffs.length) inline.add(item.at);
       sources.set(item.at, current);
     }
+  }
+  for (const { meta, status } of members) {
+    const work = pending.get(meta.id);
+    if (!work || !["running", "queued", "waiting", "paused"].includes(status)) continue;
+    const root = roots.get(work) ?? work;
+    root.status = status;
   }
   return { names, deliveries, sources, hidden, inline, redundant, parents, nested };
 }
