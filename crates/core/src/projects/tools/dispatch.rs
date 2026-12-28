@@ -69,6 +69,7 @@ pub(super) async fn start(
     let brief = relay(&brief, route.as_ref());
     let id = host
         .start(Start {
+            squad: role.as_ref().map(|(_, a, r)| (a.to_string(), r.id.clone())),
             project: project.id.clone(),
             chat: thread.to_owned(),
             folder: PathBuf::from(&found.path),
@@ -77,25 +78,18 @@ pub(super) async fn start(
             provider: arguments["provider"].as_str().map(str::to_owned),
         })
         .await?;
-    if let Some(route) = route {
-        route.bind(&id, brief)?;
-    }
-    if let Some((_guard, assignment, role)) = role {
-        change(home, &project.id, |p| {
-            let member = p
-                .squad
-                .assignments
-                .iter_mut()
-                .find(|a| a.id == assignment)
-                .and_then(|a| a.members.iter_mut().find(|m| m.role.id == role.id))
-                .ok_or("Unknown role.")?;
-            member.thread = Some(id.clone());
-            p.squad.revision = super::super::squad::token()?;
-            Ok(())
-        })
-        .map_err(|e| format!("Started as {id} but could not save the role. Do not retry. {e}"))?;
+    if let Some((_guard, assignment, role)) = &role {
+        super::super::squad::bind(home, &project.id, assignment, &role.id, &id).map_err(|e| {
+            format!("Started as {id} but could not save the role. Do not retry. {e}")
+        })?;
     }
     host.changed();
+    if let Some(route) = route {
+        route.bind(&id, brief).map_err(|e| {
+            format!("Started as {id} but could not save the receipt. Do not retry. {e}")
+        })?;
+    }
+    drop(role);
     Ok(format!(
         "Started \"{title}\" as {id} in {}. Harness tells you when it finishes, stops or asks something.",
         found.name

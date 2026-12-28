@@ -149,3 +149,60 @@ it("shows the buttons under an own message once it is tapped", () => {
   fireEvent.click(within(message).getByRole("button", { name: "Copy message" }));
   expect(message.dataset.tapped).toBe("true");
 });
+
+describe("next message", () => {
+  const rows: ThreadItem[] = [
+    { type: "user", text: "Hur gick det?", at: "2026-12-27T10:00:00Z", attachments: [], steered: false },
+    { type: "agent", text: "Two tests failed.", at: "2026-12-27T10:01:00Z", media: [], diffs: [] },
+  ];
+
+  it("uses the user's language and only fills the draft on plain Tab", () => {
+    const { composer, onSend } = open("suggest", rows);
+    expect(composer.placeholder).toContain("Vad orsakar felet?");
+    expect(composer.value).toBe("");
+    expect(fireEvent.keyDown(composer, { key: "Tab", shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(composer, { key: "Tab", isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(composer, { key: "Tab" })).toBe(false);
+    expect(composer.value).toBe("Vad orsakar felet?");
+    fireEvent.change(composer, { target: { value: "" } });
+    expect(fireEvent.keyDown(composer, { key: "Tab" })).toBe(true);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("keeps normal navigation for a draft, a dismissed suggestion and an open question", () => {
+    const { composer, refresh } = open("skip", rows);
+    fireEvent.change(composer, { target: { value: "Mine" } });
+    expect(fireEvent.keyDown(composer, { key: "Tab" })).toBe(true);
+    expect(composer.value).toBe("Mine");
+    fireEvent.change(composer, { target: { value: "" } });
+    fireEvent.keyDown(composer, { key: "Escape" });
+    expect(fireEvent.keyDown(composer, { key: "Tab" })).toBe(true);
+    refresh([{ type: "card", id: "c", question: "Proceed?", options: [], answer: null, at: "",
+      recommended: null, steps: [], auto: false, dismissed: false },
+      ...rows, { type: "agent", text: "The tests passed.", at: "2026-12-27T10:02:00Z", media: [], diffs: [] }]);
+    expect(composer.placeholder).toBe("Write your answer");
+    expect(fireEvent.keyDown(composer, { key: "Tab" })).toBe(true);
+  });
+
+  it("accepts only a cancelable mobile space outside composition", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(pointer: coarse)", addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    try {
+      const { composer, onSend } = open("space", rows);
+      const insert = (options: InputEventInit) => fireEvent(composer, new InputEvent("beforeinput", {
+        cancelable: true, inputType: "insertText", data: " ", ...options,
+      }));
+      expect(insert({ isComposing: true })).toBe(true);
+      expect(insert({ cancelable: false })).toBe(true);
+      expect(insert({ inputType: "insertFromPaste" })).toBe(true);
+      expect(insert({ data: "a" })).toBe(true);
+      expect(composer.value).toBe("");
+      expect(insert({})).toBe(false);
+      expect(composer.value).toBe("Vad orsakar felet?");
+      expect(onSend).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

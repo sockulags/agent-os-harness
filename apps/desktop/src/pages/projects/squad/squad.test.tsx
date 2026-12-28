@@ -96,6 +96,23 @@ it("preserves the role id on edit and only changes defaults on request", async (
   }));
 });
 
+it("uses changed roles on the next send without editing queued or running tasks", async () => {
+  const editSquad = vi.fn(async () => state);
+  const send = await mount({ editSquad });
+  const page = await settings();
+  fireEvent.click(page.getByText("Assigned tasks"));
+  fireEvent.click(page.getByText("Fix mobile checkout"));
+  check("Jo");
+  check("Sam");
+  click("Use project agent only");
+  await back();
+  expect(editSquad).not.toHaveBeenCalled();
+  expect(screen.getByText("Mobile tests · Sam")).toBeTruthy();
+  type("Fix something else");
+  click("Send");
+  await waitFor(() => expect(send).toHaveBeenCalledWith("p1-chat", "Fix something else", [], false, undefined, { ...selection, roles: [] }));
+});
+
 it("keeps bound work until explicitly confirmed and supports cancelling", async () => {
   const editSquad = vi.fn(async () => state);
   await mount({ editSquad });
@@ -104,7 +121,7 @@ it("keeps bound work until explicitly confirmed and supports cancelling", async 
   for (const choice of ["Cancel", "Let work continue separately"]) {
     fireEvent.click(page.getByText("Fix mobile checkout"));
     check("Sam");
-    click("Use 1 role");
+    click("Detach from original task…");
     expect(editSquad).not.toHaveBeenCalled();
     click(choice);
   }

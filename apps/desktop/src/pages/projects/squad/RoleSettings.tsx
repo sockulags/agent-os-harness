@@ -74,9 +74,10 @@ export function RoleSettings() {
     {editor && <RolePicker title={editor.title} defaults={editor.state.defaults} members={editor.assignment?.members}
       projectDefaults={editor.assignment === null} initial={editor.selection} suggested={editor.suggested?.roles} close={() => show(undefined)}
       apply={async (selection, confirm) => {
-        if (editor.assignment === undefined) return select(selection);
+        if (editor.assignment !== null && !confirm) return select(selection);
         if (!source.api.editSquad) throw Error("Editing is unavailable.");
-        try { await source.api.editSquad(source.id, editor.assignment?.id ?? null, selection, confirm); }
+        const change = editor.assignment ? { ...selection, saveDefault: false } : selection;
+        try { await source.api.editSquad(source.id, editor.assignment?.id ?? null, change, confirm); }
         finally { reload(); }
       }} />}
   </Part>;

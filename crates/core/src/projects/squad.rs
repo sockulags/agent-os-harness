@@ -8,7 +8,23 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
-type Key = (PathBuf, String, Option<(String, String)>);
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Operation {
+    Send,
+    Defaults,
+    Detach,
+    Start(String, String),
+}
+impl Operation {
+    fn conflicts(&self, other: &Self) -> bool {
+        use Operation::*;
+        match (self, other) {
+            (Send | Detach, _) | (_, Send | Detach) => true,
+            _ => self == other,
+        }
+    }
+}
+type Key = (PathBuf, String, Operation);
 static BUSY: LazyLock<Mutex<HashSet<Key>>> = LazyLock::new(Default::default);
 
 pub(crate) struct Reservation(Key);
@@ -19,17 +35,20 @@ impl Reservation {
         project: &str,
         role: Option<(&str, &str)>,
     ) -> Result<Self, String> {
-        let key = (
-            home.to_owned(),
-            project.to_owned(),
-            role.map(|(a, r)| (a.to_owned(), r.to_owned())),
-        );
+        let op = role.map_or(Operation::Send, |(a, r)| {
+            Operation::Start(a.into(), r.into())
+        });
+        Self::reserve(home, project, op)
+    }
+    fn reserve(home: &Path, project: &str, op: Operation) -> Result<Self, String> {
+        let key = (home.to_owned(), project.to_owned(), op);
         let mut busy = BUSY
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if busy.iter().any(|(h, p, r)| {
-            h == home && p == project && (r.is_none() || role.is_none() || r == &key.2)
-        }) {
+        if busy
+            .iter()
+            .any(|(h, p, r)| h == home && p == project && r.conflicts(&key.2))
+        {
             return Err("SQUAD_BUSY: A role is being dispatched. Try again.".into());
         }
         busy.insert(key.clone());
@@ -104,7 +123,12 @@ pub fn edit(
     selection: SquadSelection,
     confirm: bool,
 ) -> Result<SquadState, String> {
-    let _guard = Reservation::take(home, id, None)?;
+    let op = if confirm && assignment.is_some() {
+        Operation::Detach
+    } else {
+        Operation::Defaults
+    };
+    let _guard = Reservation::reserve(home, id, op)?;
     let mut detached = Vec::new();
     let updated = change(home, id, |project| {
         check(project, &selection)?;
@@ -115,29 +139,28 @@ pub fn edit(
                 .iter_mut()
                 .find(|a| a.id == id)
                 .ok_or("SQUAD_INVALID: Unknown assignment.")?;
-            let mut old = std::mem::take(&mut row.members);
-            for role in &selection.roles {
-                let mut next = member(role.clone());
-                if let Some(i) = old.iter().position(|m| m.role.id == role.id) {
-                    next.thread = old.remove(i).thread;
+            // Once submitted, this roster is part of the task, not a preference.
+            // Only an explicit confirmation can detach a bound thread. Never
+            // drop pending slots or restore an old receipt by reselecting a role.
+            for prior in &mut row.members {
+                if prior.removed || selection.roles.iter().any(|r| r.id == prior.role.id) {
+                    continue;
                 }
-                row.members.push(next);
-            }
-            for mut prior in old {
-                if prior.thread.is_some() {
-                    if !prior.removed && !confirm {
+                if let Some(thread) = &prior.thread {
+                    if confirm {
+                        detached.push(thread.clone());
+                        prior.removed = true;
+                    } else if !selection.save_default {
                         return Err(
                             "SQUAD_CONFIRM: Let the existing thread finish separately?".into()
                         );
                     }
-                    if !prior.removed
-                        && let Some(thread) = &prior.thread
-                    {
-                        detached.push(thread.clone());
-                    }
-                    prior.removed = true;
-                    row.members.push(prior);
                 }
+            }
+            if !selection.save_default && detached.is_empty() {
+                return Err(
+                    "SQUAD_INVALID: Choose roles for the next task in project settings.".into(),
+                );
             }
         } else if !selection.save_default {
             return Err("SQUAD_INVALID: Choose an assignment or save defaults.".into());
@@ -180,6 +203,65 @@ pub(super) fn upgrade(project: &mut Project) {
     {
         project.squad.defaults = SquadState::default().defaults;
     }
+}
+
+/// Save the thread before the desktop queues its first turn. A failed receipt
+/// or a restart after scheduling must never make the slot available again.
+pub fn bind(
+    home: &Path,
+    project: &str,
+    assignment: &str,
+    role: &str,
+    thread: &str,
+) -> Result<(), String> {
+    change(home, project, |p| {
+        if p.archived {
+            return Err("This project is archived.".into());
+        }
+        let member = slot(p, assignment, role)?;
+        match member.thread.as_deref() {
+            Some(id) if id == thread => return Ok(()),
+            Some(id) => return Err(format!("Already started as {id}. Use message_thread.")),
+            None => member.thread = Some(thread.to_owned()),
+        }
+        p.squad.revision = token()?;
+        Ok(())
+    })
+}
+
+fn slot<'a>(
+    p: &'a mut Project,
+    assignment: &str,
+    role: &str,
+) -> Result<&'a mut SquadMember, String> {
+    p.squad
+        .assignments
+        .iter_mut()
+        .find(|a| a.id == assignment)
+        .and_then(|a| {
+            a.members
+                .iter_mut()
+                .find(|m| m.role.id == role && !m.removed)
+        })
+        .ok_or_else(|| "SQUAD_INVALID: Unknown or detached role.".into())
+}
+
+/// Only the host that failed to enqueue this exact thread may release it.
+pub fn enqueue_failed(
+    home: &Path,
+    project: &str,
+    assignment: &str,
+    role: &str,
+    thread: &str,
+) -> Result<(), String> {
+    change(home, project, |p| {
+        let member = slot(p, assignment, role)?;
+        if member.thread.as_deref() == Some(thread) {
+            member.thread = None;
+            p.squad.revision = token()?;
+        }
+        Ok(())
+    })
 }
 
 mod suggestions;

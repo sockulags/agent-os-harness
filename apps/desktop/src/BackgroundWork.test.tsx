@@ -63,6 +63,6 @@ it("removes background activity when helpers have completed, stopped or failed",
     ],
   };
   render(<App api={api(view)} initial={thread} />);
-  await screen.findByPlaceholderText("Write a message");
+  await screen.findByPlaceholderText(/Which cases are still untested\?.*Tab/);
   expect(screen.queryByLabelText("Working")).toBeNull();
 });
