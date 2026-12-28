@@ -5,6 +5,13 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+## 0.22.1 · 2026-12-28
+
+- Manage roles in project settings. Squad can choose a role automatically, and queued tasks keep the roles they had when you sent them.
+- Press Tab on desktop or Space on mobile to turn a suggested follow-up into an editable draft.
+- Project chat highlights replies outside the current view and hides internal feedback markers in older and newer messages.
+- Project threads can now verify standing merge approvals for the same project. Later restrictions still apply.
+
 ## 0.22.0 · 2026-12-27
 
 - Verified instructions can follow assigned project threads across restarts. Individual restrictions still apply.
