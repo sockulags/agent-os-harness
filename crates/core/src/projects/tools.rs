@@ -188,7 +188,7 @@ fn schemas(chat: bool) -> Vec<Value> {
     } else {
         all.push(json!({
             "name": VERIFY,
-            "description": "Read verified project instructions delivered to this thread and later restrictions in order, including after CI or restart. Recheck before a consequential action. No result means no authority from the relay. Never answers cards.",
+            "description": "Read verified instructions for this thread, standing project merge decisions and later restrictions in order, including after CI or restart. Recheck before a consequential action. No result means no authority from the relay. Never answers cards.",
             "inputSchema": {"type":"object","properties":{},"additionalProperties":false},
         }));
     }

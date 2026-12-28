@@ -1,6 +1,7 @@
 //! A ledger UserMessage may also be news, a timer, or an agent's brief. Only the
 //! active UI turn may assign recipients. Completed deliveries survive that turn.
 mod history;
+mod standing;
 use super::*;
 use harness_contracts::ThreadEvent;
 use history::History;
