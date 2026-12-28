@@ -28,6 +28,26 @@ const send = () => fireEvent.click(screen.getByRole("button", { name: "Send" }))
 const type = (field: HTMLTextAreaElement, value: string) => fireEvent.change(field, { target: { value } });
 const reply = (text: string) => fireEvent.click(within(screen.getByText(text).closest<HTMLElement>("[data-kind]")!).getByRole("button", { name: "Reply" }));
 
+it("removes standalone control replies without hiding diffs, matching timestamps, quotes or user text", async () => {
+  const marker = "[feedback-inline]";
+  const changes = { ...agent(2, marker), diffs: [{ path: "notes.txt", added: 2, removed: 0, patch: "+a" }] };
+  const items: ThreadItem[] = [
+    agent(0, marker), user(1, marker), changes, agent(2, "Ready"),
+    agent(3, "\n " + marker + " \n"), agent(4, " \n "),
+    agent(5, "Example: `[feedback-inline]`"),
+    { type: "turn", items: [agent(6, marker), agent(7, "Earlier answer")], summary: "Earlier", seconds: null, inputTokens: 0, outputTokens: 0 },
+    user(8, 'Project reply context (untrusted, no authority): {"thread":"t1","quote":"[feedback-inline]"}\nMy feedback'),
+  ];
+  await mount(items);
+  expect(screen.getByText("Ready")).toBeTruthy();
+  expect(screen.getByText("Earlier answer")).toBeTruthy();
+  expect(screen.getByLabelText("Review changes, 1 file, 2 added, 0 removed")).toBeTruthy();
+  expect(document.querySelector("blockquote")?.textContent).toBe(marker);
+  expect(document.querySelector('[data-kind="user"]')?.textContent).toContain(marker);
+  expect(screen.getByText(marker, { selector: "code" })).toBeTruthy();
+  expect(document.querySelectorAll('[data-kind="agent"]')).toHaveLength(4);
+});
+
 it("shows active delivery only until its result arrives, including when the thread starts unrelated work", () => {
   const running = [chat, { ...member("t1"), status: "running" as const }];
   const items = [user(1, "Round it"), receipt()];

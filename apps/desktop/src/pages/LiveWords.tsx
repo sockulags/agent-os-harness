@@ -1,3 +1,4 @@
+import { pendingMarker } from "./projects/projectTranscript";
 import { ReasoningText } from "./ReasoningText";
 import { useEffect, useState } from "react";
 import type { Api } from "../api";
@@ -40,12 +41,14 @@ export function RunningTurn({ view, subscribe }: {
   }, thread), [thread, subscribe]);
   // On a phone the last words can come later than the message they became.
   const last = view.items.filter(({ type }) => type === "agent" || type === "user").at(-1);
-  const live = stream.live && last?.type === "agent" && last.text.startsWith(stream.live.text) ? null : stream.live;
+  const live = stream.live;
+  const repeated = live && last?.type === "agent" && last.text.startsWith(live.text);
+  const internal = view.meta.member?.chat && live && pendingMarker(live.text);
   // The agent stands still until its own question is answered. A worker's question stops only that worker.
   const open = waitingCards(view).filter(({ worker }) => !worker);
   const beside = goesOn(view);
   return <>
-    {live && <LiveWords live={live} />}
+    {live && !repeated && !internal && <LiveWords live={live} />}
     {/* The card says that the thread waits; this says who goes on. A question about leave says that too. */}
     {open.length ? open.some(({ card }) => card.approval) || !beside ? null : <GoesOn beside={beside} /> : <Working startedAt={view.turnStartedAt} />}
   </>;
