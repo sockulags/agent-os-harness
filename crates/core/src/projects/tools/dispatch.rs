@@ -113,6 +113,70 @@ pub(super) fn roster(project: &Project) -> String {
     }
 }
 
+/// A single automatic suggestion may follow existing work. Reserve before
+/// sending, but only persist a binding once the host accepts the message.
+pub(super) struct Continuation {
+    _guard: Reservation,
+    assignment: String,
+    pub(super) role: harness_contracts::SquadRole,
+}
+
+impl Continuation {
+    pub(super) fn reserve(
+        home: &Path,
+        project: &str,
+        assignment: &str,
+        id: &str,
+        role: &harness_contracts::SquadRole,
+    ) -> Result<Option<Self>, String> {
+        let guard = Reservation::take(home, project, Some((assignment, &role.id)))?;
+        let latest = get(home, project)?;
+        let rows = &latest.squad.assignments;
+        let Some([member]) = rows
+            .iter()
+            .find(|a| a.id == assignment)
+            .map(|a| a.members.as_slice())
+        else {
+            return Ok(None);
+        };
+        if latest.archived
+            || member.removed
+            || member.thread.is_some()
+            || member.role != *role
+            || rows
+                .iter()
+                .flat_map(|a| &a.members)
+                .any(|m| m.thread.as_deref() == Some(id) && (m.removed || m.role != *role))
+        {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            _guard: guard,
+            assignment: assignment.into(),
+            role: role.clone(),
+        }))
+    }
+
+    pub(super) fn attach(&self, home: &Path, project: &str, id: &str) -> Result<(), String> {
+        change(home, project, |p| {
+            let member = p
+                .squad
+                .assignments
+                .iter_mut()
+                .find(|a| a.id == self.assignment)
+                .and_then(|a| {
+                    a.members
+                        .iter_mut()
+                        .find(|m| m.role == self.role && !m.removed && m.thread.is_none())
+                })
+                .ok_or("Message sent but role changed. Do not retry.")?;
+            member.thread = Some(id.to_owned());
+            p.squad.revision = super::super::squad::token()?;
+            Ok(())
+        })
+    }
+}
+
 pub(super) fn context(project: &Project, id: &str) -> String {
     project
         .squad

@@ -207,6 +207,10 @@ pub struct SquadAssignment {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct SquadSelection {
+    // Only automatic suggestions may continue existing work on first dispatch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub automatic: Option<bool>,
     pub revision: String,
     pub roles: Vec<SquadRole>,
     pub save_default: bool,

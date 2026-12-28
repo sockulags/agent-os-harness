@@ -107,7 +107,10 @@ try {
   await app.page.getByText("Winter is done.").waitFor();
   assert.equal((await readFile(join(api.folder, "winter.txt"), "utf8")).trim(), "WINTER 10");
   assert.equal((await call(app.page, "list_threads")).length, 3);
-  console.log("PASS a follow-up goes on in the finished thread");
+  const squad = await call(app.page, "get_squad", { id: known.id });
+  const assigned = squad.assignments.at(-1).members;
+  assert.deepEqual(assigned.map(m => [m.role.task, m.thread]), [["Builder", codes]]);
+  console.log("PASS a follow-up goes on in the finished thread with its suggested role");
   assert.deepEqual(app.problems, []);
   console.log("PASS a restart keeps the project, and archiving takes and returns all of it");
 } catch (error) {

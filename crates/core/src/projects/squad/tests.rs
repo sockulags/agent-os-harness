@@ -191,6 +191,7 @@ fn only_the_original_example_pair_is_upgraded_and_history_stays_intact() {
         assert_eq!(load_old(roles.clone()).defaults, roles);
     }
     let selection = SquadSelection {
+        automatic: None,
         revision: state.revision,
         roles: pair.clone(),
         save_default: true,

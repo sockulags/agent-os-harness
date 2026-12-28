@@ -1,5 +1,85 @@
 use super::*;
 
+fn submit_roles(s: &Scene, body: &str, automatic: bool) {
+    use crate::projects::squad::{Pending, suggest};
+    let home = s.home.path();
+    let mut selection = suggest(get(home, &s.project).unwrap().squad, body);
+    if !automatic {
+        selection.automatic = None;
+    }
+    let pending = Pending::prepare(home, &s.chat, selection).unwrap();
+    let mut text = body.to_owned();
+    let submission = Submission::squad(home, &s.chat, &mut text, &pending).unwrap();
+    s.input(&s.chat, &text, false);
+    submission.accepted().unwrap();
+    pending.commit();
+}
+
+#[tokio::test]
+async fn automatic_follow_up_binds_one_existing_thread_and_keeps_the_original_words() {
+    let s = Scene::new();
+    let id = s.worker();
+    let other = s.worker();
+    submit_roles(&s, "Add winter codes", true);
+    let message = s.forward(&id).await;
+    assert!(message.contains("Builder"));
+    s.input(&id, &message, false);
+    let state = get(s.home.path(), &s.project).unwrap().squad;
+    assert_eq!(state.assignments[0].members[0].thread.as_ref(), Some(&id));
+    assert!(
+        s.call(
+            &s.chat,
+            "message_thread",
+            json!({"thread":other,"message":"Also here"})
+        )
+        .await
+        .is_err()
+    );
+    super::super::super::decisions::forget_current(s.home.path(), &s.project);
+    assert_eq!(s.proof(&id).await.unwrap()["userText"], "Add winter codes");
+    assert!(s.proof(&other).await.is_none());
+}
+
+#[tokio::test]
+async fn no_implicit_binding_for_manual_multiple_empty_or_unaccepted_work() {
+    let mut s = Scene::new();
+    let id = s.worker();
+    let args = json!({"thread":id,"message":"Continue"});
+    for (body, automatic) in [
+        ("Fix checkout", false),
+        ("Fix checkout and test it", true),
+        ("How?", true),
+    ] {
+        submit_roles(&s, body, automatic);
+        assert!(
+            s.call(&s.chat, "message_thread", args.clone())
+                .await
+                .is_err()
+        );
+    }
+    submit_roles(&s, "Add winter codes", true);
+    s.app.offline = true;
+    assert_eq!(
+        s.call(&s.chat, "message_thread", args.clone())
+            .await
+            .unwrap_err(),
+        "Offline"
+    );
+    s.app.offline = false;
+    assert!(s.call(&s.chat, "message_thread", args).await.is_err());
+    assert!(s.app.sent.lock().unwrap().is_empty());
+    assert!(
+        get(s.home.path(), &s.project)
+            .unwrap()
+            .squad
+            .assignments
+            .iter()
+            .flat_map(|a| &a.members)
+            .all(|m| m.thread.is_none())
+    );
+    assert!(s.proof(&id).await.is_none());
+}
+
 #[tokio::test]
 async fn squad_dispatch_preserves_authorship_bindings_and_confirmation() {
     use crate::projects::squad::{Pending, edit, suggest};

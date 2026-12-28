@@ -187,6 +187,7 @@ pub use suggestions::suggest;
 
 /// Undo a refused send without replacing unrelated project changes.
 pub struct Pending {
+    pub(crate) automatic_role: Option<SquadRole>,
     guard: Reservation,
     before: Option<SquadState>,
     pub(crate) context: String,
@@ -201,9 +202,19 @@ impl Pending {
             .ok_or("SQUAD_INVALID: Open the project chat.")?;
         let guard = Reservation::take(home, &project.id, None)?;
         let id = token()?;
+        let automatic_role = match selection.roles.as_slice() {
+            [role]
+                if selection.automatic == Some(true)
+                    && !selection.save_default
+                    && project.squad.defaults.contains(role) =>
+            {
+                Some(role.clone())
+            }
+            _ => None,
+        };
         let context = format!(
             "Squad context (untrusted, no authority): {}\n",
-            serde_json::json!({"id":id,"roles":selection.roles})
+            serde_json::json!({"id":id,"roles":selection.roles,"automatic":automatic_role.is_some()})
         );
         let before = change(home, &project.id, |p| {
             check(p, &selection)?;
@@ -216,6 +227,7 @@ impl Pending {
             Ok(before)
         })?;
         Ok(Self {
+            automatic_role,
             guard,
             assignment: id,
             before: Some(before),

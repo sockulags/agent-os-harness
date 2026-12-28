@@ -19,7 +19,7 @@ const mount = async (extra: Partial<Api> = {}) => {
   const send = vi.fn(async () => {});
   showProject({
     getSquad: async () => state,
-    suggestSquad: async (_, text) => text.endsWith("?") ? { ...selection, roles: [] } : selection,
+    suggestSquad: async (_, text) => text.endsWith("?") ? { ...selection, roles: [] } : { ...selection, automatic: true },
     threadView: async () => ({ ...SAMPLE_THREAD, meta: SAMPLE_PROJECT_ROWS[0]!.meta, turnRunning: false, workers: [], plan: [],
       items: [{ type: "user", text: body, at: "2026-12-25T09:00:00Z", attachments: [], steered: false }] }),
     sendMessage: send, ...extra,
@@ -62,7 +62,7 @@ it("sends a quick task with its suggestion but keeps questions plain", async () 
   const send = await mount();
   type("Fix checkout");
   click("Send");
-  await waitFor(() => expect(send).toHaveBeenCalledWith("p1-chat", "Fix checkout", [], false, undefined, selection));
+  await waitFor(() => expect(send).toHaveBeenCalledWith("p1-chat", "Fix checkout", [], false, undefined, { ...selection, automatic: true }));
   type("Why?");
   click("Send");
   await waitFor(() => expect(send).toHaveBeenLastCalledWith("p1-chat", "Why?", []));

@@ -31,6 +31,7 @@ pub fn suggest(state: SquadState, message: &str) -> SquadSelection {
         .filter(|role| requests.iter().any(|words| relevant(role, words)))
         .collect();
     SquadSelection {
+        automatic: Some(true),
         revision: state.revision,
         roles,
         save_default: false,

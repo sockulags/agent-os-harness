@@ -13,7 +13,7 @@ static CURRENT: LazyLock<Mutex<HashMap<Key, Current>>> = LazyLock::new(Default::
 struct Current {
     source: Arc<Input>,
     accepted: bool,
-    assignment: Option<String>,
+    automatic_role: Option<harness_contracts::SquadRole>,
     reply: Option<harness_contracts::ProjectReply>,
     body: String,
     feedback_sent: bool,
@@ -97,15 +97,7 @@ impl Submission {
     ) -> Result<Self, String> {
         let body = text.clone();
         text.insert_str(0, &pending.context);
-        Self::register(
-            home,
-            id,
-            text,
-            &body,
-            None,
-            false,
-            Some(pending.assignment.clone()),
-        )
+        Self::register(home, id, text, &body, None, false, Some(pending))
     }
 
     pub fn reply(
@@ -144,7 +136,7 @@ impl Submission {
         body: &str,
         reply: Option<harness_contracts::ProjectReply>,
         direct: bool,
-        assignment: Option<String>,
+        pending: Option<&super::super::squad::Pending>,
     ) -> Result<Self, String> {
         let member = member(home, id).ok_or("Missing project chat.")?;
         let key = (home.to_owned(), member.project);
@@ -155,7 +147,7 @@ impl Submission {
         }
         let mut history = History::read(home, &project)?;
         let input = Arc::new(Input {
-            assignment: assignment.clone(),
+            assignment: pending.map(|p| p.assignment.clone()),
             index: history.len(),
             direct,
             after: ThreadStore::new(home.join("threads"))
@@ -179,7 +171,7 @@ impl Submission {
             Current {
                 source: input.clone(),
                 accepted: false,
-                assignment,
+                automatic_role: pending.and_then(|p| p.automatic_role.clone()),
                 body: body.into(),
                 reply,
                 feedback_sent: false,
@@ -213,6 +205,7 @@ pub(super) struct Route {
     pub(super) sequence: u64,
     pub(super) at: String,
     pub(super) feedback: bool,
+    pub(super) continuation: Option<dispatch::Continuation>,
 }
 
 impl Route {
@@ -239,7 +232,8 @@ impl Route {
         let Some((sequence, at)) = current.source.delivered(&store, &project.chat) else {
             return unavailable();
         };
-        if let Some(selected) = current.assignment.as_deref() {
+        let mut continuation = None;
+        if let Some(selected) = current.source.assignment.as_deref() {
             let allowed = match target {
                 None => assignment == Some(selected),
                 Some(id) => project
@@ -253,7 +247,15 @@ impl Route {
                             .any(|m| !m.removed && m.thread.as_deref() == Some(id))
                     }),
             };
-            if !allowed {
+            if !allowed
+                && let (Some(id), Some(role)) = (target, &current.automatic_role)
+                && !current.dispatched
+                && current.accepted
+            {
+                continuation =
+                    dispatch::Continuation::reserve(home, &project.id, selected, id, role)?;
+            }
+            if !allowed && continuation.is_none() {
                 return Err(
                     "SQUAD_INVALID: Use the current assignment and a selected role.".into(),
                 );
@@ -273,7 +275,7 @@ impl Route {
             || !addresses(&current.body, target)
             || target.is_some_and(|id| current.newer_direct.contains(id))
         {
-            if current.reply.is_some() {
+            if current.reply.is_some() || continuation.is_some() {
                 return Err("Cannot verify this reply.".into());
             }
             return unavailable();
@@ -290,6 +292,7 @@ impl Route {
         }
         current.feedback_sent = feedback || current.reply.is_some();
         Ok(Some(Self {
+            continuation,
             key,
             source: current.source.clone(),
             after,
