@@ -346,7 +346,6 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
     case "render":
       return <div className="min-w-0 max-w-3xl" data-thread-entry="result" data-thread-at={item.at}><RenderFrame key={item.id} id={item.id} title={item.title} height={item.height} /></div>;
     case "agent":
-      if (feedback?.inline.has(item.at)) return null;
       return (
         <Tappable {...swipe(item.text, item.at)} className="group/message flex max-w-3xl flex-col gap-3 text-[0.9375rem]" data-kind="agent" data-thread-entry="result" data-thread-at={item.at}>
           {item.text && <Markdown text={item.text} />}

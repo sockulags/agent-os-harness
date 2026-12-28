@@ -39,7 +39,6 @@ export function feedbackHistory(chat: string, members: ThreadRow[], items: Threa
   const nested = new Set<string>();
   const sources = new Map<string, string[]>();
   const hidden = new Set<string>();
-  const inline = new Set<string>();
   const redundant = new Set<ThreadItem>();
   const inputs = new Map<string, number>();
   const ambiguous = new Set<string>();
@@ -76,7 +75,6 @@ export function feedbackHistory(chat: string, members: ThreadRow[], items: Threa
   }
   items.forEach(collect);
   let current: string[] = [];
-  let quiet = false;
   const pending = new Map<string, Delivery>();
   const roots = new Map<Delivery, Delivery>();
   for (const item of items) {
@@ -106,10 +104,8 @@ export function feedbackHistory(chat: string, members: ThreadRow[], items: Threa
         parents.set(item.at + ":" + row.id, origin);
         hidden.add(item.at + ":" + row.id);
       }
-      quiet = !!delivery || news.length > 0;
     }
     if (item.type === "agent") {
-      if (quiet && item.text.trim() === "[feedback-inline]" && !item.media.length && !item.diffs.length) inline.add(item.at);
       sources.set(item.at, current);
     }
   }
@@ -119,5 +115,5 @@ export function feedbackHistory(chat: string, members: ThreadRow[], items: Threa
     const root = roots.get(work) ?? work;
     root.status = status;
   }
-  return { names, deliveries, sources, hidden, inline, redundant, parents, nested };
+  return { names, deliveries, sources, hidden, redundant, parents, nested };
 }

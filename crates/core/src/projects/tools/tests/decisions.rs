@@ -1,5 +1,6 @@
 use super::*;
 mod squad;
+mod standing;
 
 #[tokio::test]
 async fn feedback_binds_only_the_body_and_only_once() {

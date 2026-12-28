@@ -12,6 +12,7 @@ import { ProjectSheet, type ProjectPlace, useAnswerHistory } from "./projects/pl
 import { FeedbackJump } from "./projects/FeedbackJump";
 import { FeedbackContext, useFeedback } from "./projects/ProjectFeedback";
 import { SquadContext, useSquad } from "./projects/squad/Squad";
+import { projectTranscript } from "./projects/projectTranscript";
 import { unpack } from "./projects/feedback";
 import { fromChat, isNews, OpenThread } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
@@ -114,7 +115,7 @@ const ContextMeter = memo(Meter);
 const NO_SKILLS: SkillCommand[] = [];
 export function ThreadPage({
   place,
-  focusComposer, projectApi, view, onReview,
+  focusComposer, projectApi, view: snapshot, onReview,
   onArtifact,
   onSend: submitMessage,
   onAttach,
@@ -145,6 +146,7 @@ export function ThreadPage({
   actions: threadActions,
   headerInset = false,
 }: Props) {
+  const view = useMemo(() => projectTranscript(snapshot), [snapshot]);
   const threadId = view.meta.id;
   const answers = useAnswerHistory(place?.history, view.items);
   const recovery = useLaunchDelivery(threadId, submitMessage);
@@ -161,7 +163,6 @@ export function ThreadPage({
   const [editing, setEditing] = useState<string | null>(null);
   const { pending, saving, save, remove, restore, attachFiles: attach, attachError, acknowledge } = useThreadFiles(threadId, media.src, onAttach);
   const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails, tableRows: view.tableRows }), [media, view.thumbnails, view.tableRows]);
-  // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const block = view.run.blocked;
   const answering = useAnswering(view, draft);
@@ -179,7 +180,6 @@ export function ThreadPage({
   const told = Boolean(failed) && !held && !view.uncertain;
   const hasTasks = view.workers.length > 0 || view.plan.length > 0 || view.subagents.some((helper) => !isCommand(helper))
     || Boolean(view.run.acceptance || view.run.qualityIssue);
-  // Without tasks only the changes can fill the details, so look once the turn is over.
   const review = useThreadReview(view, onReview, onArtifact, details || Boolean(place?.side) || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
   // What stands under the answer already leads to the changes, so they alone need no panel.
   const hasWork = hasTasks || Boolean(review?.hasRows && !review.onlyChanges);
@@ -230,7 +230,7 @@ export function ThreadPage({
   };
   const { stop, pausing, pauseError } = usePause(threadId, onPause, () => onStop().then(takeBack));
   // Sending the same task again could do the finished half twice.
-  const begun = failed && view.items.slice(view.items.lastIndexOf(lastSent)).some(item => item.type === "agent" || item.type === "tool" || item.type === "activity");
+  const begun = failed && snapshot.items.slice(snapshot.items.lastIndexOf(lastSent)).some(item => item.type === "agent" || item.type === "tool" || item.type === "activity");
   const openGit = useRef<() => void>(null);
   const openFolder = useRef<() => void>(null);
   const [serversWait, setServersWait] = useState(false);

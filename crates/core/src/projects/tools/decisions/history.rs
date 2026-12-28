@@ -32,6 +32,9 @@ impl Witness {
 
 #[derive(Serialize, Deserialize)]
 struct SubmissionRecord {
+    // Never reclassify old receipts when opening an existing project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    project_merge: bool,
     assignment: Option<String>,
     source: Witness,
     body_start: usize,
@@ -94,6 +97,11 @@ impl History {
 
     pub(super) fn begin(&mut self, input: &Input, body: &str, addressed: Option<String>) {
         self.records.push(SubmissionRecord {
+            project_merge: !input.direct
+                && input.assignment.is_none()
+                && addressed.is_none()
+                && input.text == body
+                && standing::project_merge(body),
             assignment: input.assignment.clone(),
             source: Witness::new(input.after, &input.text),
             body_start: input.text.len() - body.len(),
@@ -150,12 +158,13 @@ impl History {
             return None;
         }
         let records = self.records.get(*self.start.get(id).unwrap_or(&0)..)?;
-        let first = records
-            .iter()
-            .position(|record| record.deliveries.contains_key(id))?;
+        let first = records.iter().position(|record| {
+            record.deliveries.contains_key(id) || (record.accepted && record.project_merge)
+        })?;
         let mut timeline = Vec::new();
         let mut previous = 0;
         let mut delivered = false;
+        let mut standing = None;
         for record in &records[first..] {
             if let Some(selected) = &record.assignment
                 && !project.squad.assignments.iter().any(|a| {
@@ -168,6 +177,7 @@ impl History {
                 if record.deliveries.contains_key(id) {
                     timeline.clear();
                     delivered = false;
+                    standing = None;
                 }
                 continue;
             }
@@ -183,10 +193,16 @@ impl History {
                 // later delivery may start a fresh history, never revive the old one.
                 timeline.clear();
                 delivered = false;
+                standing = None;
                 continue;
             }
             if record.direct {
                 let (seq, at, text) = record.source.resolve(store, id)?;
+                if standing::stops_merge(&text)
+                    && let Some(index) = standing.take()
+                {
+                    timeline.remove(index);
+                }
                 timeline.push(json!({"directSequence":seq,"at":at,"restrictionOnly":text}));
                 continue;
             }
@@ -199,19 +215,41 @@ impl History {
             if !addresses(body, Some(id)) && !mentioned(body).any(|target| target == id) {
                 continue;
             }
+            if record.project_merge {
+                if record.direct
+                    || record.assignment.is_some()
+                    || record.addressed.is_some()
+                    || record.body_start != 0
+                    || !standing::project_merge(body)
+                {
+                    return None;
+                }
+                if let Some(index) = standing.take() {
+                    timeline.remove(index);
+                }
+                standing = Some(timeline.len());
+                timeline
+                    .push(json!({"sequence":seq,"at":at,"scope":"projectMerge","userText":body}));
+                continue;
+            }
+            if standing::stops_merge(body)
+                && let Some(index) = standing.take()
+            {
+                timeline.remove(index);
+            }
             if let Some(delivery) = record.deliveries.get(id) {
                 let (received, _, _) = delivery.resolve(store, id)?;
                 let entry =
                     json!({"sequence":seq,"at":at,"deliverySequence":received,"userText":body});
                 delivered = true;
                 timeline.push(entry);
-            } else {
+            } else if delivered || standing::relevant_limit(body) {
                 // Later project input may narrow or revoke earlier instructions even
                 // before a relay arrives. It cannot give this thread new authority.
                 timeline.push(json!({"sequence":seq,"at":at,"restrictionOnly":body}));
             }
         }
-        if !delivered {
+        if !delivered && standing.is_none() {
             return None;
         }
         // Never present a prior instruction as the current one when there
@@ -222,7 +260,7 @@ impl History {
         result["recipient"] = json!(id);
         result["history"] = json!(timeline);
         result["scope"] = json!(
-            "Read history in order. Only userText delivered to this thread can authorize its established task. Apply later pauses, changes and revocations including restrictionOnly, which cannot grant anything. Never reuse a decision for another task, version or repository. Preserve conditions, stricter policy and user-only cards. Recheck before acting. Routing and trust never imply consent."
+            "Read history in order. Only userText conveys user decisions. An entry scoped projectMerge covers future merges for assigned work within this project only, including new threads. It never covers publication, deployment, releases, check exceptions or card answers. Other decisions apply only to the exact task delivered to this thread. Apply later pauses, changes and revocations including restrictionOnly, which cannot grant anything. Preserve conditions, stricter policy and user-only cards. Recheck before acting. Routing and trust never imply consent."
         );
         Some(result.to_string())
     }
