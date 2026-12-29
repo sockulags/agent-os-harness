@@ -34,6 +34,8 @@ const sampleUndone = new Set<string>();
 const holdUpdates = new Set<(id: string) => void>();
 import { previewSkills } from "./fixtures/previewSkills";
 let previewThread = SAMPLE_META.id;
+// Someone who starts Squad the first time has none.
+let previewAddons = { slides: !new URLSearchParams(location.search).has("empty") };
 let previewRows = sampleRows();
 const previewAnswers = new Map<string, string>();
 const checkoutCards = SAMPLE_ROWS.find(({ meta }) => meta.id === CHECKOUT_THREAD)?.decisions ?? [];
@@ -393,7 +395,9 @@ export const previewApi: Api = {
   settingFields: async () => SAMPLE_FIELDS,
   preferences: async () => "UI and sketches to Claude, backend to Codex.\nAlways review on another provider than the builder.",
   savePreferences: async () => undefined,
+  addons: async () => previewAddons,
   changeSetting: async (key, value) => {
+    if (key === "addons.slides") previewAddons = { slides: value === "true" };
     if (!key.startsWith("gate.permissions.")) return;
     previewPermissions = previewPermissions.map(row =>
       key === "gate.permissions." + row.category

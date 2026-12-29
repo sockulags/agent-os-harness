@@ -2,11 +2,8 @@ import { IconX } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
 
-export interface Missed { path: string; list: string[] }
-
 /** What a PowerPoint file had that its slides do not. Shown once, right after they were made. */
 export function MissedNote({ list, close }: { list: string[]; close(): void }) {
-  if (!list.length) return null;
   return (
     <section aria-label="Could not be brought along" className="mx-4 mb-2 flex shrink-0 items-start gap-2 rounded-lg bg-muted/60 py-2 pr-1 pl-3 text-[13px]">
       <div className="min-w-0 flex-1">

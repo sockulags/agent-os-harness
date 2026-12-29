@@ -1,22 +1,18 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { IconChevronDown, IconX } from "@tabler/icons-react";
 
+import { useAddons } from "@/addons/useAddons";
 import type { Api } from "@/api";
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { cn, message } from "@/lib/utils";
-import { useExport } from "@/slides/ExportMenu";
 import { lineStart, openBuffer, type FileBuffer, type FilesApi } from "./buffer";
 import { ChangeBar, SendComments } from "./ChangeBar";
 import { FilePicker } from "./FilePicker";
 import { reference } from "./message";
-import { MissedNote, type Missed } from "@/slides/MissedNote";
-import { findFile, inFolder, isPowerPoint, isSlides } from "./paths";
+import { findFile, inFolder } from "./paths";
 import { useBuffer, useSession } from "./session";
-
-const SlidesView = lazy(() => import("@/slides/SlidesView"));
-const ImportSlides = lazy(() => import("@/slides/ImportSlides"));
 
 export interface FilePaneProps {
   thread: string;
@@ -40,9 +36,11 @@ export default function FilePane(props: FilePaneProps) {
   const { thread, folder, api, target, open, close, changed } = props;
   const [buffer, setBuffer] = useState<FileBuffer | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const powerPoint = target && isPowerPoint(target.path) ? target.path : null;
-  const [missed, setMissed] = useState<Missed | null>(null);
-  const path = powerPoint ? undefined : target?.path;
+  const { on } = useAddons();
+  const opener = target && on.find((addon) => addon.opens(target.path));
+  const [note, setNote] = useState<{ path: string; say(close: () => void): ReactNode } | null>(null);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+  const path = opener ? undefined : target?.path;
   useEffect(() => {
     if (path === undefined) return;
     let here = true;
@@ -61,11 +59,9 @@ export default function FilePane(props: FilePaneProps) {
     });
     return () => { here = false; };
   }, [path, folder, thread, api]);
-  const shown = target && !powerPoint ? buffer : null;
-  const [source, setSource] = useState(false);
-  const [presenting, setPresenting] = useState(false);
-  const slides = shown && isSlides(shown.path);
-  const exported = useExport({ buffer: slides ? shown : null, thread, folder, api });
+  const shown = target && !opener ? buffer : null;
+  const viewer = shown && on.find((addon) => addon.shows(shown.path));
+  const text = shown && <Editor key={shown.path} {...props} buffer={shown} line={target?.line} />;
   const name = shown?.path ?? target?.path;
   return (
     <aside aria-label="File" className="flex min-h-0 min-w-0 flex-col border-l border-foreground/8 bg-background @max-[56rem]:absolute @max-[56rem]:inset-0 @max-[56rem]:z-30 @min-[56rem]:w-[52%]">
@@ -78,24 +74,21 @@ export default function FilePane(props: FilePaneProps) {
         ) : <h3 className="px-2 text-sm font-medium">Files</h3>}
         {shown && <Saved buffer={shown} />}
         <span className="ml-auto" />
-        {slides && !source && <Button size="xs" variant="secondary" className="shrink-0 pointer-coarse:h-10" onClick={() => setPresenting(true)}>Present</Button>}
-        {slides && exported.menu}
-        {slides && <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground pointer-coarse:h-10" onClick={() => setSource(!source)}>{source ? "Slides" : "HTML"}</Button>}
+        <span ref={setTools} className="contents" />
         <Button variant="ghost" size="sm" className="size-7 shrink-0 p-0 text-muted-foreground pointer-coarse:size-10" aria-label="Close file" title="Close" onClick={close}><IconX className="size-4" /></Button>
       </header>
-      {exported.result}
-      {target && !powerPoint && error && <ErrorText className="px-4 py-2">{error}</ErrorText>}
-      {shown && missed?.path === shown.path && <MissedNote list={missed.list} close={() => setMissed(null)} />}
+      {target && !opener && error && <ErrorText className="px-4 py-2">{error}</ErrorText>}
+      {shown && note?.path === shown.path && note.say(() => setNote(null))}
       {!target ? <FilePicker list={() => api.list(thread)} changed={changed} pick={(path) => open({ path })} />
-        : powerPoint ? (
+        : opener ? (
           <Suspense fallback={null}>
-            <ImportSlides key={powerPoint} thread={thread} path={powerPoint} shown={target?.shown} api={api} done={(path, missed) => { setMissed({ path, list: missed }); setSource(false); open({ path }); }} />
+            <opener.Open key={target.path} thread={thread} path={target.path} shown={target.shown} api={api} done={(path, say) => { setNote(say ? { path, say } : null); open({ path }); }} />
           </Suspense>
-        ) : slides && !source ? (
+        ) : viewer ? (
           <Suspense fallback={null}>
-            <SlidesView key={shown.path} {...props} buffer={shown} line={target.line} presenting={presenting} stop={() => setPresenting(false)} />
+            <viewer.File key={shown.path} {...props} buffer={shown} line={target.line} tools={tools} text={text} />
           </Suspense>
-        ) : shown && <Editor key={shown.path} {...props} buffer={shown} line={target.line} />}
+        ) : text}
     </aside>
   );
 }

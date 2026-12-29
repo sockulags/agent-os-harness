@@ -1,0 +1,80 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { App } from "@/App";
+import { forgetFiles } from "@/files/buffer";
+import { sampleFiles } from "@/fixtures/sample-files";
+import { SAMPLE_THREAD } from "@/fixtures/sample-thread";
+import { api } from "@/fixtures/threadApi";
+import { slides } from "./slides";
+import { AddonsPage } from "./AddonsPage";
+import { AddonsProvider } from "./useAddons";
+// The app loads these when they are needed, which can take longer than a test waits.
+import "@/files/FilePane";
+import "./slides/SlidesFile";
+
+const DECK = "docs/launch.slides.html";
+const TALK = "docs/partner-talk.pptx";
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+
+/** The app keeps the choice, as the settings do. */
+function settings(on: boolean) {
+  let chosen = { slides: on };
+  return {
+    addons: async () => chosen,
+    changeSetting: vi.fn(async (_key: string, value: string) => { chosen = { slides: value === "true" }; }),
+    /** As when the user chooses on another device. */
+    elsewhere: (value: boolean) => { chosen = { slides: value }; window.dispatchEvent(new Event("focus")); },
+  };
+}
+const toggle = () => screen.findByRole("switch", { name: "Slides" });
+
+beforeEach(() => { localStorage.clear(); forgetFiles(); });
+afterEach(cleanup);
+
+it("shows nothing of an add-on that is off, and all of it as soon as it is on", async () => {
+  const kept = settings(false);
+  const view: typeof SAMPLE_THREAD = { ...SAMPLE_THREAD, turnRunning: false, queued: [], items: [{ type: "agent", text: `See \`${DECK}\` and \`${TALK}\`.`, at: "", media: [], diffs: [] }] };
+  render(<App initial={{ kind: "thread", id: SAMPLE_THREAD.meta.id }} api={api(view, { files: sampleFiles(), ...kept })} />);
+  fireEvent.click(await screen.findByRole("button", { name: DECK }));
+  const pane = await screen.findByRole("complementary", { name: "File" });
+  // Without the add-on the file is what it is in any project: HTML.
+  await waitFor(() => expect(pane.querySelector(".cm-content")?.textContent).toContain("<section"));
+  expect(within(pane).queryByRole("button", { name: "Present" })).toBeNull();
+  expect(screen.queryByRole("button", { name: TALK })).toBeNull();
+
+  kept.elsewhere(true);
+  await within(pane).findByRole("button", { name: "Present" });
+  await screen.findByRole("button", { name: TALK });
+
+  kept.elsewhere(false);
+  await waitFor(() => expect(within(pane).queryByRole("button", { name: "Present" })).toBeNull());
+  expect(pane.querySelector(".cm-content")?.textContent).toContain("<section");
+});
+
+it("turns an add-on on and off", async () => {
+  const kept = settings(false);
+  const app = api(SAMPLE_THREAD, kept);
+  render(<AddonsProvider api={app}><AddonsPage /></AddonsProvider>);
+  await waitFor(async () => expect((await toggle()).hasAttribute("disabled")).toBe(false));
+  fireEvent.click(await toggle());
+  await waitFor(async () => expect((await toggle()).getAttribute("aria-checked")).toBe("true"));
+  expect(kept.changeSetting).toHaveBeenLastCalledWith("addons.slides", "true", "Slides turned on");
+  await waitFor(() => expect(screen.getByRole("listitem").getAttribute("aria-busy")).toBe("false"));
+  fireEvent.click(await toggle());
+  await waitFor(async () => expect((await toggle()).getAttribute("aria-checked")).toBe("false"));
+});
+
+it("says why an add-on could not be turned on, and stays off", async () => {
+  const kept = { ...settings(false), changeSetting: async () => { throw new Error("The settings file is locked."); } };
+  render(<AddonsProvider api={api(SAMPLE_THREAD, kept)}><AddonsPage /></AddonsProvider>);
+  await waitFor(async () => expect((await toggle()).hasAttribute("disabled")).toBe(false));
+  fireEvent.click(await toggle());
+  await screen.findByText(/The settings file is locked/);
+  expect((await toggle()).getAttribute("aria-checked")).toBe("false");
+});
+
+it("knows which files are slides", () => {
+  expect(["a.slides.html", "docs/A.Slides.HTM", "a.html", "slides.html"].map(slides.shows)).toEqual([true, true, false, false]);
+  expect(["a.pptx", "a.ppt", "a.slides.html"].map(slides.opens)).toEqual([true, false, false]);
+});

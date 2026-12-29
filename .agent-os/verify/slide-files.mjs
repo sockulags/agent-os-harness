@@ -44,7 +44,7 @@ const wav = () => {
   return Buffer.concat([head, Buffer.alloc(8000, 128)]);
 };
 
-const work = await profile("slide-files");
+const work = await profile("slide-files", { settings: { addons: { slides: true } } });
 const { folder, git } = await project(work.dir, "shop");
 const file = join(folder, "launch.slides.html");
 await writeFile(file, DECK);

@@ -8,6 +8,8 @@ What changed for the person using Squad, newest first. The app shows this file u
 - Mention something new in a project's thread, and its agent hands it over instead of taking it on. The
   project's agent gives it to a new thread, or to the one that owns such work, with your own words. The
   thread shows where it went, and you never have to leave it or say it twice.
+- Choose what Squad is for you under **Settings → Add-ons**. Work with code is always there. Slides is the first add-on, and when it is off neither you nor your agents see anything of it. Your files stay.
+- If you already use Squad, Slides stays on. When you start Squad for the first time, you choose.
 
 ## 0.24.0 · 2026-12-29
 

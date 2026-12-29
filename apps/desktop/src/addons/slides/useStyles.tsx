@@ -34,20 +34,20 @@ export function useStyles(props: StylesProps) {
   };
   const save = (name: string, replace: boolean) => attempt(async () => {
     if (!await buffer.flush()) throw new Error("The file could not be saved, so there is no style of it.");
-    const before = await api.saveStyle(thread, buffer.path, name, replace);
+    const before = await api.addons.slides.saveStyle(thread, buffer.path, name, replace);
     setNaming(null);
     setNotice({
       text: `Saved as the style ${name}. Ask for slides in it by name, or choose it under Change style.`,
-      undo: () => attempt(async () => { await api.setStyle(name, before); setNotice(null); }),
+      undo: () => attempt(async () => { await api.addons.slides.setStyle(name, before); setNotice(null); }),
     });
   });
   const remove = (name: string) => attempt(async () => {
-    const before = await api.setStyle(name, null);
-    setNotice({ text: `The style ${name} is removed. Slides that have it stay as they are.`, undo: () => attempt(async () => { await api.setStyle(name, before); setNotice(null); }) });
+    const before = await api.addons.slides.setStyle(name, null);
+    setNotice({ text: `The style ${name} is removed. Slides that have it stay as they are.`, undo: () => attempt(async () => { await api.addons.slides.setStyle(name, before); setNotice(null); }) });
   });
   const begin = () => attempt(async () => {
     setNotice(null);
-    const taken = (await api.styles()).map(({ name }) => name.toLowerCase());
+    const taken = (await api.addons.slides.styles()).map(({ name }) => name.toLowerCase());
     setNaming({ name: "", taken });
   });
 

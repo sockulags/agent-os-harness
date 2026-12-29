@@ -90,9 +90,16 @@ Text files up to 2 MB inside the thread's folder can be opened. A file that mixe
 line endings opens for reading only. To turn a Markdown file into a Word document or the other way
 round, ask the agent.
 
+### Add-ons
+
+Squad is made for work with code. What else it can do is an add-on that you turn on under
+**Settings → Add-ons**, or the first time you start Squad. When an add-on is off, it does not show
+anywhere and your agents have no tools or instructions for it. Your files stay, and turning it on again
+brings everything back. An agent cannot turn add-ons on or off.
+
 ### Slides
 
-Ask for a presentation. The built-in `slides` skill writes it as one HTML file in the project whose
+Slides is an add-on. Turn it on, then ask for a presentation. The `slides` skill writes it as one HTML file in the project whose
 name ends in `.slides.html`. Each `<section>` is a slide of 1280 by 720 pixels. Click the file to see
 its slides beside the conversation, one at a time. Go through them with the arrows above the slide or
 the arrow keys. Any browser opens the file too.

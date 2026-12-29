@@ -1,3 +1,4 @@
+import { useAddons } from "@/addons/useAddons";
 import { SkillExample } from "./SkillExample";
 import { message } from "@/lib/utils";
 import { IconBooks, IconBrandGithub, IconCheck, IconPlus, IconSearch, IconSparkles } from "@tabler/icons-react";
@@ -18,6 +19,8 @@ export function useSkills(api: Api, view: ThreadView | null, visible: boolean) {
   const [draft, setDraft] = useState({ project: null as string | null, provider: "", ready: false });
   const scope = useCallback((project: string | null, provider: string) => setDraft({ project, provider, ready: true }), []);
   const { project, provider } = view?.meta ?? draft;
+  // An add-on brings its own skill.
+  const { on } = useAddons();
   const [items, setItems] = useState<SkillInfo[]>([]);
   const [error, setError] = useState("");
   const [source, setSource] = useState<{ project: string | null; provider: string }>();
@@ -45,7 +48,7 @@ export function useSkills(api: Api, view: ThreadView | null, visible: boolean) {
       // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter, not an element: the newest value is the one to pass
       ++request.current;
     };
-  }, [refresh, visible, view?.turnRunning]);
+  }, [refresh, visible, view?.turnRunning, on]);
   const commands = useMemo((): SkillCommand[] => {
     const active = items.filter((item) => item.enabled);
     return [

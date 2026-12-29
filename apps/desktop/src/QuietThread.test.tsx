@@ -100,7 +100,7 @@ describe("settings", () => {
     const storage = vi.fn(async () => { throw new Error("Not measured here"); });
     render(<App api={api(idle, { storage })} initial={{ kind: "system" }} />);
     const menu = await screen.findByRole("navigation", { name: "Settings sections" });
-    expect(within(menu).getAllByRole("button").map((item) => item.textContent)).toEqual(["General", "Providers", "Skills", "Permissions", "Automation", "Activity", "Storage"]);
+    expect(within(menu).getAllByRole("button").map((item) => item.textContent)).toEqual(["General", "Providers", "Skills", "Add-ons", "Permissions", "Automation", "Activity", "Storage"]);
     expect(await screen.findByRole("heading", { name: "Storage" })).toBeTruthy();
     fireEvent.click(within(menu).getByRole("button", { name: "Activity" }));
     expect(await screen.findByLabelText("In total")).toBeTruthy();

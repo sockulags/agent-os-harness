@@ -5,7 +5,8 @@ import type { ThreadView } from "@/contracts/ThreadView";
 import type { ProjectApi } from "@/pages/ProjectButton";
 import { FilesContext, type ThreadFiles } from "./context";
 import type { FilePaneProps } from "./FilePane";
-import { inFolder, opens } from "./paths";
+import { useAddons } from "@/addons/useAddons";
+import { inFolder, isText } from "./paths";
 
 // The editor is large, and most threads never open a file.
 const FilePane = lazy(() => import("./FilePane"));
@@ -22,6 +23,7 @@ interface Options {
 
 export function useFilePane({ view, api, agents, field, send, onOpen }: Options) {
   const { id: thread, project, provider } = view.meta;
+  const { on } = useAddons();
   const files = project ? api?.files : undefined;
   const [target, setTarget] = useState<FilePaneProps["target"] | undefined>(undefined);
   const latest = useRef({ field, send, onOpen });
@@ -31,10 +33,11 @@ export function useFilePane({ view, api, agents, field, send, onOpen }: Options)
   const names = agents?.filter(({ available }) => available).map((agent) => agent.provider).join(" ") ?? "";
   const context = useMemo<ThreadFiles | null>(() => files && project ? {
     open: (path, line, shown) => open({ path, line, shown }),
-    editable: (path) => opens(path) ? inFolder(project, path) : null,
+    editable: (path) => isText(path) || on.some((addon) => addon.opens(path)) ? inFolder(project, path) : null,
+    special: (path) => on.some((addon) => addon.shows(path)),
     list: () => files.list(thread),
     agents: names.split(" ").filter(Boolean),
-  } : null, [files, project, thread, names, open]);
+  } : null, [files, project, thread, names, open, on]);
   useEffect(() => {
     if (!files) return;
     const onKey = (event: KeyboardEvent) => {

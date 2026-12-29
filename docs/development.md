@@ -10,6 +10,23 @@ Use Node 24, pnpm 10 and the Rust version in `rust-toolchain.toml`, which rustup
 `pnpm --dir apps/desktop dev` shows the interface in a browser with sample data. CI runs the
 checks in [ci.yml](../.github/workflows/ci.yml).
 
+## Add-ons
+
+The base is work with code: threads, projects, agents, permissions, review, files and the phone.
+Anything else is an add-on that comes with Squad and is off until the user turns it on. The base
+never names one. `.github/policy.test.mjs` checks that.
+
+- What an add-on brings to agents is an `Addon` in `crates/core/src/addons.rs`: its skill, its tools
+  and what a thread says about them. Its code is in `crates/core/src/addons/<name>`.
+- What it brings to the window is an `Addon` in `apps/desktop/src/addons/addon.ts`: its name, the
+  files it shows and the ones it can open. Its code is in `apps/desktop/src/addons/<name>` and loads
+  when it is first needed. List it in `ADDONS` in `useAddons.tsx`.
+- What it asks of the app is in its `calls.ts`, listed in `addons/calls.ts`.
+- Its switch is a field in `AddonsSettings` in `crates/contracts/src/settings.rs`. The settings page
+  and the first start show every add-on in the list.
+
+Add a field to `Addon` when an add-on needs a new place in the app, and let the base use that field.
+
 ## Verification
 
 On Windows use Node 24 and install agent-video under %APPDATA%\npm with Playwright
@@ -53,7 +70,7 @@ For desktop recovery run
 `daily-work.mjs` answers questions, reviews twice and merges. `projects.mjs` lets a project's chat run
 two repositories. `project-work.mjs` moves a thread in, gathers files, runs a schedule and reads the
 summary after a time away. `files.mjs` edits a project file by hand, comments on it and takes in
-what the agents change. `slides.mjs` does the same on the slides of a presentation and presents it.
+what the agents change. `slides.mjs` turns Slides on, does the same on the slides of a presentation and presents it.
 `slide-files.mjs` adds pictures, moves things, changes a chart, and goes to PowerPoint and PDF and back. `interruptions.mjs` kills the app and
 the agents and checks what each thread says. `phone-work.mjs` answers, reviews, starts a thread and runs a project
 on an emulated iPhone. The App workflow runs them all on Windows for every change. All but `phone.mjs` also run on Linux with Xvfb, where

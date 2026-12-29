@@ -27,7 +27,7 @@ function initialPage(last: string) {
 }
 
 async function start() {
-  if (forAudience()) return (await import("./slides/Audience")).start(document.getElementById("root")!);
+  if (forAudience()) return (await import("./addons/windows")).startAudience(document.getElementById("root")!);
   let api: Api = tauriApi;
   if (!inTauri() && import.meta.env.DEV) {
     // Browser preview during development only: sample data instead of the Rust core.

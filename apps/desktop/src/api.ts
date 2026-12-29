@@ -14,7 +14,7 @@ import type { ProjectIssue } from "./contracts/ProjectIssue";
 import type { ReviewedPull } from "./contracts/ReviewedPull";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { SpeechEvent } from "./contracts/SpeechEvent";
-import type { SpeechApi } from "./pages/listening"; import { styleCalls } from "./slides/styleCalls";
+import type { SpeechApi } from "./pages/listening"; import { addonCalls } from "./addons/calls";
 import type { PairingCode } from "./contracts/PairingCode";
 import type { RemoteStatus } from "./contracts/RemoteStatus";
 import { type Host, tauriHost } from "./host";
@@ -189,7 +189,7 @@ export interface Api {
   /** The files a thread has changed. A review passes the base it started from. */
   threadChanges?(id: string, base: string | null): Promise<ChangeList>;
   /** The files in a thread's folder, to open and edit beside it. A save over contents not seen returns them instead. */
-  files?: import("./files/buffer").FilesApi;
+  files?: import("./files/buffer").FilesApi; addons?(): Promise<import("./contracts/AddonsSettings").AddonsSettings>;
   /** One file's changes, or only what is new since the contents `seen`. */
   filePatch?(id: string, base: string, path: string, seen: string | null): Promise<FilePatch>;
   /** Remembers what the user has read, so the next round can show only what is new. */
@@ -402,9 +402,9 @@ export const createApi = (
     list: (id) => call("thread_files", { id }),
     read: (id, path) => call("read_thread_file", { id, path }),
     picture: (id, path) => call("thread_picture", { id, path }), put, play: async (id, path) => source(await call<string>("thread_media", { id, path }), "media"),
-    presentation: (id, path) => call("thread_presentation", { id, path }), createSlides: (id, path, text) => call("create_thread_slides", { id, path, text }), save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }), ...styleCalls(call),
+    save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }), addons: addonCalls(call),
   },
-  filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),
+  addons: () => call("addons"), filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),
   keepSeen: (id, base, path, stamp) => call<void>("keep_seen", { id, base, path, stamp }),
   defaultTrust: () => call<Trust>("default_trust"),
   chooseProject: typeof navigator !== "undefined" && navigator.platform.startsWith("Win")

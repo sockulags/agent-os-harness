@@ -46,7 +46,7 @@ async function fitting({ bytes, convert, name, film }: MediaFile): Promise<Uint8
 
 /** Makes slides from a PowerPoint file and puts them beside it, with their pictures. */
 export async function bring(thread: string, path: string, api: FilesApi, tell: (what: string) => void): Promise<{ path: string; missed: string[] }> {
-  const data = Uint8Array.from(atob(await api.presentation(thread, path)), (one) => one.charCodeAt(0));
+  const data = Uint8Array.from(atob(await api.addons.slides.presentation(thread, path)), (one) => one.charCodeAt(0));
   const files = await api.list(thread);
   let count = 1;
   while (await taken(thread, slidesBeside(path, count), api, files)) count++;
@@ -67,5 +67,5 @@ export async function bring(thread: string, path: string, api: FilesApi, tell: (
     if (got !== wanted) for (const name of ["src", "poster"]) html = html.replaceAll(`${name}="${encodeURI(wanted)}"`, `${name}="${encodeURI(got)}"`);
   }
   if (lost) missed.push(lost === 1 ? "One picture that is too large or in an old format" : `${lost} pictures that are too large or in an old format`);
-  return { path: await api.createSlides(thread, target, html), missed };
+  return { path: await api.addons.slides.create(thread, target, html), missed };
 }

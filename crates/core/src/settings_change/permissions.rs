@@ -32,6 +32,8 @@ impl SettingsFiles {
             "gate".into(),
             "mcpServers".into(),
             "projectServers".into(),
+            // What Squad is used for is the user's to choose.
+            "addons".into(),
             "settings".into(),
             "threads.defaultTrust".into(),
             "updates".into(),

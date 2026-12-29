@@ -63,4 +63,4 @@ export async function logoAddress(file: File): Promise<string> {
 }
 
 /** The style that comes with Squad. It is also what the agent reads. */
-export const baseStyle = async () => (await import("../../../../crates/core/src/skills/slides/styles/squad.html?raw")).default;
+export const baseStyle = async () => (await import("../../../../../crates/core/src/addons/slides/skill/styles/squad.html?raw")).default;
