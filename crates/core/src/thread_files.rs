@@ -27,7 +27,7 @@ pub(crate) fn root(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
 }
 
 /// The file `path` names, and its path from the folder. Links that lead out of it are refused. The
-/// user's own slide style is the one file elsewhere, and goes by its whole path.
+/// user's saved slide styles are the only files elsewhere, and go by their whole path.
 fn locate(root: &Path, path: &str) -> Result<(PathBuf, String), String> {
     let home = crate::paths::harness_home();
     if let Some(style) = home.and_then(|home| crate::slide_style::named(&home, path)) {
@@ -78,14 +78,22 @@ pub(crate) fn open(file: &Path, path: String) -> Result<ThreadFile, String> {
 }
 
 pub fn read(store: &ThreadStore, id: &str, path: &str) -> Result<ThreadFile, String> {
-    let (file, inside) = locate(&root(store, id)?, path)?;
+    read_in(&root(store, id)?, path)
+}
+
+pub(crate) fn read_in(root: &Path, path: &str) -> Result<ThreadFile, String> {
+    let (file, inside) = locate(root, path)?;
     open(&file, inside)
 }
 
 /// A picture that a page in the folder uses, as an address that holds the picture itself.
 pub fn picture(store: &ThreadStore, id: &str, path: &str) -> Result<String, String> {
+    picture_in(&root(store, id)?, path)
+}
+
+pub(crate) fn picture_in(root: &Path, path: &str) -> Result<String, String> {
     use base64::Engine;
-    let (file, inside) = locate(&root(store, id)?, path)?;
+    let (file, inside) = locate(root, path)?;
     let kind = match file
         .extension()
         .map(|kind| kind.to_string_lossy().to_lowercase())

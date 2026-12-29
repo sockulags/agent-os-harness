@@ -1,6 +1,6 @@
 //! The files the user opens and edits beside a thread.
 use super::*;
-use harness_contracts::{FileSave, SlideStyles, ThreadFile};
+use harness_contracts::{FileSave, SlideStyle, ThreadFile};
 use harness_core::{slide_style, thread_files};
 
 use crate::media::{Allowed, percent_decode};
@@ -132,26 +132,30 @@ fn home() -> Result<std::path::PathBuf, String> {
 }
 
 #[tauri::command]
-pub async fn slide_styles(threads: Shared<'_>, id: String) -> Result<SlideStyles, String> {
-    let store = threads.deps().store();
-    off_thread(move || slide_style::list(&store, &id, &home()?)).await
+pub async fn slide_styles() -> Result<Vec<SlideStyle>, String> {
+    off_thread(|| slide_style::list(&home()?)).await
 }
 
-/// Without `text` the style goes away. Answers with the one before.
+/// Saves the look of a deck in the thread's folder. Answers with the style that had the name before.
 #[tauri::command]
-pub async fn set_slide_style(
+pub async fn save_slide_style(
     threads: Shared<'_>,
     id: String,
-    everywhere: bool,
-    text: Option<String>,
+    path: String,
+    name: String,
+    replace: bool,
 ) -> Result<Option<String>, String> {
     let store = threads.deps().store();
-    off_thread(move || {
-        if everywhere {
-            slide_style::set(&home()?, text.as_deref())
-        } else {
-            slide_style::set_for_thread(&store, &id, text.as_deref())
-        }
-    })
-    .await
+    off_thread(move || slide_style::save(&store, &id, &home()?, &path, &name, replace)).await
+}
+
+/// Without `text` the style goes away. Answers with the text it had before.
+#[tauri::command]
+pub async fn set_slide_style(name: String, text: Option<String>) -> Result<Option<String>, String> {
+    off_thread(move || slide_style::set(&home()?, &name, text.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn rename_slide_style(name: String, to: String) -> Result<(), String> {
+    off_thread(move || slide_style::rename(&home()?, &name, &to)).await
 }

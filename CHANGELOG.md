@@ -13,7 +13,7 @@ What changed for the person using Squad, newest first. The app shows this file u
 - Slides can fade, push or glide into the next one, and bring things in one click at a time. Ask the agent for it.
 - Move and size what is on a slide with the mouse, a finger or the arrow keys. Paste or drop pictures, video and sound where you want them.
 - Charts on slides are made from numbers. Double-click one to change them, or paste cells from a spreadsheet.
-- See your slides in another style before you choose it, or make one of your own the style for new slides.
+- New slides look like Squad itself. Save a presentation as a style with a name, or ask the agent to, and use it for other slides in any project. See your slides in another style before you choose it.
 - Write notes under each slide and see them in speaker view, with the next slide and the time, while the audience sees the slide.
 - Press `O` to see all slides and drag them into another order.
 - Export slides to PowerPoint, with text you can still change, or to PDF.

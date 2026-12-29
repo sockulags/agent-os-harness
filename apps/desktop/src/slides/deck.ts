@@ -1,6 +1,7 @@
 import { parse, type DefaultTreeAdapterTypes as Tree } from "parse5";
 
 import type { Block } from "@/files/merge";
+import { facesFor } from "./font";
 import { MEDIA, mediaSource, readyMedia } from "./media";
 import { isNotes, readNotes, type Notes } from "./notes";
 import { drawCharts } from "./chart-view";
@@ -126,7 +127,7 @@ export function lockFrame(target: Document) {
 
 /** What is read already is shown at once, without a moment where the picture is gone. */
 const read = new WeakMap<Promise<string>, string>();
-export interface Sources { picture(path: string): Promise<string>; media(path: string): Promise<string>; plays: boolean }
+export interface Sources { picture(path: string): Promise<string>; media(path: string): Promise<string>; plays: boolean; /** Only with the computer's own typefaces. */ plain?: boolean }
 /** A slide as it stands in the file, before it is drawn. */
 export const sectionOf = (deck: Deck, index: number) => deck.page.querySelectorAll<HTMLElement>(`[${SLIDE}]`)[index] ?? null;
 
@@ -142,14 +143,14 @@ function shell({ page }: Deck) {
 }
 
 /** Draws one slide in a frame. Its pictures come from the project's folder. */
-export function drawSlide(target: Document, deck: Deck, index: number, { picture, media, plays }: Sources, css = ""): HTMLElement | null {
+export function drawSlide(target: Document, deck: Deck, index: number, { picture, media, plays, plain }: Sources, css = ""): HTMLElement | null {
   // Nothing in the copy loads before it moves into the frame.
   const root = shell(deck).cloneNode(true) as HTMLElement;
   const slide = root.querySelectorAll<HTMLElement>(`[${SLIDE}]`)[index] ?? null;
   slide?.append(...sectionOf(deck, index)!.cloneNode(true).childNodes);
   slide?.setAttribute(SHOWN, "");
   const style = deck.page.createElement("style");
-  style.textContent = FRAME + css;
+  style.textContent = (plain ? "" : facesFor(deck.source)) + FRAME + css;
   root.append(style);
   for (const image of root.querySelectorAll("img")) {
     image.removeAttribute("srcset");

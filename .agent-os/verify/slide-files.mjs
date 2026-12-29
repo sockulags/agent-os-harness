@@ -99,6 +99,32 @@ try {
   assert.match(await saved(), /<th>Sweden<\/th><td>25<\/td>/);
   console.log("PASS notes and the numbers of a chart are kept in the file");
 
+  const more = async (label, item) => { await button(label, pane).click(); await page.getByRole("menuitem", { name: item, exact: true }).click(); };
+  const styles = join(work.home, "slide-styles");
+  await more("More for slide 2", "Save as style");
+  await pane.getByRole("textbox", { name: "Name of the style", exact: true }).fill("Our shop");
+  await button("Save", pane).click();
+  await status("Saved as the style Our shop.").waitFor();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill(`Call the tool save_slide_style of the MCP server named harness with arguments ${JSON.stringify({ path: "launch.slides.html", name: "Board" })}`);
+  await box.press("Enter");
+  await page.getByText("saved 1 slide style").first().waitFor();
+  for (const name of ["Our shop", "Board"]) {
+    const text = await readFile(join(styles, `${name}.slides.html`), "utf8");
+    assert.ok(text.includes(`<style data-style="${name}">`) && text.includes('<img src="data:image/png;base64,'));
+  }
+  await more("More for slide 2", "Change style");
+  const style = name => pane.getByRole("radio", { name, exact: true });
+  await style("Board").waitFor();
+  await style("Squad").click();
+  await shot("styles");
+  await button("Use this style", pane).click();
+  await status("The style is now Squad.").waitFor();
+  assert.match(await saved(), /<style data-style="Squad">/);
+  await button("Undo", pane).first().click();
+  assert.match(await saved(), /<style data-style="Mine">/);
+  console.log("PASS a deck is saved as a style, by hand and by the agent, and slides change style");
+
   await button("All slides", slide(2)).click();
   await pane.getByRole("group", { name: "All slides", exact: true }).waitFor();
   await shot("overview");

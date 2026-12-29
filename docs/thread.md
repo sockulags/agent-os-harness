@@ -110,8 +110,11 @@ Edit them by hand:
   silent until you choose **Play with sound**.
 - **Change the numbers of a chart.** Double-click it, or choose **Edit numbers**. You can paste cells
   from Excel, Google Sheets or a CSV file. In the file, a chart is a table.
-- **Change the look.** **Change style** in the slide's **⋯** menu shows your slides in other styles.
-  With **Use as my style**, new slides in this project or in all projects follow the one you have.
+- **Change the look.** New slides look like Squad itself. When a presentation looks the way you want,
+  choose **Save as style** in the slide's **⋯** menu, or ask the agent to save it as a template. Then ask
+  for new slides in that style by name, in any project. To have it every time, say so in your
+  preferences. **Change style** shows your slides in the styles you have, where you also edit, rename and
+  remove them.
 - **Arrange slides.** Press `O` to see them all. Click one to go to it, or drag it to another place. On
   a phone, hold it first. The **⋯** menu moves, duplicates and removes a slide. `Ctrl+Z` takes it back.
 
@@ -140,7 +143,8 @@ Take them elsewhere:
 - **Export** saves the slides as PowerPoint beside them, or opens the print window, where you save them as
   PDF with one page for each slide. In PowerPoint, text and tables can be
   changed, and transitions, clicks, notes, video and sound come along. Charts and what PowerPoint cannot
-  draw become pictures. The letters look right on computers that have the same fonts.
+  draw become pictures. The letters look right on computers that have the same fonts. Squad's own typeface becomes one that
+  comes with the system.
 - **Open a PowerPoint file.** Click it, or find it with `Ctrl+P`, and choose **Open as slides**. The
   slides are saved in a new file beside it, and the PowerPoint file stays as it is. You are told what
   could not come along.

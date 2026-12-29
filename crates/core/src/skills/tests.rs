@@ -271,32 +271,36 @@ fn the_slides_skill_brings_its_styles_and_the_users_own() {
             .call("read_skill", &json!({"id": "slides", "file": file}))
             .unwrap()
     };
-    let none = read("style").text;
-    for style in [
-        "styles/signal.html",
-        "styles/harbor.html",
-        "styles/almanac.html",
+    assert!(read("style").text.contains("styles/squad.html"));
+    let text = read("styles/squad.html").text;
+    assert!(text.contains("<style data-style=\"Squad\">"));
+    for layout in [
+        "title",
+        "chapter",
+        "statement",
+        "points",
+        "picture",
+        "compare",
+        "steps",
+        "numbers",
+        "chart",
+        "quote",
+        "closing",
     ] {
-        assert!(none.contains(style));
-        let text = read(style).text;
-        assert!(text.contains("<style data-style="));
-        for layout in [
-            "title",
-            "chapter",
-            "statement",
-            "points",
-            "picture",
-            "compare",
-            "numbers",
-            "chart",
-            "quote",
-            "closing",
-        ] {
-            assert!(text.contains(&format!("<section class=\"{layout}\">")));
-        }
+        assert!(text.contains(&format!("<section class=\"{layout}\">")));
     }
     assert!(read("charts.md").text.contains("data-chart"));
     assert!(read("../proof/SKILL.md").is_error);
-    std::fs::write(p.join(crate::slide_style::FILE), "<p>mine</p>").unwrap();
-    assert!(read("style").text.contains("<p>mine</p>"));
+
+    let deck = "<style data-style=\"Squad\"></style><section>mine</section>";
+    std::fs::write(p.join("talk.slides.html"), deck).unwrap();
+    let save = |tools: &SkillTools| {
+        let arguments = json!({"path": "talk.slides.html", "name": "Our talks"});
+        tools.call("save_slide_style", &arguments).unwrap()
+    };
+    assert!(save(&SkillTools::new(p, p, "fake", false)).is_error);
+    assert!(!save(&tools).is_error);
+    assert!(save(&tools).text.contains("already"));
+    assert!(read("style").text.contains("- Our talks"));
+    assert!(read("style/our talks").text.contains("mine</section>"));
 }

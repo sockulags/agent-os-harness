@@ -10,9 +10,9 @@ If the user asks for PowerPoint or PDF, write the slides here all the same and s
 
 ## The style
 
-Before you make a new deck, read this skill's file `style` (read_skill with id `slides` and file `style`). It holds the user's own style if they have chosen one, and says how to start from it. Follow it, also when you would have chosen another look.
+New slides have the base style, **Squad**, in the look of the app. Read this skill's file `styles/squad.html` (read_skill with id `slides` and that file), take its `<style data-style>` block over as it is, and write the slides in its layouts.
 
-If there is none, it names the styles that come with Squad. Read the one that suits the subject, take its `<style data-style>` block over as it is, and write the slides in its layouts. Make a style of your own only when the user describes a look or has a brand to follow.
+The user can have saved styles of their own. When they, their preferences or the project's rules name one, or speak of their template, read the file `style` for the names, and then `style/NAME`. It says how to start from it. Make a new look only when the user describes one or has a brand to follow.
 
 The user can move a deck to another style with one click, because all styles are built alike. Keep it so:
 
@@ -21,9 +21,9 @@ The user can move a deck to another style with one click, because all styles are
 - A layout is a class on the section: `title`, `chapter`, `statement`, `points`, `picture`, `compare`, `steps`, `numbers`, `chart`, `quote`, `closing`. Use the same elements in the same order as the style's own slides do.
 - What no layout has goes where the layout has its list, as an element of your own, styled in the second `<style>`. The room there is between 700 and 1150 pixels wide, depending on the style, so give words room and keep labels on one line.
 - `<i class="logo"></i>` shows the logo. The logo itself is `--logo: url("data:...")`, and `--logo-dark` when it needs other colors on dark. Put long data in with a command, never by writing it out.
-- Typefaces must exist on Windows, macOS and iPhone: Helvetica with Arial, Georgia, Verdana, Trebuchet MS, Times New Roman, Courier New or `system-ui`.
+- Typefaces must exist on Windows, macOS and iPhone: Helvetica with Arial, Georgia, Verdana, Trebuchet MS, Times New Roman, Courier New or `system-ui`. Squad brings Outfit itself, so follow it with `system-ui`.
 
-When the user wants a style of their own, make it as such a deck, with one slide for each layout, in `slides-style.slides.html` in the project's root. New decks in the project then follow it. For all their projects, they choose **Use as my style** in the menu above the slide.
+When the user asks to save a deck as a style or template, call `save_slide_style` with its path and a name. Ask for the name if they gave none and the deck does not suggest one. The style then works in all their projects. When they want a style and there is no deck yet, make one with a slide for each layout and show it before you save it.
 
 ## The file
 
@@ -33,7 +33,7 @@ When the user wants a style of their own, make it as such a deck, with one slide
 <head>
 <meta charset="utf-8">
 <title>Launch plan</title>
-<style data-style="Signal">
+<style data-style="Squad">
   ...
 </style>
 </head>

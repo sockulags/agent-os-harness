@@ -22,7 +22,8 @@ export async function hiddenSlide<T>(deck: Deck, index: number, files: Files, re
   frame.style.cssText = `position: fixed; left: -${WIDTH * 2}px; top: 0; width: ${WIDTH}px; height: ${HEIGHT}px; border: 0; color-scheme: light`;
   document.body.append(frame);
   try {
-    const drawn = await draw(frame, deck, index, files);
+    // PowerPoint does not have the app's typeface, and the words must fit in the one that it has.
+    const drawn = await draw(frame, deck, index, files, true);
     ownElements(drawn.slide);
     return await read(drawn);
   } finally {
@@ -30,7 +31,7 @@ export async function hiddenSlide<T>(deck: Deck, index: number, files: Files, re
   }
 }
 
-export async function draw(frame: HTMLIFrameElement, deck: Deck, index: number, files: Files): Promise<Drawn> {
+export async function draw(frame: HTMLIFrameElement, deck: Deck, index: number, files: Files, plain = false): Promise<Drawn> {
   const page = frame.contentDocument!;
   lockFrame(page);
   const waiting: Promise<unknown>[] = [];
@@ -43,7 +44,7 @@ export async function draw(frame: HTMLIFrameElement, deck: Deck, index: number, 
   };
   // Nothing plays here, so the frame never gets the films themselves.
   const media = (path: string) => { played.push(path); return new Promise<string>(() => undefined); };
-  const slide = drawSlide(page, deck, index, { picture, media, plays: false }, EXPORTED);
+  const slide = drawSlide(page, deck, index, { picture, media, plays: false, plain }, EXPORTED);
   if (!slide) throw new Error(`Slide ${index + 1} cannot be drawn.`);
   // Those from outside the project are marked as gone already, and are not asked for.
   const nodes = [...slide.querySelectorAll<HTMLMediaElement>("video, audio")].filter((node) => !node.closest(`[${GONE}]`));

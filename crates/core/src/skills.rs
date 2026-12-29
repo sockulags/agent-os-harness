@@ -17,7 +17,7 @@ const BUILT_IN: [(&str, &str); 3] = [
     ("slides", include_str!("skills/slides/SKILL.md")),
 ];
 /// Files beside a built-in skill's instructions, read only when they are needed.
-const RESOURCES: [(&str, &str, &str); 4] = [
+const RESOURCES: [(&str, &str, &str); 2] = [
     (
         "slides",
         "charts.md",
@@ -25,18 +25,8 @@ const RESOURCES: [(&str, &str, &str); 4] = [
     ),
     (
         "slides",
-        "styles/signal.html",
-        include_str!("skills/slides/styles/signal.html"),
-    ),
-    (
-        "slides",
-        "styles/harbor.html",
-        include_str!("skills/slides/styles/harbor.html"),
-    ),
-    (
-        "slides",
-        "styles/almanac.html",
-        include_str!("skills/slides/styles/almanac.html"),
+        "styles/squad.html",
+        include_str!("skills/slides/styles/squad.html"),
     ),
 ];
 const LIMIT: usize = 64 * 1024;
@@ -353,8 +343,8 @@ impl Catalog {
     }
 
     fn resource(&self, skill: &str, file: &str) -> Result<String, String> {
-        if (skill, file) == ("slides", "style") {
-            return crate::slide_style::for_agent(&self.home, self.project.as_deref());
+        if skill == "slides" && (file == "style" || file.starts_with("style/")) {
+            return crate::slide_style::for_agent(&self.home, file.strip_prefix("style/"));
         }
         RESOURCES
             .iter()

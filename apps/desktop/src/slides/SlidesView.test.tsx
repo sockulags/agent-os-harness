@@ -252,35 +252,56 @@ it("keeps new numbers when the panel closes, and leaves them when cancelled", as
   expect(files.contents[PATH]).toContain(">41</text>");
 });
 
-it("shows the deck in another style, chooses it and takes it back", async () => {
+it("saves the look of a deck, shows it in another style and takes both back", async () => {
   const { files, slide } = await setup({ [PATH]: CHART });
+  const saved = (name: string) => files.contents[`/home/you/.harness/slide-styles/${name}.slides.html`];
   const menu = async (name: string) => {
     fireEvent.click(within(slide(1)).getByRole("button", { name: "More for slide 1" }));
     fireEvent.click(await screen.findByRole("menuitem", { name }));
   };
-  await menu("In this project");
-  expect(await screen.findByText("New slides in this project now follow this style.")).toBeTruthy();
-  expect(files.contents["slides-style.slides.html"]).toBe(CHART);
+  const name = async (value: string) => fireEvent.change(await screen.findByRole("textbox", { name: "Name of the style" }), { target: { value } });
+  await menu("Save as style");
+  await name("  Our  shop ");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText(/^Saved as the style Our shop\./)).toBeTruthy();
+  expect(saved("Our shop")).toContain('data-style="Our shop"');
+  await menu("Save as style");
+  await name("our shop");
+  expect(screen.getByRole("button", { name: "Replace" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
   await menu("Change style");
-  fireEvent.click(await screen.findByRole("radio", { name: "Harbor" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Squad" }));
   expect(files.contents[PATH]).toBe(CHART);
   fireEvent.click(screen.getByRole("button", { name: "Use this style" }));
-  await waitFor(() => expect(files.contents[PATH]).toContain('data-style="Harbor"'));
+  await waitFor(() => expect(files.contents[PATH]).toContain('data-style="Squad"'));
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   await waitFor(() => expect(files.contents[PATH]).toBe(CHART));
+
   await menu("Change style");
-  fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
-  await waitFor(() => expect(files.contents["slides-style.slides.html"]).toBeUndefined());
+  const more = async (style: string, item: string) => {
+    fireEvent.click(await screen.findByRole("button", { name: `More for ${style}` }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+  };
+  await more("Our shop", "Rename");
+  await name("Board");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("radio", { name: "Board" })).toBeTruthy();
+  expect(saved("Our shop")).toBeUndefined();
+  await more("Board", "Remove");
+  await waitFor(() => expect(saved("Board")).toBeUndefined());
+  fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(saved("Board")).toContain('data-style="Board"'));
 });
 
 it("asks the agent to move slides that have a design of their own", async () => {
   const { send, slide } = await setup();
   fireEvent.click(within(slide(1)).getByRole("button", { name: "More for slide 1" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Change style" }));
-  fireEvent.click(await screen.findByRole("radio", { name: "Almanac" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Squad" }));
   fireEvent.click(screen.getByRole("button", { name: "Ask the agent" }));
   await waitFor(() => expect(send).toHaveBeenCalled());
-  expect(send.mock.calls[0]![0]).toContain("styles/almanac.html in the slides skill");
+  expect(send.mock.calls[0]![0]).toContain("styles/squad.html in the slides skill");
 });
 
 it("keeps two edits apart that end when the panel closes", async () => {

@@ -25,10 +25,11 @@ pub enum FileSave {
     },
 }
 
-/// The decks that new slides take their look from: one for this project, one for all of them.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// A look for slides that the user saved: a deck of its own, by its whole path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct SlideStyles {
-    pub project: Option<ThreadFile>,
-    pub everywhere: Option<ThreadFile>,
+pub struct SlideStyle {
+    pub name: String,
+    pub path: String,
+    pub text: String,
 }

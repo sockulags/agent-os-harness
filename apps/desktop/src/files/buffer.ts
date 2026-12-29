@@ -2,7 +2,7 @@ import { EditorState, StateEffect, Text, type Transaction, type TransactionSpec 
 import { EditorView } from "@codemirror/view";
 
 import type { FileSave } from "@/contracts/FileSave";
-import type { SlideStyles } from "@/contracts/SlideStyles";
+import type { SlideStyle } from "@/contracts/SlideStyle";
 import type { ThreadFile } from "@/contracts/ThreadFile";
 import { message } from "@/lib/utils";
 import { changeComments, comments, type FileComment, type Hooks } from "./comments";
@@ -23,10 +23,13 @@ export interface FilesApi {
   /** Puts a new slides file in the folder. Fails when one with that name is there. */
   createSlides(id: string, path: string, text: string): Promise<string>;
   save(id: string, path: string, text: string, stamp: string): Promise<FileSave>;
-  /** The decks that new slides take their look from. */
-  styles(id: string): Promise<SlideStyles>;
+  /** The looks that the user saved for slides, in all projects. */
+  styles(): Promise<SlideStyle[]>;
+  /** Saves the look of a slides file under a name. Answers with the style that had the name before. */
+  saveStyle(id: string, path: string, name: string, replace: boolean): Promise<string | null>;
   /** Without a text the style goes away. Answers with the one before. */
-  setStyle(id: string, everywhere: boolean, text: string | null): Promise<string | null>;
+  setStyle(name: string, text: string | null): Promise<string | null>;
+  renameStyle(name: string, to: string): Promise<void>;
 }
 
 const SAVE_AFTER = 400;

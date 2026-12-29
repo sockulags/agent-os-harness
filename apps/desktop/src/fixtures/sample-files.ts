@@ -42,8 +42,9 @@ const DECK = `<!doctype html>
 </html>
 `;
 
-const STYLE = "slides-style.slides.html";
-const SHARED_STYLE = "/home/you/.harness/slides-style.slides.html";
+const STYLES = "/home/you/.harness/slide-styles/";
+const styleFile = (name: string) => `${STYLES}${name}.slides.html`;
+const named = (text: string, name: string) => text.replace(/data-style="[^"]*"/, `data-style="${name}"`);
 
 export const SAMPLE_FILES: Record<string, string> = {
   "docs/launch-plan.md": "# Launch plan\n\nWe open the new checkout in three steps.\n\n## Steps\n\n1. Turn it on for our own orders.\n2. Turn it on for one country.\n3. Turn it on for everyone.\n\n| Country | Start |\n| --- | --- |\n| Norway | 12 January |\n| Sweden | 19 January |\n\nWe go back to the old checkout if more than **2 %** of the orders fail.\n",
@@ -68,7 +69,7 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
   };
   const added = new Map<string, Blob>();
   const files: FilesApi = {
-    list: async () => Object.keys(contents).filter((path) => path !== SHARED_STYLE).sort(),
+    list: async () => Object.keys(contents).filter((path) => !path.startsWith(STYLES)).sort(),
     read,
     picture: async (_id, path) => {
       const data = added.get(path);
@@ -82,16 +83,23 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
       contents[path] = text;
       return path;
     },
-    styles: async () => {
-      const style = (path: string) => contents[path] === undefined ? null : { path, text: contents[path], stamp: contents[path] };
-      return { project: style(STYLE), everywhere: style(SHARED_STYLE) };
+    styles: async () => Object.keys(contents).filter((path) => path.startsWith(STYLES)).sort()
+      .map((path) => ({ name: path.slice(STYLES.length, -".slides.html".length), path, text: contents[path]! })),
+    saveStyle: async (id, path, name, replace) => {
+      if (contents[styleFile(name)] !== undefined && !replace) throw new Error(`There is already a style named ${name}.`);
+      return files.setStyle(name, named((await read(id, path)).text, name));
     },
-    setStyle: async (_id, everywhere, text) => {
-      const path = everywhere ? SHARED_STYLE : STYLE;
+    setStyle: async (name, text) => {
+      const path = styleFile(name);
       const before = contents[path] ?? null;
       if (text === null) delete contents[path];
       else contents[path] = text;
       return before;
+    },
+    renameStyle: async (name, to) => {
+      if (contents[styleFile(to)] !== undefined) throw new Error(`There is already a style named ${to}.`);
+      const text = await files.setStyle(name, null);
+      await files.setStyle(to, named(text!, to));
     },
     save: async (id, path, text, stamp) => {
       const file = await read(id, path);
