@@ -1,4 +1,6 @@
 import type { FilesApi } from "../files/buffer";
+import { toBase64 } from "../slides/import/baked";
+import { partnerTalk } from "./sample-pptx";
 
 const DECK = `<!doctype html>
 <html lang="en">
@@ -49,7 +51,7 @@ export const SAMPLE_FILES: Record<string, string> = {
 };
 
 /** Files in memory that behave as those on disk. `write` changes one as an agent does. */
-export function sampleFiles(changed: (id: string) => void = () => undefined, contents: Record<string, string> = { ...SAMPLE_FILES }) {
+export function sampleFiles(changed: (id: string) => void = () => undefined, contents: Record<string, string> = { ...SAMPLE_FILES, "docs/partner-talk.pptx": toBase64(partnerTalk()) }) {
   // The contents are their own stamp: equal text is the same file.
   const read = async (_id: string, path: string) => {
     const text = contents[path];
@@ -59,8 +61,14 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
   const files: FilesApi = {
     list: async () => Object.keys(contents).sort(),
     read,
-    picture: async () => "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+    picture: async (_id, path) => contents[path] ? `data:image/${path.endsWith("svg") ? "svg+xml" : "png"};base64,${contents[path]}` : "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
     add: async (_id, path, data) => { contents[path] = data; return path; },
+    presentation: async (id, path) => (await read(id, path)).text,
+    createSlides: async (_id, path, text) => {
+      if (contents[path] !== undefined) throw new Error(`There is already a file named ${path}.`);
+      contents[path] = text;
+      return path;
+    },
     save: async (id, path, text, stamp) => {
       const file = await read(id, path);
       if (file.stamp !== stamp) return { kind: "changed", file };

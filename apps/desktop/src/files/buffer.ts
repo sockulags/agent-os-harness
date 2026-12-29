@@ -15,6 +15,10 @@ export interface FilesApi {
   picture(id: string, path: string): Promise<string>;
   /** Puts a new file, given as base64, in the folder and answers with the path it got. */
   add(id: string, path: string, data: string): Promise<string>;
+  /** A PowerPoint file in the folder, as base64. */
+  presentation(id: string, path: string): Promise<string>;
+  /** Puts a new slides file in the folder. Fails when one with that name is there. */
+  createSlides(id: string, path: string, text: string): Promise<string>;
   save(id: string, path: string, text: string, stamp: string): Promise<FileSave>;
 }
 

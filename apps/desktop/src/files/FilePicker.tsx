@@ -3,7 +3,7 @@ import { IconFile } from "@tabler/icons-react";
 
 import { ErrorText } from "@/components/page";
 import { message } from "@/lib/utils";
-import { isText, matchFiles } from "./paths";
+import { matchFiles, opens } from "./paths";
 
 const ROWS = 60;
 
@@ -18,9 +18,9 @@ export function FilePicker({ list, changed, pick }: { list(): Promise<string[]>;
   const sources = useRef({ list, changed });
   useEffect(() => {
     let here = true;
-    sources.current.list().then((all) => { if (here) setFiles(all.filter(isText)); }, (reason: unknown) => { if (here) setError(message(reason)); });
+    sources.current.list().then((all) => { if (here) setFiles(all.filter(opens)); }, (reason: unknown) => { if (here) setError(message(reason)); });
     // The list is whole without them, so a folder without Git only loses the order.
-    sources.current.changed().then((paths) => { if (here) setFirst(paths.filter(isText)); }, () => undefined);
+    sources.current.changed().then((paths) => { if (here) setFirst(paths.filter(opens)); }, () => undefined);
     return () => { here = false; };
   }, []);
   const known = new Set(files);
@@ -50,7 +50,7 @@ export function FilePicker({ list, changed, pick }: { list(): Promise<string[]>;
             {!typed && recent.includes(path) && <span className="shrink-0 text-muted-foreground">Changed here</span>}
           </button>
         ))}
-        {files && !shown.length && <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{typed ? "No file with that name." : "No text files in this folder."}</p>}
+        {files && !shown.length && <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{typed ? "No file with that name." : "No files to open in this folder."}</p>}
       </div>
     </div>
   );

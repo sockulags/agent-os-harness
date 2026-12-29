@@ -351,6 +351,8 @@ pub fn run() {
             threads::thread_files,
             threads::thread_picture,
             threads::add_thread_media,
+            threads::thread_presentation,
+            threads::create_thread_slides,
             threads::read_thread_file,
             threads::save_thread_file,
             threads::checkpoints,

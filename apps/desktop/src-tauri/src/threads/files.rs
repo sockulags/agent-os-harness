@@ -49,6 +49,27 @@ pub async fn thread_picture(
     off_thread(move || thread_files::picture(&store, &id, &path)).await
 }
 
+#[tauri::command]
+pub async fn thread_presentation(
+    threads: Shared<'_>,
+    id: String,
+    path: String,
+) -> Result<String, String> {
+    let store = threads.deps().store();
+    off_thread(move || thread_files::presentation(&store, &id, &path)).await
+}
+
+#[tauri::command]
+pub async fn create_thread_slides(
+    threads: Shared<'_>,
+    id: String,
+    path: String,
+    text: String,
+) -> Result<String, String> {
+    let store = threads.deps().store();
+    off_thread(move || thread_files::create_slides(&store, &id, &path, &text)).await
+}
+
 /// `data` is base64. Answers with the path the file got.
 #[tauri::command]
 pub async fn add_thread_media(
