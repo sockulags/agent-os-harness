@@ -57,6 +57,21 @@ impl Allowed {
             .insert(path);
     }
 
+    /// What the window for the audience may read: the films and sounds of the slides, and no more.
+    pub(crate) fn only_played(&self) -> Self {
+        let only = Self::default();
+        let played = self
+            .played
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        only.played
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone_from(&played);
+        drop(played);
+        only
+    }
+
     fn playable(&self, path: &str) -> Result<PathBuf, String> {
         self.check(path).or_else(|error| {
             let path = PathBuf::from(path);

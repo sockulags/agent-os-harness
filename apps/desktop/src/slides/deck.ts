@@ -3,6 +3,7 @@ import { Text } from "@codemirror/state";
 
 import { difference, incoming, type Block } from "@/files/merge";
 import { MEDIA, mediaSource, readyMedia } from "./media";
+import { isNotes, readNotes, type Notes } from "./notes";
 
 export const WIDTH = 1280;
 export const HEIGHT = 720;
@@ -10,12 +11,13 @@ export const HEIGHT = 720;
 export const PLACE = "data-squad-place";
 const SLIDE = "data-squad-slide";
 const SHOWN = "data-squad-shown";
+const NOTES = "data-squad-notes";
 
 interface Run { from: number; to: number; value: string }
 /** One element, counted from the start of its slide. */
 export interface Place { from: number; to: number; inner: [number, number]; elements: number; texts: Run[] }
-export interface Slide { from: number; to: number; source: string; title: string; places: Place[] }
-export interface Deck { page: Document; slides: Slide[]; design: string }
+export interface Slide { from: number; to: number; source: string; title: string; places: Place[]; notes: Notes | null }
+export interface Deck { source: string; page: Document; slides: Slide[]; design: string }
 
 const isElement = (node: Tree.ChildNode): node is Tree.Element => "tagName" in node;
 const words = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -31,6 +33,9 @@ function sections(node: Tree.ParentNode, found: Tree.Element[] = []) {
 function readSlide(section: Tree.Element, source: string, marks: [number, string][]): Slide {
   const { startOffset: from, endOffset: to } = section.sourceCodeLocation!;
   const places: Place[] = [];
+  const aside = section.childNodes.find(isNotes);
+  // What the speaker says is no part of what the slide shows.
+  if (aside) marks.push([aside.sourceCodeLocation!.startOffset + "<aside".length, ` ${NOTES}`]);
   const visit = (element: Tree.Element): Place => {
     const at = element.sourceCodeLocation;
     const place: Place = { from: 0, to: 0, inner: [0, 0], elements: 0, texts: [] };
@@ -44,6 +49,7 @@ function readSlide(section: Tree.Element, source: string, marks: [number, string
       places.push(place);
     }
     for (const child of element.childNodes) {
+      if (child === aside) continue;
       if (isElement(child)) {
         const inside = visit(child);
         place.elements += inside.elements + 1;
@@ -57,7 +63,7 @@ function readSlide(section: Tree.Element, source: string, marks: [number, string
   };
   const { texts } = visit(section);
   const first = texts.find(({ value }) => words(value));
-  return { from, to, source: source.slice(from, to), title: first ? words(first.value).slice(0, 80) : "", places };
+  return { from, to, source: source.slice(from, to), title: first ? words(first.value).slice(0, 80) : "", places, notes: aside ? readNotes(aside, from) : null };
 }
 
 /** Every top `<section>` is a slide. The file itself stays as it is: only the drawn copy gets marks. */
@@ -79,12 +85,13 @@ export function readDeck(source: string): Deck {
     design += source.slice(last, from);
     last = to;
   }
-  return { page, slides, design: design + source.slice(last) };
+  return { source, page, slides, design: design + source.slice(last) };
 }
 
 const FRAME = `html, body { display: block !important; width: ${WIDTH}px !important; height: ${HEIGHT}px !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; transform: none !important; }
 [${SLIDE}] { box-sizing: border-box !important; width: ${WIDTH}px !important; height: ${HEIGHT}px !important; margin: 0 !important; overflow: hidden; }
 [${SLIDE}]:not([${SHOWN}]) { display: none !important; }
+[${NOTES}] { display: none !important; }
 [data-squad-over] { outline: 2px solid rgb(20 184 166 / .55); outline-offset: 3px; cursor: default; }
 [data-squad-picked], [contenteditable] { outline: 3px solid rgb(20 184 166); outline-offset: 3px; }
 [data-squad-movable], [data-squad-movable] * { cursor: move; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
@@ -115,17 +122,27 @@ export function lockFrame(target: Document) {
 /** What is read already is shown at once, without a moment where the picture is gone. */
 const read = new WeakMap<Promise<string>, string>();
 export interface Sources { picture(path: string): Promise<string>; media(path: string): Promise<string>; plays: boolean }
+/** A slide as it stands in the file, before it is drawn. */
+export const sectionOf = (deck: Deck, index: number) => deck.page.querySelectorAll<HTMLElement>(`[${SLIDE}]`)[index] ?? null;
+
+const shells = new WeakMap<Document, HTMLElement>();
+/** The page with every slide empty. Copying them all for each one takes long in a long deck. */
+function shell({ page }: Deck) {
+  const known = shells.get(page);
+  if (known) return known;
+  const root = page.documentElement.cloneNode(true) as HTMLElement;
+  for (const section of root.querySelectorAll(`[${SLIDE}]`)) section.replaceChildren();
+  shells.set(page, root);
+  return root;
+}
 
 /** Draws one slide in a frame. Its pictures come from the project's folder. */
 export function drawSlide(target: Document, deck: Deck, index: number, { picture, media, plays }: Sources, css = ""): HTMLElement | null {
   // Nothing in the copy loads before it moves into the frame.
-  const root = deck.page.documentElement.cloneNode(true) as HTMLElement;
-  let slide: HTMLElement | null = null;
-  [...root.querySelectorAll<HTMLElement>(`[${SLIDE}]`)].forEach((section, at) => {
-    if (at !== index) return section.replaceChildren();
-    section.setAttribute(SHOWN, "");
-    slide = section;
-  });
+  const root = shell(deck).cloneNode(true) as HTMLElement;
+  const slide = root.querySelectorAll<HTMLElement>(`[${SLIDE}]`)[index] ?? null;
+  slide?.append(...sectionOf(deck, index)!.cloneNode(true).childNodes);
+  slide?.setAttribute(SHOWN, "");
   const style = deck.page.createElement("style");
   style.textContent = FRAME + css;
   root.append(style);

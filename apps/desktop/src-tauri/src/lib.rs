@@ -2,6 +2,7 @@
 //! never works it out on its own.
 
 mod account;
+mod audience;
 mod automations;
 #[cfg(windows)]
 mod background;
@@ -252,9 +253,11 @@ pub fn run() {
         .manage(shell)
         .manage(health)
         .manage(viewer::Viewers::default())
+        .manage(audience::Audience::default())
         .manage(harness_core::think::Conversation::default())
         .manage(harness_core::speech::Speech::default())
         .on_window_event(viewer::cleanup)
+        .on_window_event(audience::cleanup)
         .invoke_handler(viewer::restrict(tauri::generate_handler![
             app_version,
             health::app_health,
@@ -263,6 +266,12 @@ pub fn run() {
             viewer::open_viewer,
             viewer::viewer_content,
             viewer::viewer_annotation,
+            audience::open_audience,
+            audience::turn_audience,
+            audience::close_audience,
+            audience::tell_audience,
+            audience::audience_follow,
+            audience::audience_say,
             think::think_aloud,
             think::forget_thoughts,
             think::speech_available,

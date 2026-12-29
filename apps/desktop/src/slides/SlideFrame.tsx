@@ -29,6 +29,8 @@ interface Props {
   step?: number;
   /** Only the slide that everyone looks at plays its film and sound. Others leave this out. */
   playing?: boolean;
+  /** Shows the step as it ends, without the way there. */
+  still?: boolean;
   /** The slide is drawn, before it is seen. */
   onDrawn?(slide: HTMLElement): void;
   /** Without these the slide is only a picture. */
@@ -44,7 +46,7 @@ interface Props {
 }
 
 /** One slide at its own size, scaled to the room there is. Nothing in it runs. */
-export function SlideFrame({ deck, index, picture, media, className, step, playing, onDrawn, picked, noted, pick, edit, onKey, onOverflow, onFiles, ref }: Props) {
+export function SlideFrame({ deck, index, picture, media, className, step, still = false, playing, onDrawn, picked, noted, pick, edit, onKey, onOverflow, onFiles, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const drawn = useRef<{ slide: Slide; node: HTMLElement } | null>(null);
@@ -84,8 +86,8 @@ export function SlideFrame({ deck, index, picture, media, className, step, playi
     const plays = playing !== undefined;
     const node = drawSlide(page, deck, index, { picture, media: media ?? (() => Promise.reject(new Error("Nothing plays here."))), plays }, step === undefined ? EDITED : PRESENTED);
     drawn.current = node && { slide, node };
-    if (step === undefined) standStill(page);
-    else if (node) showSteps(node, step, false);
+    if (step !== undefined && node) showSteps(node, step, false);
+    if (step === undefined || still) standStill(page);
     if (node && plays) playShown(node, playing);
     if (node) onDrawn?.(node);
     if (node) onOverflow?.(node.scrollHeight > HEIGHT + 2 || node.scrollWidth > WIDTH + 2);
@@ -94,9 +96,9 @@ export function SlideFrame({ deck, index, picture, media, className, step, playi
 
   useLayoutEffect(() => {
     if (step === undefined || !drawn.current) return;
-    showSteps(drawn.current.node, step, true);
+    showSteps(drawn.current.node, step, !still);
     if (playing !== undefined) playShown(drawn.current.node, playing);
-  }, [step, playing]);
+  }, [step, still, playing]);
 
   const at = (place: number) => drawn.current?.node.closest(`[${PLACE}="${place}"]`) ?? drawn.current?.node.querySelector(`[${PLACE}="${place}"]`) ?? null;
   const show = (name: string, places: number[]) => {

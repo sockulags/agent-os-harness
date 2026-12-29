@@ -46,6 +46,16 @@ If the user asks for PowerPoint, PDF or Google Slides, make that format instead.
 - Put text in elements of its own, such as `h2`, `p` and `li`, and not in SVG when the user may want to rewrite it. Put one element on each line, so that a change touches few lines.
 - Share the design in one `<style>` with a few classes and variables. Use inline styles only for what one slide needs.
 
+## Speaker notes
+
+When the user asks for notes or a talk, put what to say in one `<aside data-notes hidden>` last in the slide's section, with each paragraph in a `<p>`. Only the speaker sees it, next to the slide, so write it to be read aloud or at a glance, and do not repeat the slide. The user writes in the same notes under the slide.
+
+```html
+  <aside data-notes hidden>
+    <p>Norway is small enough to watch closely.</p>
+  </aside>
+```
+
 ## The slides
 
 - One idea on each slide, and a heading that says it: "Norway goes first", not "Schedule".
