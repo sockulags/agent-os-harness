@@ -15,6 +15,8 @@ export interface FilesApi {
 }
 
 const SAVE_AFTER = 400;
+/** Long enough for another program to finish a file it has begun to write. */
+const SETTLED_AFTER = 60;
 const KEPT = 20;
 const BOM = "\ufeff";
 const MIXED = "This file mixes Windows and Unix line endings, so it can only be read here.";
@@ -108,8 +110,7 @@ export class FileBuffer {
   /** Takes in what others have written to the file. */
   reload() {
     return this.run(async () => {
-      const file = await this.api.read(this.thread, this.path);
-      if (file.stamp !== this.stamp) this.receive(file);
+      await this.take();
       if (this.unsaved) await this.write();
     });
   }
@@ -128,11 +129,22 @@ export class FileBuffer {
       const { doc } = this.state;
       const text = (this.bom ? BOM : "") + doc.sliceString(0, doc.length, this.end);
       const result = await this.api.save(this.thread, this.path, text, this.stamp);
-      if (result.kind === "changed") this.receive(result.file);
+      if (result.kind === "changed") await this.take();
       else {
         this.disk = doc;
         this.stamp = result.stamp;
       }
+    }
+  }
+
+  /** Most programs empty a file before they write it. Half a file would look like a great change. */
+  private async take() {
+    let file = await this.api.read(this.thread, this.path);
+    while (file.stamp !== this.stamp) {
+      await new Promise((done) => setTimeout(done, SETTLED_AFTER));
+      const next = await this.api.read(this.thread, this.path);
+      if (next.stamp === file.stamp) return this.receive(file);
+      file = next;
     }
   }
 

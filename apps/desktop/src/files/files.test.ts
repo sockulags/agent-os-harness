@@ -134,6 +134,20 @@ it("does not save over a change it has not seen", async () => {
   expect(buffer.changes).toHaveLength(1);
 });
 
+it("waits for a file that is half written, so a comment stays by its text", async () => {
+  const { files, buffer, now } = await opened();
+  const from = DOC.indexOf("Second");
+  buffer.comment(() => [{ id: "c", from, to: from + 6, text: "Shorter", state: "sent" }]);
+  files.contents[PLAN] = "";
+  const read = vi.spyOn(files, "read");
+  const done = buffer.reload();
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  files.contents[PLAN] = DOC.replace("Second", "Next");
+  await done;
+  expect(now()).toBe(DOC.replace("Second", "Next"));
+  expect(buffer.state.doc.lineAt(buffer.comments[0]!.to).text).toBe("Next step.");
+});
+
 it("keeps the text when a save fails and says so", async () => {
   const { files, buffer, type, now, disk } = await opened();
   const save = vi.spyOn(files, "save").mockRejectedValueOnce(new Error("The disk is full."));
