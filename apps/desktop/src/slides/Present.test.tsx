@@ -10,6 +10,8 @@ import { readDeck } from "./deck";
 import type * as Lines from "./line";
 import { back, follow, forward, goTo, startAt } from "./place";
 import { elapsed } from "./Speaker";
+// The pane loads this when it is needed, which can take longer than a test waits.
+import "./SlidesView";
 
 const line = vi.hoisted(() => ({ told: [] as AudienceShow[], say: null as ((says: AudienceSays) => void) | null, closed: 0, two: false }));
 vi.mock("./line", async (original) => ({

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { forgetFiles } from "../files/buffer";
 import FilePane from "../files/FilePane";
 import { sampleFiles } from "../fixtures/sample-files";
+// The pane loads this when it is needed, which can take longer than a test waits.
+import "./SlidesView";
 
 const PATH = "docs/launch.slides.html";
 
