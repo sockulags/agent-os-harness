@@ -5,6 +5,8 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+- Agents can show a change as before and after, a course of events as steps, and options side by side, right in the reply. Drag to compare or step through. Pick an option to put it in your message.
+
 ## 0.22.1 · 2026-12-28
 
 - Manage roles in project settings. Squad can choose a role automatically, and queued tasks keep the roles they had when you sent them.

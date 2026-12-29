@@ -160,6 +160,53 @@ fn spec_68_media_joins_its_message_and_a_turns_diffs_join_its_last_message() {
 }
 
 #[test]
+fn spec_101_a_comparison_keeps_its_pictures_in_the_fold_and_after_they_were_shown() {
+    use harness_contracts::{MediaFile, MediaGroup, MediaKind};
+    let shown = || ThreadEvent::Media {
+        groups: vec![MediaGroup {
+            folder: None,
+            files: vec![MediaFile {
+                path: "/shots/a.png".into(),
+                kind: MediaKind::Image,
+                bytes: 3,
+                shape: None,
+            }],
+            total: 1,
+        }],
+    };
+    let said = |text: &str| ThreadEvent::AgentMessage { text: text.into() };
+    let mut events = vec![
+        ThreadEvent::UserMessage {
+            text: "compare".into(),
+            attachments: Vec::new(),
+        },
+        said("a.png"),
+        shown(),
+        said("```difference\n{}\n```"),
+        shown(),
+        said("Done."),
+    ];
+    let compared = |items: &[ThreadItem]| {
+        items.iter().any(|item| match item {
+            ThreadItem::Agent { text, media, .. } => {
+                text.contains("difference") && media.len() == 1
+            }
+            _ => false,
+        })
+    };
+    let running = thread_view(meta(), &entries(events.clone()), RunState::default(), true);
+    assert!(compared(&running.items));
+    events.push(ThreadEvent::TurnEnded {
+        stop_reason: "end_turn".into(),
+    });
+    let ended = thread_view(meta(), &entries(events), RunState::default(), false);
+    assert!(ended.items.iter().any(|item| match item {
+        ThreadItem::Turn { items, .. } => compared(items),
+        _ => false,
+    }));
+}
+
+#[test]
 fn spec_69_an_unfinished_turn_names_its_step_and_start() {
     let meta = meta();
     let mut entries = vec![

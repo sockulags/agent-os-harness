@@ -54,10 +54,27 @@ fn link_targets(text: &str) -> Vec<String> {
     targets
 }
 
+/// Spec 101: the pictures that `difference` blocks compare. They are strings in JSON, so no word
+/// of the message is their path.
+fn compared(text: &str) -> Vec<String> {
+    let mut named = Vec::new();
+    let mut rest = text;
+    while let Some((_, block)) = rest.split_once("```difference") {
+        let (source, after) = block.split_once("\n```").unwrap_or((block, ""));
+        if let Ok(part) = serde_json::from_str::<serde_json::Value>(source) {
+            let images = ["before", "after"].map(|side| part[side]["image"].as_str());
+            named.extend(images.into_iter().flatten().map(str::to_owned));
+        }
+        rest = after;
+    }
+    named
+}
+
 /// The words of a message that could be paths: link targets and code spans whole, and every
 /// other word with the punctuation around it trimmed. `file://` URLs count as their paths.
 fn candidates(text: &str) -> Vec<String> {
-    let mut words = link_targets(text);
+    let mut words = compared(text);
+    words.extend(link_targets(text));
     for (index, part) in text.split('`').enumerate() {
         if index % 2 == 1 {
             words.push(part.trim().to_owned());

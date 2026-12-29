@@ -721,6 +721,24 @@ settings page, and every change can be undone.
     counts once. Three failed revisions in a row stop the wakes for checks. The agent's own
     comments, other people's and closed pull requests never wake a thread. GitHub text is
     passed on as information and grants nothing.
+101. A toolbox of parts for replies (the user, 2026-12-29: "it is the free parts I am after",
+    and afraid that it becomes too much). An agent uses a part without being asked, when it
+    replaces a paragraph the user would otherwise read; at most one in a reply, and most
+    replies have none. A part is a fenced JSON block that holds content and never styling, so
+    every part looks like the app. All have the same frame: the conclusion as title, one
+    surface, and a line that answers what the user points at. They stand still until touched.
+    a. `difference`: one thing before and after under a divider, as two pictures or as two
+       amounts to the same scale. The pictures are files the message names, served as other
+       media are, and are not repeated under the message.
+    b. `steps`: two to seven things in order. The words of every step have their place from the
+       start, so the thread does not move.
+    c. `choice`: two to four options that answer the same questions. Picking one writes its name
+       in the message field and sends nothing. `ask_user` remains for an answer the agent needs
+       to continue.
+    d. One gesture for all: drag anywhere on the surface, or use the arrow keys. The finger sets
+       a target and a spring draws each frame, moving transforms and opacity alone. A finger
+       that scrolls the thread moves nothing in the part. Reduced motion jumps instead.
+    A block that does not hold together shows as code with the reason.
 
 ## Later phases (outline)
 

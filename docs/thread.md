@@ -74,6 +74,13 @@ the agent to use an inline `show_html` figure with transparent background,
 theme colours and responsive labels. Ask for a file if you want to keep a copy.
 Complete HTML pages keep their original colours unless they opt into the theme.
 
+The agent can also use three ready parts without being asked, when one says it better than text:
+
+- **Difference** shows something before and after. Drag the divider across the pictures or amounts.
+- **Steps** shows what happens in order. Drag the handle, or use the arrow keys, to read each step.
+- **Choice** sets options side by side. Pick one to put its name in your message. Nothing is sent
+  until you send it.
+
 ## Setting up Gemini
 
 1. Install [Google Antigravity CLI](https://antigravity.google/docs/install/).

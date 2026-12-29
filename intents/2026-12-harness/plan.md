@@ -1359,3 +1359,10 @@ Cover specs 99 and 100. Check due times across days, missed runs, re-enabling, r
 busy slots. Check pending, failed and repeated checks, the limit on attempts, comments by
 strangers and by the agent itself, and threads that are running, paused or archived. Drive the
 desktop app with the scripted agent and a scripted GitHub CLI. The tray menu needs a Windows run.
+
+### U166 Difference, steps and choice as parts of a reply
+
+Cover spec 101. Check drag, touch, scrolling past, keys and rest positions, pictures by relative
+and Windows paths, in a folded turn and after the turn has shown them, missing pictures, invalid
+content, and picks beside other words in the draft. Measure frame times while dragging on a slowed
+phone-sized page. Look at both themes from 360 px. Map, chart and timeline come later.

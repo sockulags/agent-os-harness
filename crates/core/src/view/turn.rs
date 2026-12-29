@@ -1,5 +1,8 @@
 use super::*;
 
+/// How a message opens a block that compares two pictures.
+const COMPARISON: &str = "```difference";
+
 /// Spec 45 rev 6: a finished turn keeps its last message, open cards, errors and settings in
 /// view; the rest goes under one line.
 pub(super) fn fold_turn(turn: Vec<ThreadItem>, stats: TurnStats) -> Vec<ThreadItem> {
@@ -24,7 +27,10 @@ pub(super) fn fold_turn(turn: Vec<ThreadItem>, stats: TurnStats) -> Vec<ThreadIt
     // Spec 75: what the turn showed stays in view under its reply, not inside the fold.
     let mut shown: Vec<MediaGroup> = Vec::new();
     for item in &mut folded {
-        if let ThreadItem::Agent { media, .. } = item {
+        // Spec 101: a comparison inside the fold keeps the pictures it draws.
+        if let ThreadItem::Agent { media, text, .. } = item
+            && !text.contains(COMPARISON)
+        {
             shown.append(media);
         }
     }
@@ -136,9 +142,16 @@ pub(super) fn unique_media(mut items: Vec<ThreadItem>) -> Vec<ThreadItem> {
     for item in &mut items {
         match item {
             ThreadItem::User { steered: false, .. } | ThreadItem::TurnEnded { .. } => seen.clear(),
-            ThreadItem::Agent { media, .. } => {
+            ThreadItem::Agent { media, text, .. } => {
+                // Spec 101: a comparison draws its pictures even when the turn has shown them.
+                let mut own = std::collections::HashSet::new();
+                let compares = text.contains(COMPARISON);
                 for group in media.iter_mut() {
-                    group.files.retain(|file| seen.insert(identity(&file.path)));
+                    group.files.retain(|file| {
+                        let id = identity(&file.path);
+                        let first = seen.insert(id.clone());
+                        own.insert(id) && (first || compares)
+                    });
                     if group.folder.is_none() {
                         group.total = group.files.len().try_into().unwrap_or(u32::MAX);
                     }

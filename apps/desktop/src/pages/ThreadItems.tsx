@@ -20,6 +20,7 @@ import { RenderFrame } from "@/components/render-frame";
 import { Markdown } from "@/components/markdown";
 import { ReplyChanges } from "./ReplyChanges";
 import { MediaGroups } from "@/components/media";
+import { PicturesContext, withoutDrawn } from "@/components/visual/pictures";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -348,8 +349,8 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
     case "agent":
       return (
         <Tappable {...swipe(item.text, item.at)} className="group/message flex max-w-3xl flex-col gap-3 text-[0.9375rem]" data-kind="agent" data-thread-entry="result" data-thread-at={item.at}>
-          {item.text && <Markdown text={item.text} />}
-          <MediaGroups groups={item.media} />
+          {item.text && <PicturesContext value={item.media.flatMap(({ files }) => files)}><Markdown text={item.text} /></PicturesContext>}
+          <MediaGroups groups={withoutDrawn(item.text, item.media)} />
           <ReplyChanges diffs={item.diffs} />
           {item.text && <MessageTools author="agent" text={item.text} at={item.at} className="-mt-2 -ml-1.5" />}
         </Tappable>
