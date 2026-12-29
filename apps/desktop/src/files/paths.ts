@@ -7,12 +7,16 @@ const PATH = /^((?:[A-Za-z]:[\\/]|\.{0,2}[\\/])?(?:[^\s:*?"<>|\\/]+[\\/])*[^\s:*
 export const slashes = (path: string) => path.replaceAll("\\", "/");
 
 export const isText = (path: string) => TEXT.has(/\.(\w+)$/.exec(path)?.[1]?.toLowerCase() ?? "");
+export const isPowerPoint = (path: string) => /\.pptx$/i.test(path);
+/** What opens beside the thread. A PowerPoint file opens as slides made from it. */
+export const opens = (path: string) => isText(path) || isPowerPoint(path);
+export const isSlides = (path: string) => /\.slides\.html?$/i.test(path);
 export const isMarkdown = (path: string) => /\.(md|markdown|mdx)$/i.test(path);
 
 /** The file that inline code names, with the line it points at. */
 export function namedFile(text: string): { path: string; line?: number } | null {
   const match = PATH.exec(text);
-  if (!match || !TEXT.has(match[2]!.toLowerCase())) return null;
+  if (!match || !opens(match[1]!)) return null;
   return { path: match[1]!, line: match[3] ? Number(match[3]) : undefined };
 }
 

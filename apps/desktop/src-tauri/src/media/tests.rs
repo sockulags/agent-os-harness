@@ -145,3 +145,25 @@ fn decodes_paths_and_ranges() {
     assert_eq!(range("bytes=5-99", 10), Some((5, 9)));
     assert_eq!(range("bytes=9-2", 10), None);
 }
+
+#[test]
+fn a_film_on_a_slide_plays_until_something_else_takes_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let film = dir.path().canonicalize().unwrap().join("demo.mp4");
+    std::fs::write(&film, b"0123456789").unwrap();
+    let allowed = Allowed::default();
+    let request = request(&encode(&film), Some("bytes=4-"));
+    assert_eq!(serve(&allowed, &request).status(), StatusCode::FORBIDDEN);
+    allowed.play(film.clone());
+    let part = serve(&allowed, &request);
+    assert_eq!(part.headers()[header::CONTENT_TYPE], "video/mp4");
+    assert_eq!(part.body(), b"456789");
+    assert!(allowed.check(film.to_str().unwrap()).is_err());
+    #[cfg(unix)]
+    {
+        let secret = dir.path().join("secret.txt");
+        std::fs::rename(&film, &secret).unwrap();
+        std::os::unix::fs::symlink(&secret, &film).unwrap();
+        assert_eq!(serve(&allowed, &request).status(), StatusCode::FORBIDDEN);
+    }
+}

@@ -1,19 +1,22 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { IconArrowDown, IconArrowUp, IconChevronDown, IconX } from "@tabler/icons-react";
+import { IconChevronDown, IconX } from "@tabler/icons-react";
 
 import type { Api } from "@/api";
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { refreshQueue } from "@/threadRefresh";
-import { message } from "@/lib/utils";
-import { flushFiles, openBuffer, type FileBuffer, type FilesApi } from "./buffer";
-import type { FileComment } from "./comments";
-import { CommentBox } from "./CommentBox";
-import { keepAll, undoAll } from "./editor";
+import { cn, message } from "@/lib/utils";
+import { useExport } from "@/slides/ExportMenu";
+import { lineStart, openBuffer, type FileBuffer, type FilesApi } from "./buffer";
+import { ChangeBar, SendComments } from "./ChangeBar";
 import { FilePicker } from "./FilePicker";
-import { commentMessage, reference } from "./message";
-import { findFile, inFolder } from "./paths";
+import { reference } from "./message";
+import { MissedNote, type Missed } from "@/slides/MissedNote";
+import { findFile, inFolder, isPowerPoint, isSlides } from "./paths";
+import { useBuffer, useSession } from "./session";
+
+const SlidesView = lazy(() => import("@/slides/SlidesView"));
+const ImportSlides = lazy(() => import("@/slides/ImportSlides"));
 
 export interface FilePaneProps {
   thread: string;
@@ -22,7 +25,7 @@ export interface FilePaneProps {
   onThreadChanged?: Api["onThreadChanged"];
   changed(): Promise<string[]>;
   /** What to open, or null to pick a file. */
-  target: { path: string; line?: number } | null;
+  target: { path: string; line?: number; shown?: string } | null;
   agents: string[];
   main: string;
   open(target: FilePaneProps["target"]): void;
@@ -37,7 +40,9 @@ export default function FilePane(props: FilePaneProps) {
   const { thread, folder, api, target, open, close, changed } = props;
   const [buffer, setBuffer] = useState<FileBuffer | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const path = target?.path;
+  const powerPoint = target && isPowerPoint(target.path) ? target.path : null;
+  const [missed, setMissed] = useState<Missed | null>(null);
+  const path = powerPoint ? undefined : target?.path;
   useEffect(() => {
     if (path === undefined) return;
     let here = true;
@@ -56,8 +61,12 @@ export default function FilePane(props: FilePaneProps) {
     });
     return () => { here = false; };
   }, [path, folder, thread, api]);
-  const shown = target ? buffer : null;
-  const name = shown?.path ?? path;
+  const shown = target && !powerPoint ? buffer : null;
+  const [source, setSource] = useState(false);
+  const [presenting, setPresenting] = useState(false);
+  const slides = shown && isSlides(shown.path);
+  const exported = useExport({ buffer: slides ? shown : null, thread, folder, api });
+  const name = shown?.path ?? target?.path;
   return (
     <aside aria-label="File" className="flex min-h-0 min-w-0 flex-col border-l border-foreground/8 bg-background @max-[56rem]:absolute @max-[56rem]:inset-0 @max-[56rem]:z-30 @min-[56rem]:w-[52%]">
       <header className="flex h-11 shrink-0 items-center gap-1 pr-2 pl-2 pointer-coarse:h-12">
@@ -68,83 +77,60 @@ export default function FilePane(props: FilePaneProps) {
           </Button>
         ) : <h3 className="px-2 text-sm font-medium">Files</h3>}
         {shown && <Saved buffer={shown} />}
-        <Button variant="ghost" size="sm" className="ml-auto size-7 shrink-0 p-0 text-muted-foreground pointer-coarse:size-10" aria-label="Close file" title="Close" onClick={close}><IconX className="size-4" /></Button>
+        <span className="ml-auto" />
+        {slides && !source && <Button size="xs" variant="secondary" className="shrink-0 pointer-coarse:h-10" onClick={() => setPresenting(true)}>Present</Button>}
+        {slides && exported.menu}
+        {slides && <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground pointer-coarse:h-10" onClick={() => setSource(!source)}>{source ? "Slides" : "HTML"}</Button>}
+        <Button variant="ghost" size="sm" className="size-7 shrink-0 p-0 text-muted-foreground pointer-coarse:size-10" aria-label="Close file" title="Close" onClick={close}><IconX className="size-4" /></Button>
       </header>
-      {target && error && <ErrorText className="px-4 py-2">{error}</ErrorText>}
+      {exported.result}
+      {target && !powerPoint && error && <ErrorText className="px-4 py-2">{error}</ErrorText>}
+      {shown && missed?.path === shown.path && <MissedNote list={missed.list} close={() => setMissed(null)} />}
       {!target ? <FilePicker list={() => api.list(thread)} changed={changed} pick={(path) => open({ path })} />
-        : shown && <Editor key={shown.path} {...props} buffer={shown} line={target.line} />}
+        : powerPoint ? (
+          <Suspense fallback={null}>
+            <ImportSlides key={powerPoint} thread={thread} path={powerPoint} shown={target?.shown} api={api} done={(path, missed) => { setMissed({ path, list: missed }); setSource(false); open({ path }); }} />
+          </Suspense>
+        ) : slides && !source ? (
+          <Suspense fallback={null}>
+            <SlidesView key={shown.path} {...props} buffer={shown} line={target.line} presenting={presenting} stop={() => setPresenting(false)} />
+          </Suspense>
+        ) : shown && <Editor key={shown.path} {...props} buffer={shown} line={target.line} />}
     </aside>
   );
 }
 
-const useBuffer = (buffer: FileBuffer) => useSyncExternalStore(buffer.subscribe, () => buffer.version);
-
 function Saved({ buffer }: { buffer: FileBuffer }) {
   useBuffer(buffer);
-  return <span role="status" className="shrink-0 text-[13px] text-muted-foreground">{buffer.unsaved ? buffer.error ? "Not saved" : "Saving…" : buffer.state.readOnly ? "Read only" : "Saved"}</span>;
+  const calm = !buffer.unsaved && !buffer.state.readOnly;
+  return <span role="status" className={cn("shrink-0 text-[13px] text-muted-foreground", calm && "max-[30rem]:sr-only")}>{buffer.unsaved ? buffer.error ? "Not saved" : "Saving…" : calm ? "Saved" : "Read only"}</span>;
 }
 
-function Editor({ buffer, line, thread, agents, main, onThreadChanged, send, attach }: FilePaneProps & { buffer: FileBuffer; line?: number }) {
-  useBuffer(buffer);
+function Editor(props: FilePaneProps & { buffer: FileBuffer; line?: number }) {
+  const { buffer, line, attach } = props;
+  const { problem, ready, box, begin, sendReady, settleAll } = useSession(buffer, props);
   const host = useRef<HTMLDivElement>(null);
-  const [fresh, setFresh] = useState<string>();
-  const [problem, setProblem] = useState<string | null>(null);
-  const ready = buffer.comments.filter((comment) => comment.state === "ready");
   const blocks = buffer.changes;
 
-  const start = useCallback(() => {
-    const { from, to } = buffer.state.selection.main;
-    if (from === to) return;
-    const id = crypto.randomUUID();
-    setFresh(id);
-    buffer.dispatch({
-      selection: { anchor: to },
-    });
-    buffer.comment((list) => [...list, { id, from, to, text: "", state: "draft" }]);
-  }, [buffer]);
   useLayoutEffect(() => {
-    buffer.actions = { start, attach: () => attach(reference(buffer.path, buffer.state.doc, buffer.state.selection.main)) };
-  }, [buffer, start, attach]);
+    buffer.actions = {
+      start: () => {
+        const { from, to } = buffer.state.selection.main;
+        if (from === to) return;
+        buffer.dispatch({ selection: { anchor: to } });
+        begin(from, to);
+      },
+      attach: () => attach(reference(buffer.path, buffer.state.doc, buffer.state.selection.main)),
+    };
+  });
   useLayoutEffect(() => buffer.show(host.current!), [buffer]);
   useEffect(() => {
     if (line === undefined) return;
-    const { doc } = buffer.state;
-    const at = doc.line(Math.max(1, Math.min(line, doc.lines))).from;
+    const at = lineStart(buffer, line);
     buffer.dispatch({ selection: { anchor: at } });
     buffer.reveal(at);
   }, [buffer, line]);
 
-  useEffect(() => {
-    const refresh = refreshQueue(() => buffer.reload(), () => undefined, () => undefined);
-    const stop = onThreadChanged?.((id) => { if (id === thread) refresh(); });
-    const leave = () => void buffer.flush();
-    window.addEventListener("focus", refresh);
-    window.addEventListener("blur", leave);
-    window.addEventListener("pagehide", leave);
-    return () => {
-      stop?.();
-      refresh.cancel();
-      window.removeEventListener("focus", refresh);
-      window.removeEventListener("blur", leave);
-      window.removeEventListener("pagehide", leave);
-    };
-  }, [buffer, thread, onThreadChanged]);
-
-  const mark = (ids: Set<string>, state: FileComment["state"]) => buffer.comment((list) => list.map((comment) => ids.has(comment.id) ? { ...comment, state } : comment));
-  const submit = async (list: FileComment[]) => {
-    const ids = new Set(list.map(({ id }) => id));
-    setProblem(null);
-    mark(ids, "sent");
-    try {
-      if (!await buffer.flush()) throw new Error("The file could not be saved, so nothing was sent.");
-      await flushFiles(thread);
-      const sent = buffer.comments.filter(({ id }) => ids.has(id));
-      if (!await send(commentMessage(buffer.path, buffer.state.doc, sent, agents, main))) throw new Error("The comment was not sent.");
-    } catch (reason) {
-      mark(ids, "ready");
-      setProblem(message(reason));
-    }
-  };
   const jump = (step: 1 | -1) => {
     const at = buffer.state.selection.main.head;
     const next = step === 1 ? blocks.find(({ fromB }) => fromB > at) ?? blocks[0] : blocks.filter(({ fromB }) => fromB < at).at(-1) ?? blocks.at(-1);
@@ -153,23 +139,9 @@ function Editor({ buffer, line, thread, agents, main, onThreadChanged, send, att
     buffer.dispatch({ selection: { anchor: to } });
     buffer.reveal(to);
   };
-  const act = (run: typeof keepAll) => {
-    if (buffer.view) run(buffer.view);
-    buffer.comment((list) => list.filter(({ state }) => state !== "sent"));
-  };
-  const small = "pointer-coarse:h-10";
-  const shown = problem ?? buffer.error;
   return <>
-    {shown && <ErrorText className="px-4 py-2">{shown}</ErrorText>}
-    {blocks.length > 0 && (
-      <div role="group" aria-label="Changes in the file" className="flex shrink-0 items-center gap-1 border-y border-foreground/8 py-1 pr-2 pl-4 text-[13px]">
-        <span className="mr-1">{blocks.length === 1 ? "1 change" : `${blocks.length} changes`}</span>
-        <Button size="xs" variant="ghost" className="pointer-coarse:size-10" aria-label="Previous change" title="Previous change" onClick={() => jump(-1)}><IconArrowUp /></Button>
-        <Button size="xs" variant="ghost" className="pointer-coarse:size-10" aria-label="Next change" title="Next change" onClick={() => jump(1)}><IconArrowDown /></Button>
-        <Button size="xs" variant="ghost" className={`ml-auto ${small}`} onClick={() => act(undoAll)}>Undo all</Button>
-        <Button size="xs" className={small} onClick={() => act(keepAll)}>Keep all</Button>
-      </div>
-    )}
+    {problem && <ErrorText className="px-4 py-2">{problem}</ErrorText>}
+    <ChangeBar count={blocks.length} jump={jump} settle={settleAll} />
     <div ref={host} className="min-h-0 flex-1 overflow-hidden" onKeyDown={(event) => {
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
         event.preventDefault();
@@ -178,19 +150,8 @@ function Editor({ buffer, line, thread, agents, main, onThreadChanged, send, att
     }} />
     {buffer.comments.map((comment) => {
       const node = buffer.nodes.get(comment.id);
-      const change = (next: Partial<FileComment>) => buffer.comment((list) => list.map((one) => one.id === comment.id ? { ...one, ...next } : one));
-      return node && createPortal(
-        <CommentBox comment={comment} several={ready.length > 0} fresh={fresh === comment.id}
-          write={(text) => change({ text })} send={() => { void submit([...ready, comment]); buffer.view?.focus(); }}
-          keep={() => { change({ state: "ready" }); buffer.view?.focus(); }}
-          edit={() => { setFresh(comment.id); change({ state: "draft" }); }}
-          remove={() => { buffer.comment((list) => list.filter(({ id }) => id !== comment.id)); buffer.view?.focus(); }} />,
-        node, comment.id);
+      return node && createPortal(box(comment), node, comment.id);
     })}
-    {ready.length > 0 && (
-      <footer className="flex shrink-0 items-center justify-end border-t border-foreground/8 px-3 py-2">
-        <Button size="sm" className={small} onClick={() => void submit(ready)}>{ready.length === 1 ? "Send 1 comment" : `Send ${ready.length} comments`}</Button>
-      </footer>
-    )}
+    <SendComments count={ready.length} send={sendReady} />
   </>;
 }

@@ -35,11 +35,15 @@ const PAGE_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline';
 
 /// These act on the computer's own screen or all of its data, or decide who may connect.
 const COMPUTER_ONLY: &[&str] = &[
+    "audience_follow",
+    "audience_say",
     "cancel_import",
     "check_backup",
     "choose_project",
+    "close_audience",
     "export_backup",
     "import_backup",
+    "open_audience",
     "open_backup",
     "open_logs",
     "open_media",
@@ -47,6 +51,8 @@ const COMPUTER_ONLY: &[&str] = &[
     "open_viewer",
     "open_web_link",
     "reveal_media",
+    "tell_audience",
+    "turn_audience",
     "viewer_annotation",
     "viewer_content",
     "window_shell",
@@ -237,7 +243,7 @@ async fn call(
         let reason = serde_json::json!("This works only on the computer.");
         return (StatusCode::UNPROCESSABLE_ENTITY, axum::Json(reason)).into_response();
     }
-    let input = if command == "save_attachment" {
+    let input = if matches!(command.as_str(), "save_attachment" | "add_thread_file") {
         let Some(name) = headers.get("name").cloned() else {
             return StatusCode::BAD_REQUEST.into_response();
         };

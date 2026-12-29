@@ -120,3 +120,97 @@ fn the_list_leaves_out_what_git_ignores_and_works_without_git() {
         [".gitignore", "docs/plan.md"]
     );
 }
+
+#[test]
+fn a_page_gets_the_pictures_in_the_folder_and_nothing_else() {
+    let folder = folder();
+    fs::write(folder.root.join("shop.PNG"), [1, 2, 3]).unwrap();
+    fs::write(folder.root.join("key.txt"), "secret").unwrap();
+    fs::write(folder.temp.path().join("outside.png"), [1]).unwrap();
+    let picture = |path| picture(&folder.store, &folder.id, path);
+    assert_eq!(picture("shop.PNG").unwrap(), "data:image/png;base64,AQID");
+    assert!(picture("key.txt").is_err());
+    assert!(picture("../outside.png").is_err());
+}
+
+#[test]
+fn only_film_and_sound_inside_the_folder_is_played() {
+    let folder = folder();
+    fs::write(folder.root.join("demo.MP4"), [1]).unwrap();
+    fs::write(folder.root.join("key.txt"), "secret").unwrap();
+    fs::write(folder.temp.path().join("outside.mp4"), [1]).unwrap();
+    let playable = |path| playable(&folder.store, &folder.id, path);
+    let root = folder.root.canonicalize().unwrap();
+    assert_eq!(playable("demo.MP4").unwrap(), root.join("demo.MP4"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(
+        folder.temp.path().join("outside.mp4"),
+        folder.root.join("link.mp4"),
+    )
+    .unwrap();
+    for path in ["key.txt", "../outside.mp4", "link.mp4", "none.mp4"] {
+        assert!(playable(path).is_err(), "{path}");
+    }
+}
+
+#[test]
+fn new_media_never_writes_over_a_file_or_leaves_the_folder() {
+    let folder = folder();
+    let add = |path| add_media(&folder.store, &folder.id, path, &[1, 2]);
+    assert_eq!(add("docs/media/shop.png").unwrap(), "docs/media/shop.png");
+    assert_eq!(add("docs/media/shop.png").unwrap(), "docs/media/shop-2.png");
+    assert_eq!(
+        fs::read(folder.root.join("docs/media/shop-2.png")).unwrap(),
+        [1, 2]
+    );
+    for path in [
+        "../out.png",
+        "/out.png",
+        ".git/out.png",
+        "run.sh",
+        "docs/plan.md",
+        "png",
+        "C:out.png",
+        "a\\out.png",
+    ] {
+        assert!(add(path).is_err(), "{path}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(folder.temp.path(), folder.root.join("away")).unwrap();
+        assert!(add("away/out.png").is_err());
+        assert!(!folder.temp.path().join("out.png").exists());
+    }
+}
+
+#[test]
+fn a_powerpoint_file_is_read_whole_and_nothing_else_is() {
+    let folder = folder();
+    fs::write(folder.root.join("talk.PPTX"), [1, 2, 3]).unwrap();
+    fs::write(folder.temp.path().join("outside.pptx"), [1]).unwrap();
+    let read = |path| presentation(&folder.store, &folder.id, path);
+    assert_eq!(read("talk.PPTX").unwrap(), "AQID");
+    assert!(read("docs/plan.md").is_err());
+    assert!(read("../outside.pptx").is_err());
+}
+
+#[test]
+fn new_slides_never_write_over_a_file_or_leave_the_folder() {
+    let folder = folder();
+    let create = |path, text| create_slides(&folder.store, &folder.id, path, text);
+    let path = "docs/new/talk.slides.html";
+    assert_eq!(create(path, "one").unwrap(), path);
+    assert!(create(path, "two").is_err());
+    assert_eq!(folder.read(path).unwrap().text, "one");
+    for path in [
+        "../talk.slides.html",
+        "/talk.slides.html",
+        ".git/talk.slides.html",
+        "docs/talk.html",
+        "C:talk.slides.html",
+    ] {
+        assert!(create(path, "").is_err(), "{path}");
+    }
+    let long = "a".repeat(MAX_BYTES as usize + 1);
+    assert!(create("long.slides.html", &long).is_err());
+}

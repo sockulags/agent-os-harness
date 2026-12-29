@@ -10,6 +10,8 @@ use sha2::{Digest, Sha256};
 use crate::ledger::ThreadStore;
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_PICTURE: u64 = 10 * 1024 * 1024;
+const MAX_PRESENTATION: u64 = 100 * 1024 * 1024;
 const MAX_FILES: usize = 20_000;
 
 fn folder(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
@@ -18,14 +20,19 @@ fn folder(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
     Ok(PathBuf::from(project))
 }
 
-fn root(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
+pub(crate) fn root(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
     folder(store, id)?
         .canonicalize()
         .map_err(|error| format!("The thread's folder cannot be opened: {error}"))
 }
 
-/// The file `path` names, and its path from the folder. Links that lead out of it are refused.
+/// The file `path` names, and its path from the folder. Links that lead out of it are refused. The
+/// user's saved slide styles are the only files elsewhere, and go by their whole path.
 fn locate(root: &Path, path: &str) -> Result<(PathBuf, String), String> {
+    let home = crate::paths::harness_home();
+    if let Some(style) = home.and_then(|home| crate::slide_style::named(&home, path)) {
+        return Ok((style, path.to_owned()));
+    }
     let file = root
         .join(path)
         .canonicalize()
@@ -57,7 +64,7 @@ fn stamp(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn open(file: &Path, path: String) -> Result<ThreadFile, String> {
+pub(crate) fn open(file: &Path, path: String) -> Result<ThreadFile, String> {
     let size = fs::metadata(file).map_err(|error| error.to_string())?.len();
     if size > MAX_BYTES {
         return Err("This file is larger than 2 MB. Open it in another app.".into());
@@ -71,8 +78,204 @@ fn open(file: &Path, path: String) -> Result<ThreadFile, String> {
 }
 
 pub fn read(store: &ThreadStore, id: &str, path: &str) -> Result<ThreadFile, String> {
-    let (file, inside) = locate(&root(store, id)?, path)?;
+    read_in(&root(store, id)?, path)
+}
+
+pub(crate) fn read_in(root: &Path, path: &str) -> Result<ThreadFile, String> {
+    let (file, inside) = locate(root, path)?;
     open(&file, inside)
+}
+
+/// A picture that a page in the folder uses, as an address that holds the picture itself.
+pub fn picture(store: &ThreadStore, id: &str, path: &str) -> Result<String, String> {
+    picture_in(&root(store, id)?, path)
+}
+
+pub(crate) fn picture_in(root: &Path, path: &str) -> Result<String, String> {
+    use base64::Engine;
+    let (file, inside) = locate(root, path)?;
+    let kind = match file
+        .extension()
+        .map(|kind| kind.to_string_lossy().to_lowercase())
+        .as_deref()
+    {
+        Some("png") => "png",
+        Some("jpg" | "jpeg") => "jpeg",
+        Some("gif") => "gif",
+        Some("webp") => "webp",
+        Some("avif") => "avif",
+        Some("svg") => "svg+xml",
+        _ => return Err(format!("{inside} is not a picture.")),
+    };
+    if fs::metadata(&file)
+        .map_err(|error| error.to_string())?
+        .len()
+        > MAX_PICTURE
+    {
+        return Err(format!("{inside} is larger than 10 MB."));
+    }
+    let bytes = fs::read(&file).map_err(|error| format!("Cannot read {inside}: {error}"))?;
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(format!("data:image/{kind};base64,{data}"))
+}
+
+/// Where a film or a sound in the folder lies, so that it can be played from there in parts.
+pub fn playable(store: &ThreadStore, id: &str, path: &str) -> Result<PathBuf, String> {
+    let (file, inside) = locate(&root(store, id)?, path)?;
+    let kind = file
+        .extension()
+        .map(|kind| kind.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if PLAYED.contains(&kind.as_str()) {
+        Ok(file)
+    } else {
+        Err(format!("{inside} is not a video or a sound."))
+    }
+}
+
+const PLAYED: &[&str] = &["mp4", "webm", "mov", "mp3", "wav", "m4a"];
+
+/// A PowerPoint file, as base64. What is in it is read in the front, which cannot run it.
+pub fn presentation(store: &ThreadStore, id: &str, path: &str) -> Result<String, String> {
+    use base64::Engine;
+    let (file, inside) = locate(&root(store, id)?, path)?;
+    if !inside.to_lowercase().ends_with(".pptx") {
+        return Err(format!("{inside} is not a PowerPoint file."));
+    }
+    let size = fs::metadata(&file)
+        .map_err(|error| error.to_string())?
+        .len();
+    if size > MAX_PRESENTATION {
+        return Err(format!("{inside} is larger than 100 MB."));
+    }
+    let bytes = fs::read(&file).map_err(|error| format!("Cannot read {inside}: {error}"))?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// Pictures, film, sound and exports. Never something that a program or an agent would run.
+const MEDIA: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "mp4", "webm", "mov", "mp3", "wav", "m4a",
+    "pdf", "pptx",
+];
+const MAX_MEDIA: usize = 100 * 1024 * 1024;
+
+/// Puts a new file in the folder and says what it came to be called. Nothing is written over:
+/// `shop.png` becomes `shop-2.png` when the first name is taken.
+pub fn add_media(
+    store: &ThreadStore,
+    id: &str,
+    path: &str,
+    bytes: &[u8],
+) -> Result<String, String> {
+    let new = NewFile::at(path)?;
+    if !MEDIA.contains(&new.kind.to_lowercase().as_str()) {
+        return Err(format!("A .{} file cannot be added here.", new.kind));
+    }
+    if bytes.len() > MAX_MEDIA {
+        return Err("The file is larger than 100 MB.".into());
+    }
+    let folder = new.folder(&root(store, id)?)?;
+    for count in 1..10_000 {
+        let name = if count == 1 {
+            format!("{}.{}", new.stem, new.kind)
+        } else {
+            format!("{}-{count}.{}", new.stem, new.kind)
+        };
+        if let Some(path) = new.write(&folder, &name, bytes)? {
+            return Ok(path);
+        }
+    }
+    Err(format!("{path} has too many copies already."))
+}
+
+/// Puts new slides in the folder. A file with that name already there stays as it is.
+pub fn create_slides(
+    store: &ThreadStore,
+    id: &str,
+    path: &str,
+    text: &str,
+) -> Result<String, String> {
+    let new = NewFile::at(path)?;
+    if !path.to_lowercase().ends_with(".slides.html") {
+        return Err(format!("{path} is not a slides file."));
+    }
+    if text.len() as u64 > MAX_BYTES {
+        return Err("The slides would be larger than 2 MB, so they were not saved.".into());
+    }
+    let folder = new.folder(&root(store, id)?)?;
+    new.write(
+        &folder,
+        &format!("{}.{}", new.stem, new.kind),
+        text.as_bytes(),
+    )?
+    .ok_or_else(|| format!("There is already a file named {path}."))
+}
+
+/// Where a file that does not exist yet goes in the thread's folder.
+struct NewFile<'a> {
+    path: &'a str,
+    parent: &'a Path,
+    stem: String,
+    kind: String,
+}
+
+impl<'a> NewFile<'a> {
+    fn at(path: &'a str) -> Result<Self, String> {
+        let wanted = Path::new(path);
+        let plain = wanted.components().all(
+            |part| matches!(part, Component::Normal(name) if !name.to_string_lossy().starts_with('.')),
+        );
+        let (Some(stem), Some(kind)) = (wanted.file_stem(), wanted.extension()) else {
+            return Err(format!("{path} has no file name."));
+        };
+        if !plain || path.contains([':', '\\']) {
+            return Err("This file is outside the thread's folder.".into());
+        }
+        Ok(Self {
+            path,
+            parent: wanted.parent().unwrap_or(Path::new("")),
+            stem: stem.to_string_lossy().into_owned(),
+            kind: kind.to_string_lossy().into_owned(),
+        })
+    }
+
+    fn failed(&self, error: std::io::Error) -> String {
+        format!("Cannot save {}: {error}", self.path)
+    }
+
+    /// A link on the way must not lead out of the folder, and the folders are made one by one.
+    fn folder(&self, root: &Path) -> Result<PathBuf, String> {
+        let mut folder = root.to_path_buf();
+        for part in self.parent.components() {
+            folder.push(part);
+            if !folder.exists() {
+                fs::create_dir(&folder).map_err(|error| self.failed(error))?;
+            }
+            let real = folder.canonicalize().map_err(|error| self.failed(error))?;
+            if !real.starts_with(root) {
+                return Err("This file is outside the thread's folder.".into());
+            }
+        }
+        Ok(folder)
+    }
+
+    /// The path the file got, or `None` when the name is taken.
+    fn write(&self, folder: &Path, name: &str, bytes: &[u8]) -> Result<Option<String>, String> {
+        use std::io::Write;
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(folder.join(name))
+        {
+            Ok(mut file) => {
+                file.write_all(bytes).map_err(|error| self.failed(error))?;
+                let path = self.parent.join(name);
+                Ok(Some(path.to_string_lossy().replace('\\', "/")))
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(None),
+            Err(error) => Err(self.failed(error)),
+        }
+    }
 }
 
 /// Writes `text` if the file still holds what `stamp` names.

@@ -116,7 +116,7 @@ impl SkillTools {
             }
             match name {
                 "list_skills" | "read_skill" => return true,
-                "write_skill" => return self.main,
+                "write_skill" | "save_slide_style" => return self.main,
                 _ => {}
             }
         }
@@ -176,6 +176,7 @@ impl SkillTools {
         items.push(json!({"name":"read_skill","description":description,"inputSchema":{"type":"object","properties":{"id":{"type":"string"},"file":{"type":"string"}},"required":["id"]}}));
         if self.main {
             items.push(json!({"name":"write_skill","description":"Create or revise a shared Harness skill as a draft for the user to review in Settings → Skills. Supply a complete SKILL.md with --- frontmatter containing name and description. Only a user /save-skill NAME command activates it immediately. Never include secrets or edit Harness state directly.","inputSchema":{"type":"object","properties":{"markdown":{"type":"string"}},"required":["markdown"]}}));
+            items.push(json!({"name":"save_slide_style","description":"Save the look of a slides file as a named style or template that the user can use for other presentations. Only when the user asks for it.","inputSchema":{"type":"object","properties":{"path":{"type":"string","description":"The .slides.html file in the project."},"name":{"type":"string"},"replace":{"type":"boolean","description":"True only when the user wants to replace the style of that name."}},"required":["path","name"]}}));
         }
         tools
     }
@@ -186,6 +187,8 @@ impl SkillTools {
             "read_skill" => self.read(args),
             "write_skill" if self.main => self.write(args),
             "write_skill" => Err("Only the main agent can propose a skill.".into()),
+            "save_slide_style" if self.main => self.save_style(args),
+            "save_slide_style" => Err("Only the main agent can save a style.".into()),
             _ if reserved(tool) => {
                 Err("This workflow tool is unavailable. Follow the user's request directly.".into())
             }
@@ -202,8 +205,27 @@ impl SkillTools {
             .find(args["id"].as_str().unwrap_or_default(), true)?;
         match args["file"].as_str() {
             None | Some("SKILL.md") => Ok(entry.markdown),
-            Some(file) => read_file(&entry.root.ok_or("This skill has no other files.")?, file),
+            Some(file) => match entry.root {
+                Some(root) => read_file(&root, file),
+                None => self.catalog.resource(&entry.info.name, file),
+            },
         }
+    }
+    fn save_style(&self, args: &Value) -> Result<String, String> {
+        let text = |name: &str| args[name].as_str().unwrap_or_default();
+        let project = self
+            .catalog
+            .project
+            .as_deref()
+            .ok_or("There is no folder.")?;
+        let root = project.canonicalize().map_err(|error| error.to_string())?;
+        let path = text("path").replace('\\', "/");
+        let replace = args["replace"].as_bool().unwrap_or(false);
+        crate::slide_style::save_from(&root, &self.catalog.home, &path, text("name"), replace)?;
+        Ok(format!(
+            "Saved as the style {}. The user finds it under Change style in the menu above a slide, and can ask for new slides in it by name.",
+            text("name")
+        ))
     }
     fn write(&self, args: &Value) -> Result<String, String> {
         let markdown = args["markdown"]

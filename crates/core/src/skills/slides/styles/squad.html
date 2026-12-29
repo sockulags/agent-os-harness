@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Squad</title>
+<style data-style="Squad">
+  :root {
+    --paper: #0c0a09; --ink: #fafaf9; --soft: #b0babc; --line: #353433; --card: #1b1918; --glow: #11302e;
+    --accent: #49d2c2; --on-accent: #051f1c;
+    --head: Outfit, system-ui, sans-serif; --body: Outfit, system-ui, sans-serif;
+    --series-1: #2bb3a5; --series-2: #6f8ff0; --series-3: #d08c22; --series-4: #d267a8; --series-5: #6da544;
+    --logo: none; --logo-dark: var(--logo);
+  }
+  body { margin: 0; }
+  section { box-sizing: border-box; position: relative; display: flex; flex-direction: column; width: 1280px; height: 720px; overflow: hidden; padding: 64px 80px 76px; background: radial-gradient(circle at 0% 0%, var(--glow) 0%, var(--paper) 58%); color: var(--ink); font: 28px/1.4 var(--body); }
+  h1, h2, h3, p, ul, ol, figure, blockquote { margin: 0; padding: 0; }
+  h1, h2, h3 { font-family: var(--head); font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+  h2 { max-width: 1000px; font-size: 54px; line-height: 1.1; }
+  h3 { font-size: 34px; line-height: 1.2; }
+  li { list-style: none; }
+  .lead, .note, li, p { text-wrap: pretty; }
+  b { font-weight: 600; }
+  .logo { position: absolute; right: 80px; bottom: 28px; width: 180px; height: 32px; background: var(--logo-dark) right center / contain no-repeat; }
+
+  .title { justify-content: flex-end; }
+  .title .kicker { position: absolute; left: 80px; top: 64px; padding: 8px 24px; border: 2px solid var(--line); border-radius: 30px; background: var(--card); color: var(--soft); font-size: 24px; }
+  .title h1 { max-width: 1080px; font-size: 124px; line-height: 1; letter-spacing: -0.035em; }
+  .title .lead { max-width: 800px; margin-top: 32px; color: var(--soft); font-size: 34px; line-height: 1.35; }
+
+  .chapter { justify-content: center; }
+  .chapter .kicker { width: 96px; height: 96px; margin-bottom: 40px; border-radius: 26px; background: var(--accent); color: var(--on-accent); font-size: 54px; font-weight: 600; line-height: 96px; text-align: center; }
+  .chapter h2 { font-size: 92px; line-height: 1.03; letter-spacing: -0.03em; }
+  .chapter .lead { margin-top: 28px; color: var(--soft); font-size: 34px; }
+
+  .statement { justify-content: center; }
+  .statement h2 { max-width: 1100px; font-size: 84px; line-height: 1.08; letter-spacing: -0.03em; }
+  .statement h2 b { color: var(--accent); }
+  .statement .note { max-width: 760px; margin-top: 44px; color: var(--soft); }
+
+  .points ul, .points ol { display: grid; margin: auto 0; border: 2px solid var(--line); border-radius: 28px; background: var(--card); counter-reset: point; }
+  .points li { position: relative; counter-increment: point; padding: 30px 40px 30px 104px; font-size: 32px; line-height: 1.3; }
+  .points li + li { border-top: 2px solid var(--line); }
+  .points li::before { content: ""; position: absolute; left: 46px; top: 44px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+  .points ol li::before { content: counter(point); left: 34px; top: 29px; width: 44px; height: 44px; border-radius: 12px; background: var(--line); font-size: 25px; line-height: 44px; text-align: center; }
+
+  .picture h2 { width: 420px; margin-top: auto; font-size: 50px; }
+  .picture > p { width: 400px; margin: 26px 0 auto; color: var(--soft); }
+  .picture figure { position: absolute; left: 560px; right: 48px; top: 48px; bottom: 48px; overflow: hidden; border-radius: 28px; background: var(--card); }
+  .picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .picture svg { display: block; position: absolute; width: 100%; height: 100%; }
+  .picture figcaption { position: absolute; left: 20px; bottom: 20px; padding: 6px 18px; border-radius: 22px; background: var(--paper); font-size: 20px; color: var(--soft); }
+  .picture .logo { left: 80px; right: auto; background-position: left center; }
+
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin: auto 0; }
+  .sides > div { padding: 40px 44px 44px; border: 2px solid var(--line); border-radius: 28px; background: var(--card); }
+  .sides h3 { margin-bottom: 22px; }
+  .sides > div:first-child { color: var(--soft); }
+  .sides > div:last-child { border-color: var(--accent); }
+  .sides > div:last-child h3 { color: var(--accent); }
+  .sides li { padding: 8px 0; }
+
+  .way { display: grid; margin: auto 0; }
+  .way li { position: relative; display: grid; grid-template-columns: 300px 1fr; gap: 32px; padding: 0 0 42px 64px; }
+  .way li:last-child { padding-bottom: 0; }
+  .way li::before { content: ""; position: absolute; left: 8px; top: 10px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); }
+  .way li:not(:last-child)::after { content: ""; position: absolute; left: 18px; top: 44px; bottom: 2px; width: 2px; background: var(--line); }
+  .way li:last-child h3 { color: var(--accent); }
+  .way p { padding-top: 2px; color: var(--soft); }
+
+  .figures { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: auto 0; }
+  .figures > div { padding: 12px 36px; border-left: 2px solid var(--line); }
+  .figures > div:first-child { padding-left: 0; border-left: 0; }
+  .figures b { display: block; font-size: 116px; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
+  .figures > div:first-child b { color: var(--accent); }
+  .figures p { margin-top: 26px; color: var(--soft); }
+  .figures:has(> :nth-child(4)) b { font-size: 80px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 27px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  th, td { padding: 13px 16px 13px 0; border-bottom: 2px solid var(--line); text-align: left; font-weight: 400; }
+  caption, tr:first-child th { text-align: left; color: var(--soft); font-size: 23px; }
+
+  .chart figure { flex: 1; min-height: 0; margin-top: 40px; }
+  .source { margin-top: 20px; font-size: 20px; color: var(--soft); }
+
+  .quote { justify-content: center; }
+  .quote blockquote { align-self: flex-end; max-width: 920px; padding: 48px 56px; border-radius: 44px 44px 12px 44px; background: var(--accent); color: var(--on-accent); font-size: 52px; line-height: 1.22; letter-spacing: -0.015em; }
+  .quote .by { align-self: flex-end; margin-top: 28px; color: var(--soft); }
+
+  .closing { justify-content: center; background: var(--accent); color: var(--on-accent); }
+  .closing h2 { max-width: 1100px; font-size: 104px; line-height: 1.02; letter-spacing: -0.035em; }
+  .closing .lead { max-width: 820px; margin-top: 32px; font-size: 34px; line-height: 1.35; }
+  .closing .logo { background-image: var(--logo); }
+</style>
+</head>
+<body data-transition="fade">
+
+<section class="title">
+  <p class="kicker">Occasion, date</p>
+  <h1>Squad</h1>
+  <p class="lead">Calm and dark, with one light color.</p>
+  <i class="logo"></i>
+</section>
+
+<section class="chapter">
+  <p class="kicker">1</p>
+  <h2>A new part begins here</h2>
+  <p class="lead">One line on what it answers.</p>
+  <i class="logo"></i>
+</section>
+
+<section class="statement">
+  <h2>One sentence that people <b>remember</b> when they have left the room.</h2>
+  <p class="note">What makes it true, in a line or two.</p>
+  <i class="logo"></i>
+</section>
+
+<section class="points">
+  <h2>The heading says what the points add up to</h2>
+  <ul>
+    <li>Each point is short enough to be read at a glance.</li>
+    <li>Three or four are plenty. The rest is said aloud.</li>
+    <li>A point that needs a paragraph gets its own slide.</li>
+  </ul>
+  <i class="logo"></i>
+</section>
+
+<section class="picture">
+  <h2>A picture carries the slide</h2>
+  <p>Two sentences beside it say what to look for. More belongs in what you say.</p>
+  <figure>
+    <img alt="Example picture" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 600' preserveAspectRatio='xMidYMid slice'%3E%3Cpath fill='%231d3b3a' d='M0 0h800v600H0z'/%3E%3Ccircle fill='%2349d2c2' cx='560' cy='210' r='90'/%3E%3Cpath fill='%23163031' d='M0 420l210-170 170 150 150-110 270 190v120H0z'/%3E%3Cpath fill='%230f2022' d='M0 500l260-90 300 110 240-60v140H0z'/%3E%3C/svg%3E">
+    <figcaption>Where and when it was taken</figcaption>
+  </figure>
+  <i class="logo"></i>
+</section>
+
+<section class="compare">
+  <h2>Two ways, and the one we choose</h2>
+  <div class="sides">
+    <div>
+      <h3>As it is today</h3>
+      <ul>
+        <li>What it costs us</li>
+        <li>What keeps working</li>
+        <li>What wears out</li>
+      </ul>
+    </div>
+    <div>
+      <h3>As we want it</h3>
+      <ul>
+        <li>What becomes simpler</li>
+        <li>What we give up</li>
+        <li>What it asks of us</li>
+      </ul>
+    </div>
+  </div>
+  <i class="logo"></i>
+</section>
+
+<section class="steps">
+  <h2>From here to there, one step after another</h2>
+  <ol class="way">
+    <li><h3>First</h3><p>What happens, in one or two short lines.</p></li>
+    <li><h3>Then</h3><p>Three to five steps fit. Time goes in the name.</p></li>
+    <li><h3>After that</h3><p>What has to be ready by now.</p></li>
+    <li><h3>At last</h3><p>Where the way leads.</p></li>
+  </ol>
+  <i class="logo"></i>
+</section>
+
+<section class="numbers">
+  <h2>Up to four numbers, and what they mean</h2>
+  <div class="figures">
+    <div><b>62%</b><p>An example of a share</p></div>
+    <div><b>1,480</b><p>An example of an amount</p></div>
+    <div><b>9 days</b><p>An example of a time</p></div>
+  </div>
+  <i class="logo"></i>
+</section>
+
+<section class="chart">
+  <h2>The heading says what the chart shows</h2>
+  <figure data-chart="column" data-unit="%" data-mark="Friday">
+    <table>
+      <tr><th></th><th>Share</th></tr>
+      <tr><th>Monday</th><td>11</td></tr>
+      <tr><th>Tuesday</th><td>14</td></tr>
+      <tr><th>Wednesday</th><td>16</td></tr>
+      <tr><th>Thursday</th><td>22</td></tr>
+      <tr><th>Friday</th><td>37</td></tr>
+    </table>
+  </figure>
+  <p class="source">Example numbers. Say here where they come from.</p>
+  <i class="logo"></i>
+</section>
+
+<section class="quote">
+  <blockquote>Someone’s own words, kept short, so that their voice is heard in the room.</blockquote>
+  <p class="by">Name, who they are</p>
+  <i class="logo"></i>
+</section>
+
+<section class="closing">
+  <h2>What happens next</h2>
+  <p class="lead">Who does what, and by when.</p>
+  <i class="logo"></i>
+</section>
+
+</body>
+</html>

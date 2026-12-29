@@ -90,6 +90,68 @@ Text files up to 2 MB inside the thread's folder can be opened. A file that mixe
 line endings opens for reading only. To turn a Markdown file into a Word document or the other way
 round, ask the agent.
 
+### Slides
+
+Ask for a presentation. The built-in `slides` skill writes it as one HTML file in the project whose
+name ends in `.slides.html`. Each `<section>` is a slide of 1280 by 720 pixels. Click the file to see
+its slides beside the conversation, one at a time. Go through them with the arrows above the slide or
+the arrow keys. Any browser opens the file too.
+
+Edit them by hand:
+
+- **Change text.** Double-click it, or click it and choose **Edit text**. `Enter` is done and `Esc`
+  leaves it as it was. Only the words you change differ in the file.
+- **Move and size.** Click something and drag it, or pull its handles. It snaps to what is around it,
+  and `Alt` lets it go free. The arrow keys move it, further with `Shift`, and size it with `Ctrl`.
+  `Delete` removes it and `Ctrl+D` makes a copy. **Reset position** in its **⋯** menu puts it back.
+- **Add pictures, video and sound.** Paste them, drop them on the slide or use the picture button.
+  They are saved in a folder beside the slides, up to 100 MB each. **Replace** puts another file in the
+  same place. Video and sound start with their slide when you present, and a click stops them. Video is
+  silent until you choose **Play with sound**.
+- **Change the numbers of a chart.** Double-click it, or choose **Edit numbers**. You can paste cells
+  from Excel, Google Sheets or a CSV file. In the file, a chart is a table.
+- **Change the look.** New slides look like Squad itself. When a presentation looks the way you want,
+  choose **Save as style** in the slide's **⋯** menu, or ask the agent to save it as a template. Then ask
+  for new slides in that style by name, in any project. To have it every time, say so in your
+  preferences. **Change style** shows your slides in the styles you have, where you also edit, rename and
+  remove them.
+- **Arrange slides.** Press `O` to see them all. Click one to go to it, or drag it to another place. On
+  a phone, hold it first. The **⋯** menu moves, duplicates and removes a slide. `Ctrl+Z` takes it back.
+
+Work on them with agents:
+
+- **Comment and name someone.** Click anything on a slide and choose **Comment** or **Add to
+  message**. It works as in other files, and the agent is told which slide and lines you mean.
+- **See what changed.** A slide that an agent has changed says so. **Show before** shows how it was,
+  and **Keep** or **Undo** settles that slide. Changes to the shared design stand at the top.
+- **Motion.** Ask the agent for transitions between slides, for things that come one click at a time,
+  or for something that glides from one slide to the next. It plays when you present, and slides stand
+  still while you edit. If your system asks for less motion, slides change at once.
+- **HTML** shows the file as text.
+
+Present:
+
+- **Present** shows the slides over the whole screen, from the one you are on. Use the arrow keys,
+  space, a click or a swipe, and `Esc` to stop. `B` makes the screen black, a number and `Enter` goes to
+  that slide, and `O` shows them all.
+- **Notes** stand under each slide. Write what you want to say, or ask the agent for it.
+- **Speaker view.** With two screens, the audience sees the slide and you see your notes, the next
+  slide and the time. **Swap screens** changes which is which. With one screen, press `S`.
+
+Take them elsewhere:
+
+- **Export** saves the slides as PowerPoint beside them, or opens the print window, where you save them as
+  PDF with one page for each slide. In PowerPoint, text and tables can be
+  changed, and transitions, clicks, notes, video and sound come along. Charts and what PowerPoint cannot
+  draw become pictures. The letters look right on computers that have the same fonts. Squad's own typeface becomes one that
+  comes with the system.
+- **Open a PowerPoint file.** Click it, or find it with `Ctrl+P`, and choose **Open as slides**. The
+  slides are saved in a new file beside it, and the PowerPoint file stays as it is. You are told what
+  could not come along.
+
+A slide runs no scripts and loads nothing from the internet. Its pictures are files in the thread's
+folder, up to 10 MB each.
+
 ## Asking for a page or diagram
 
 Ask for a diagram or interactive explanation. The built-in `present` skill guides

@@ -9,6 +9,7 @@ import { defineConfig } from "vitest/config";
 const previewAssets = [
   "CHANGELOG.md", "crates/core/src/render.css",
   "crates/core/src/skills/present/SKILL.md", "crates/core/src/skills/proof/SKILL.md",
+  "crates/core/src/skills/slides/styles/squad.html",
 ].flatMap((asset) => {
   const file = fileURLToPath(new URL("../../" + asset, import.meta.url));
   return [file, file + "?raw"];

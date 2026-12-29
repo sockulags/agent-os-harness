@@ -24,3 +24,12 @@ pub enum FileSave {
         file: ThreadFile,
     },
 }
+
+/// A look for slides that the user saved: a deck of its own, by its whole path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SlideStyle {
+    pub name: String,
+    pub path: String,
+    pub text: String,
+}

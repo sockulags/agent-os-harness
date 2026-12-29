@@ -27,6 +27,8 @@ pub struct Allowed {
     /// have a thread open.
     views: Mutex<Vec<(String, HashSet<PathBuf>)>>,
     attached: Mutex<HashSet<PathBuf>>,
+    /// Film and sound on slides. These can be played, and not opened in other apps.
+    played: Mutex<HashSet<PathBuf>>,
 }
 
 impl Allowed {
@@ -48,6 +50,28 @@ impl Allowed {
         }
     }
 
+    pub(crate) fn play(&self, path: PathBuf) {
+        self.played
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(path);
+    }
+
+    /// What the window for the audience may read: the films and sounds of the slides, and no more.
+    pub(crate) fn only_played(&self) -> Self {
+        let only = Self::default();
+        let played = self
+            .played
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        only.played
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone_from(&played);
+        drop(played);
+        only
+    }
+
     fn playable(&self, path: &str) -> Result<PathBuf, String> {
         self.check(path).or_else(|error| {
             let path = PathBuf::from(path);
@@ -55,7 +79,14 @@ impl Allowed {
                 .proof
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if current.1.contains(&path) && path.canonicalize().ok().as_ref() == Some(&path) {
+            let played = self
+                .played
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // Something else may lie there by now, such as a link that leads away.
+            if (current.1.contains(&path) || played.contains(&path))
+                && path.canonicalize().ok().as_ref() == Some(&path)
+            {
                 return Ok(path);
             }
             self.review_playable(&path).ok_or(error)
@@ -134,7 +165,7 @@ impl Allowed {
 }
 
 /// `%43%3A%5Ca.png` reads as `C:\a.png`.
-fn percent_decode(text: &str) -> Option<String> {
+pub(crate) fn percent_decode(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;

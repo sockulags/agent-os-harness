@@ -14,7 +14,7 @@ import type { ProjectIssue } from "./contracts/ProjectIssue";
 import type { ReviewedPull } from "./contracts/ReviewedPull";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { SpeechEvent } from "./contracts/SpeechEvent";
-import type { SpeechApi } from "./pages/listening";
+import type { SpeechApi } from "./pages/listening"; import { styleCalls } from "./slides/styleCalls";
 import type { PairingCode } from "./contracts/PairingCode";
 import type { RemoteStatus } from "./contracts/RemoteStatus";
 import { type Host, tauriHost } from "./host";
@@ -300,7 +300,7 @@ export interface PhoneAccess {
 type Reader = ReturnType<typeof threadReader>;
 
 export const createApi = (
-  { call, upload, listenTo, source }: Host,
+  { call, upload, put, listenTo, source }: Host,
   readThread: Reader = threadReader((id, previous, history) => call("thread_view", { id, previous, history })),
 ): Api => ({
   appVersion: () => call<string>("app_version"),
@@ -401,7 +401,8 @@ export const createApi = (
   files: {
     list: (id) => call("thread_files", { id }),
     read: (id, path) => call("read_thread_file", { id, path }),
-    save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }),
+    picture: (id, path) => call("thread_picture", { id, path }), put, play: async (id, path) => source(await call<string>("thread_media", { id, path }), "media"),
+    presentation: (id, path) => call("thread_presentation", { id, path }), createSlides: (id, path, text) => call("create_thread_slides", { id, path, text }), save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }), ...styleCalls(call),
   },
   filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),
   keepSeen: (id, base, path, stamp) => call<void>("keep_seen", { id, base, path, stamp }),

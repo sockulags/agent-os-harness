@@ -9,6 +9,15 @@ What changed for the person using Squad, newest first. The app shows this file u
 - Mark text in a file and choose **Comment** to say what should change. Send one comment at once, or collect several and send them together.
 - Type `@` in a comment or a message to name an agent or a file. Work for `@Codex` goes to Codex.
 - What an agent changes in an open file shows in place, also while you are writing. Keep or undo each change, or all of them.
+- Edit a presentation beside the conversation. Ask for slides and click the file. Click anything on a slide to comment on it, double-click text to change it, and choose **Present** to show the slides over the whole screen. What an agent changes shows on its slide, with a look at how it was before.
+- Slides can fade, push or glide into the next one, and bring things in one click at a time. Ask the agent for it.
+- Move and size what is on a slide with the mouse, a finger or the arrow keys. Paste or drop pictures, video and sound where you want them.
+- Charts on slides are made from numbers. Double-click one to change them, or paste cells from a spreadsheet.
+- New slides look like Squad itself. Save a presentation as a style with a name, or ask the agent to, and use it for other slides in any project. See your slides in another style before you choose it.
+- Write notes under each slide and see them in speaker view, with the next slide and the time, while the audience sees the slide.
+- Press `O` to see all slides and drag them into another order.
+- Export slides to PowerPoint, with text you can still change, or to PDF.
+- Open a PowerPoint file as slides beside the conversation. The PowerPoint file stays as it is.
 
 ## 0.23.0 · 2026-12-29
 
