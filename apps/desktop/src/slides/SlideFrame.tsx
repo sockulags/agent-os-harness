@@ -22,6 +22,8 @@ interface Props {
   className?: string;
   /** When presenting: how many clicks have brought something onto the slide. */
   step?: number;
+  /** Shows the step as it ends, without the way there. */
+  still?: boolean;
   /** The slide is drawn, before it is seen. */
   onDrawn?(slide: HTMLElement): void;
   /** Without these the slide is only a picture. */
@@ -35,7 +37,7 @@ interface Props {
 }
 
 /** One slide at its own size, scaled to the room there is. Nothing in it runs. */
-export function SlideFrame({ deck, index, picture, className, step, onDrawn, picked, noted, pick, edit, onKey, onOverflow, ref }: Props) {
+export function SlideFrame({ deck, index, picture, className, step, still = false, onDrawn, picked, noted, pick, edit, onKey, onOverflow, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const drawn = useRef<{ slide: Slide; node: HTMLElement } | null>(null);
@@ -68,14 +70,14 @@ export function SlideFrame({ deck, index, picture, className, step, onDrawn, pic
     done.current = what;
     const node = drawSlide(page, deck, index, picture, step === undefined ? "" : PRESENTED);
     drawn.current = node && { slide, node };
-    if (step === undefined) standStill(page);
-    else if (node) showSteps(node, step, false);
+    if (step !== undefined && node) showSteps(node, step, false);
+    if (step === undefined || still) standStill(page);
     if (node) onDrawn?.(node);
     if (node) onOverflow?.(node.scrollHeight > HEIGHT + 2 || node.scrollWidth > WIDTH + 2);
   });
   useLayoutEffect(() => { draw(); }, [look, again]);
 
-  useLayoutEffect(() => { if (step !== undefined && drawn.current) showSteps(drawn.current.node, step, true); }, [step]);
+  useLayoutEffect(() => { if (step !== undefined && drawn.current) showSteps(drawn.current.node, step, !still); }, [step, still]);
 
   const at = (place: number) => drawn.current?.node.closest(`[${PLACE}="${place}"]`) ?? drawn.current?.node.querySelector(`[${PLACE}="${place}"]`) ?? null;
   const show = (name: string, places: number[]) => {

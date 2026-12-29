@@ -160,22 +160,28 @@ pub fn viewer_annotation(
 }
 
 // The child shell displays a selection. It has no thread, agent or settings controls.
+fn allowed(label: &str, command: &str) -> bool {
+    match label {
+        "main" => !crate::audience::allowed(command),
+        crate::audience::LABEL => crate::audience::allowed(command),
+        _ => matches!(
+            command,
+            "viewer_content"
+                | "open_viewer"
+                | "theme_override"
+                | "preview_html"
+                | "reveal_media"
+                | "save_attachment"
+                | "viewer_annotation"
+        ),
+    }
+}
+
 pub fn restrict<R: Runtime>(
     handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     move |invoke| {
-        if invoke.message.webview().label() != "main"
-            && !matches!(
-                invoke.message.command(),
-                "viewer_content"
-                    | "open_viewer"
-                    | "theme_override"
-                    | "preview_html"
-                    | "reveal_media"
-                    | "save_attachment"
-                    | "viewer_annotation"
-            )
-        {
+        if !allowed(invoke.message.webview().label(), invoke.message.command()) {
             invoke.resolver.reject("Unavailable in this viewer.");
             return true;
         }
@@ -211,6 +217,17 @@ mod tests {
             table_rows: 50,
             content,
         }
+    }
+
+    #[test]
+    fn each_window_only_gets_its_own_commands() {
+        assert!(allowed("main", "send_message") && allowed("main", "tell_audience"));
+        assert!(!allowed("main", "audience_say"));
+        assert!(allowed("viewer-1", "viewer_content"));
+        assert!(!allowed("viewer-1", "send_message") && !allowed("viewer-1", "audience_follow"));
+        assert!(!allowed("viewer-1", "tell_audience") && !allowed("viewer-1", "open_audience"));
+        assert!(allowed("audience", "audience_follow"));
+        assert!(!allowed("audience", "viewer_content") && !allowed("audience", "tell_audience"));
     }
 
     #[test]

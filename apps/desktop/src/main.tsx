@@ -6,7 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { type Api, tauriApi } from "./api";
-import { inTauri } from "./host";
+import { forAudience, inTauri } from "./host";
 import type { ViewerRequest } from "./contracts/ViewerRequest";
 import { App } from "./App";
 import { settingsSection } from "./components/settings-dialog";
@@ -27,6 +27,7 @@ function initialPage(last: string) {
 }
 
 async function start() {
+  if (forAudience()) return (await import("./slides/Audience")).start(document.getElementById("root")!);
   let api: Api = tauriApi;
   if (!inTauri() && import.meta.env.DEV) {
     // Browser preview during development only: sample data instead of the Rust core.

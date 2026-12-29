@@ -16,6 +16,13 @@ export function inTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+/** This window shows slides on a second screen and nothing else. The app names it, or the page that opened it. */
+export function forAudience(): boolean {
+  if (!inTauri()) return new URLSearchParams(window.location.search).has("audience");
+  const { metadata } = (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__ ?? {};
+  return metadata?.currentWindow?.label === "audience";
+}
+
 let noted = "";
 /** The page says it in plain words, so what the system said goes to the log. A page that asks again and again notes it once. */
 function keep(command: string, failure: unknown): never {

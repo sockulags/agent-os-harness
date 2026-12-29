@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 mod agent_os;
+mod audience;
 mod automations;
 mod backup;
 mod checkpoints;
@@ -58,8 +59,8 @@ pub use servers::{ApprovedServers, ExtraMcpServer, McpTarget};
 pub use threads::{FollowUp, ThreadsSettings};
 pub use window::{WindowMaterial, WindowSettings, WindowShell};
 pub use {
-    agent_os::*, automations::*, backup::*, checkpoints::*, composer::*, folders::*, gate::*,
-    history::*, media::*, pickers::*, probe::*, project_context::*, project_git::*,
+    agent_os::*, audience::*, automations::*, backup::*, checkpoints::*, composer::*, folders::*,
+    gate::*, history::*, media::*, pickers::*, probe::*, project_context::*, project_git::*,
     project_memory::*, projects::*, provider::*, questions::*, remote::*, resources::*, review::*,
     run_decision::*, run_record::*, settings::*, settings_change::*, sidebar::*, skills::*,
     storage::*, tasks::*, think::*, thread_files::*, thread_item::*, thread_list::*,
