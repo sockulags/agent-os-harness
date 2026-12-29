@@ -120,7 +120,11 @@ export default function SlidesView(props: Props) {
     if (touched[0] !== undefined && !touched.includes(shown) && !scroller.current?.contains(document.activeElement)) setAt(touched[0]);
   });
   useEffect(() => { if (changed) showFirst(); }, [changed]);
-  useEffect(() => { if (!all) stay(); }, [all]);
+  useEffect(() => {
+    // Slides can come up behind an open window, which keeps the keyboard.
+    const window = document.activeElement?.closest("[role=dialog]");
+    if (!all && (!window || window.contains(scroller.current))) stay();
+  }, [all]);
   const jump = (step: 1 | -1) => {
     const next = step === 1 ? touched.find((index) => index > shown) ?? touched[0] : touched.filter((index) => index < shown).at(-1) ?? touched.at(-1);
     if (next !== undefined) go(next);
