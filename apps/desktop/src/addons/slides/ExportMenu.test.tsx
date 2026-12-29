@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { MediaContext, type MediaActions } from "../../components/media";
 import { forgetFiles } from "../../files/buffer";
@@ -31,6 +31,8 @@ async function setup(folder: string, more: object = {}) {
   return { files, media, choose };
 }
 
+// The view loads on its first use, and on a busy computer that takes longer than a test waits.
+beforeAll(() => import("./SlidesFile"));
 beforeEach(() => { localStorage.clear(); forgetFiles(); exported.missing = []; exported.fails = false; });
 afterEach(cleanup);
 
