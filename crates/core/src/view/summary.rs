@@ -32,9 +32,8 @@ fn said(tool: &str) -> Option<(&'static str, &'static str)> {
         ),
         "change_setting" => ("changed 1 setting", "changed # settings"),
         "read_skill" => ("read 1 skill", "read # skills"),
-        "save_slide_style" => ("saved 1 slide style", "saved # slide styles"),
         "write_skill" => ("wrote 1 skill", "wrote # skills"),
-        _ => return None,
+        _ => return crate::addons::said(tool),
     })
 }
 

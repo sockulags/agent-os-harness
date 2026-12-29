@@ -1,4 +1,5 @@
 //! Portable skill catalog. Reading metadata never installs software, fetches Git or runs a hook.
+use crate::addons;
 use harness_contracts::{SkillChange, SkillInfo, SkillRepo};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,24 +12,17 @@ mod tests;
 pub(crate) mod tools;
 pub(crate) mod transfer;
 const PRESENT: &str = include_str!("skills/present/SKILL.md");
-const BUILT_IN: [(&str, &str); 3] = [
+const BASE: [(&str, &str); 2] = [
     ("present", PRESENT),
     ("proof", include_str!("skills/proof/SKILL.md")),
-    ("slides", include_str!("skills/slides/SKILL.md")),
 ];
-/// Files beside a built-in skill's instructions, read only when they are needed.
-const RESOURCES: [(&str, &str, &str); 2] = [
-    (
-        "slides",
-        "charts.md",
-        include_str!("skills/slides/charts.md"),
-    ),
-    (
-        "slides",
-        "styles/squad.html",
-        include_str!("skills/slides/styles/squad.html"),
-    ),
-];
+
+/// Every skill that comes with Squad, also those of add-ons that are off.
+fn built_in() -> impl Iterator<Item = (&'static str, &'static str)> {
+    BASE.into_iter()
+        .chain(addons::ALL.iter().map(|addon| addon.skill))
+}
+
 const LIMIT: usize = 64 * 1024;
 static WRITE: Mutex<()> = Mutex::new(());
 
@@ -163,10 +157,10 @@ impl Library {
         let (name, _) = parse(&version.markdown)?;
         let versions = self.versions.entry(name.clone()).or_default();
         if versions.is_empty()
-            && let Some((_, original)) = BUILT_IN.iter().find(|(built_in, _)| *built_in == name)
+            && let Some((_, original)) = built_in().find(|(known, _)| *known == name)
         {
             versions.push(Version {
-                markdown: (*original).into(),
+                markdown: original.into(),
                 github: None,
                 directory: None,
             })
@@ -214,6 +208,8 @@ impl Catalog {
     fn entries(&self) -> Result<Vec<Entry>, String> {
         let lib = Library::load(&self.home)?;
         let mut entries = Vec::new();
+        let off = addons::off(&self.home);
+        let hidden = |name: &str| off.iter().any(|addon| addon.skill.0 == name);
         let mut add = |id: String,
                        source: &str,
                        markdown: String,
@@ -240,8 +236,8 @@ impl Catalog {
                 root,
             });
         };
-        for (name, text) in BUILT_IN {
-            if lib.versions.contains_key(name) {
+        for (name, text) in built_in() {
+            if lib.versions.contains_key(name) || hidden(name) {
                 continue;
             }
             add(
@@ -256,6 +252,10 @@ impl Catalog {
         }
         for (name, versions) in &lib.versions {
             if let Some(last) = versions.last() {
+                // One from GitHub is the user's own, whatever its name.
+                if last.github.is_none() && hidden(name) {
+                    continue;
+                }
                 let source = if last.github.is_some() {
                     "GitHub"
                 } else {
@@ -343,14 +343,11 @@ impl Catalog {
     }
 
     fn resource(&self, skill: &str, file: &str) -> Result<String, String> {
-        if skill == "slides" && (file == "style" || file.starts_with("style/")) {
-            return crate::slide_style::for_agent(&self.home, file.strip_prefix("style/"));
-        }
-        RESOURCES
+        addons::ALL
             .iter()
-            .find(|(name, path, _)| *name == skill && *path == file)
-            .map(|(_, _, text)| (*text).to_owned())
-            .ok_or("This skill has no such file.".into())
+            .find(|addon| addon.skill.0 == skill)
+            .and_then(|addon| (addon.resource)(&self.home, file))
+            .unwrap_or_else(|| Err("This skill has no such file.".into()))
     }
 
     pub fn inspect(&self, id: &str, version: Option<u32>) -> Result<String, String> {
@@ -381,7 +378,7 @@ impl Catalog {
             self.update(|lib| {
                 for version in incoming {
                     let (name, _) = parse(&version.markdown)?;
-                    if BUILT_IN.iter().any(|(built_in, _)| *built_in == name)
+                    if built_in().any(|(known, _)| known == name)
                         || lib
                             .versions
                             .get(&name)

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AddonList } from "@/addons/AddonsPage";
 import type { MainAgentChoice } from "@/contracts/MainAgentChoice";
 import type { Trust } from "@/contracts/Trust";
 import type { useProviders } from "@/useProviders";
@@ -64,7 +65,14 @@ export function FirstRun({ connection, choice, trust, folder, drafting, onOpenPr
           </p>
         </div>
       </div>
-      <h2 className="font-semibold">3. {drafting ? "Review your message and select the send button" : "Write your first task or start from an idea"}</h2>
+      <div className="flex flex-col gap-3 rounded-2xl border bg-background/60 p-4">
+        <div>
+          <h2 className="font-semibold">3. Choose what you use Squad for</h2>
+          <p className="mt-1 text-muted-foreground">Work with code is always there. You can change this later under Settings → Add-ons.</p>
+        </div>
+        <AddonList />
+      </div>
+      <h2 className="font-semibold">4. {drafting ? "Review your message and select the send button" : "Write your first task or start from an idea"}</h2>
       {!drafting && <ul className="flex flex-col gap-2">
         {EXAMPLES.map((text) => (
           <li key={text}>

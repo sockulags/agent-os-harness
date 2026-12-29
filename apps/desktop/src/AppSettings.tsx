@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { AddonsPage } from "./addons/AddonsPage";
+import { useAddons } from "./addons/useAddons";
 import type { Api } from "./api";
 import { ErrorBoundary } from "./components/error-boundary";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
@@ -47,6 +49,7 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
   const [fields, setFields] = useState<SettingField[]>([]);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const { refresh: refreshAddons } = useAddons();
   const { resources, samples, sampleResources } = useResources(api, section === "activity", setError);
   const onSettings = section === "settings" || section === "permissions";
   // Without the allowed values the page still works, with every setting as text.
@@ -102,6 +105,7 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
         {section === "system" && (api.storage ? <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread}>{backup}</StoragePage> : backup)}
         {section === "phone" && api.phone && <PhonePage phone={api.phone} />}
         {section === "notifications" && api.push && <NotificationsPage push={api.push} />}
+        {section === "addons" && <AddonsPage />}
         {section === "skills" && <SkillsPage library={skills} onRun={async text => {
           const started = visit.current;
           const id = await api.startThread(skills.provider, skills.project, text, { trust: "ask", model: null, thoughtLevel: null });
@@ -139,7 +143,7 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
             onUndo={(change) => {
               setError(null);
               api.undoSettingChange(change).then(
-                loadSettings,
+                () => { refreshAddons?.(); return loadSettings(); },
                 (failure: unknown) => setError(message(failure)),
               );
             }}

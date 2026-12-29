@@ -13,6 +13,12 @@ interface Source { speech: SpeechApi; language: string; words(): string[] }
 /** The speech engine for the message fields, or null while dictation is off in Settings. */
 export const DictationSource = createContext<Source | null>(null);
 
+/** Names the engine should spell right. */
+export const namesToSpell = (folders: string[], skills: { name: string }[], threads: { meta: { title: string } }[]) => [
+  "Squad", ...folders.map(folder => folder.split(/[\\/]/).pop() ?? ""), ...skills.map(skill => skill.name),
+  ...threads.slice(0, 10).map(row => row.meta.title),
+];
+
 /** Reads the setting at the start, and again when `settled` says that the settings dialog has closed. */
 export function useDictationSource(api: Api, words: string[], settled: boolean): Source | null {
   const [language, setLanguage] = useState<string | null>(null);

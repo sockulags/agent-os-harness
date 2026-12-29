@@ -38,6 +38,8 @@ pub struct Settings {
     pub media: MediaSettings,
     #[serde(default)]
     pub dictation: DictationSettings,
+    #[serde(default)]
+    pub addons: AddonsSettings,
     /// Spec 63: the models the pickers offer and the starting reasoning level, by provider.
     #[serde(default)]
     pub pickers: std::collections::BTreeMap<String, ProviderPicker>,
@@ -65,6 +67,16 @@ impl Default for AgentsSettings {
             idle_stop_seconds: 300,
         }
     }
+}
+
+/// The `addons` settings section: what the user has added to the work with code. Each add-on is
+/// off until the user turns it on.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AddonsSettings {
+    /// Presentations: the `slides` skill, slides beside the thread, and PowerPoint in and out.
+    pub slides: bool,
 }
 
 /// The `updates` settings section.

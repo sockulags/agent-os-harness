@@ -35,7 +35,7 @@ export async function freePort() {
 
 /** A folder for one check: its home, its scripted agents and its answers from GitHub.
  * `scripts` says what an agent does when a message contains something. */
-export async function profile(name, { agents = ["claude", "codex"], scripts = [], env: own = {}, remote } = {}) {
+export async function profile(name, { agents = ["claude", "codex"], scripts = [], env: own = {}, remote, settings = {} } = {}) {
   const output = resolve(process.argv[2] ?? join(root, "target/evidence"));
   await mkdir(output, { recursive: true });
   const dir = await mkdtemp(join(output, name + "-"));
@@ -55,7 +55,7 @@ export async function profile(name, { agents = ["claude", "codex"], scripts = []
   }))));
   await script(scripts);
   for (const id of agents) await mkdir(join(dir, id));
-  await writeFile(join(home, "settings.json"), JSON.stringify({ updates: { endpoint: "" } }));
+  await writeFile(join(home, "settings.json"), JSON.stringify({ updates: { endpoint: "" }, ...settings }));
   const port = await freePort();
   const device = { id: "check", name: "Check", pairedAt: 1, seenAt: 1, keyHash: secret("key"), proofHash: secret("proof") };
   await writeFile(join(home, "remote.json"), JSON.stringify(remote?.(port, device) ?? {

@@ -1,8 +1,8 @@
 import { EditorState, StateEffect, Text, type Transaction, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
+import type { AddonCalls } from "@/addons/calls";
 import type { FileSave } from "@/contracts/FileSave";
-import type { SlideStyle } from "@/contracts/SlideStyle";
 import type { ThreadFile } from "@/contracts/ThreadFile";
 import { message } from "@/lib/utils";
 import { changeComments, comments, type FileComment, type Hooks } from "./comments";
@@ -18,18 +18,8 @@ export interface FilesApi {
   put(id: string, path: string, data: Blob): Promise<string>;
   /** The address of a film or sound in the folder, which is read in parts as it plays. */
   play(id: string, path: string): Promise<string>;
-  /** A PowerPoint file in the folder, as base64. */
-  presentation(id: string, path: string): Promise<string>;
-  /** Puts a new slides file in the folder. Fails when one with that name is there. */
-  createSlides(id: string, path: string, text: string): Promise<string>;
   save(id: string, path: string, text: string, stamp: string): Promise<FileSave>;
-  /** The looks that the user saved for slides, in all projects. */
-  styles(): Promise<SlideStyle[]>;
-  /** Saves the look of a slides file under a name. Answers with the style that had the name before. */
-  saveStyle(id: string, path: string, name: string, replace: boolean): Promise<string | null>;
-  /** Without a text the style goes away. Answers with the one before. */
-  setStyle(name: string, text: string | null): Promise<string | null>;
-  renameStyle(name: string, to: string): Promise<void>;
+  addons: AddonCalls;
 }
 
 const SAVE_AFTER = 400;

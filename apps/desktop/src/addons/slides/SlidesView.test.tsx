@@ -1,9 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { forgetFiles } from "../files/buffer";
-import FilePane from "../files/FilePane";
-import { sampleFiles } from "../fixtures/sample-files";
+import { forgetFiles } from "../../files/buffer";
+import FilePane from "../../files/FilePane";
+import { sampleFiles } from "../../fixtures/sample-files";
+import { AddonsContext } from "../useAddons";
+import { slides } from ".";
 // The pane loads this when it is needed, which can take longer than a test waits.
 import "./SlidesView";
 
@@ -15,8 +17,8 @@ async function setup(contents?: Record<string, string>) {
   const send = vi.fn(async (_text: string) => true);
   const attach = vi.fn();
   const pane = (
-    <FilePane thread="t" folder="/work" api={files} target={{ path: PATH }} agents={["codex"]} main="claude" changed={async () => []}
-      onThreadChanged={(listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }} open={vi.fn()} close={vi.fn()} send={send} attach={attach} />
+    <AddonsContext.Provider value={{ on: [slides] }}><FilePane thread="t" folder="/work" api={files} target={{ path: PATH }} agents={["codex"]} main="claude" changed={async () => []}
+      onThreadChanged={(listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }} open={vi.fn()} close={vi.fn()} send={send} attach={attach} /></AddonsContext.Provider>
   );
   const { unmount } = render(pane);
   await screen.findByRole("region", { name: "Slide 1" });

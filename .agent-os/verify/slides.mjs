@@ -59,6 +59,30 @@ try {
   // A row moves when its thread finishes, and a click in that moment is lost.
   await page.getByRole("region", { name: "Finished since last time" }).getByRole("button", { name: "say See `launch.slides.html`.", exact: true }).click();
   await button("launch.slides.html").click();
+
+  // A new user starts without Slides, and the file is HTML like any other.
+  await pane.locator(".cm-content").getByText("Plan for January").waitFor();
+  assert.equal(await button("Present", pane).count(), 0);
+  await button("Open settings").click();
+  await button("Add-ons").click();
+  const toggle = page.getByRole("switch", { name: "Slides", exact: true });
+  const turned = async on => {
+    await toggle.click();
+    await page.locator(`[role=switch][aria-checked=${on}]:not([disabled])`).and(toggle).waitFor();
+    await page.locator("li[aria-busy=false]").filter({ has: toggle }).waitFor();
+    assert.equal(JSON.parse(await readFile(join(work.home, "settings.json"), "utf8")).addons.slides, on);
+  };
+  assert.equal(await toggle.getAttribute("aria-checked"), "false");
+  await turned(true);
+  assert.ok(await page.getByRole("dialog").evaluate(dialog => dialog.contains(document.activeElement)), "the slides took the keyboard from the settings");
+  await turned(false);
+  await turned(true);
+  await shot("add-ons");
+  await page.keyboard.press("Escape");
+  // The keyboard belongs to the settings until they have closed.
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await button("Present", pane).waitFor();
+  console.log("PASS Slides is an add-on: nothing of it shows until it is turned on");
   await drawn(1).getByText("Plan for January").dblclick();
   await page.keyboard.press("End");
   await page.keyboard.type(" and February");
