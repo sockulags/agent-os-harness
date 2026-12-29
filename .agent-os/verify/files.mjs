@@ -24,6 +24,7 @@ const work = await profile("files", {
 });
 const { folder, git } = await project(work.dir, "shop");
 const plan = join(folder, "plan.md");
+git("config", "core.autocrlf", "false");
 await writeFile(plan, PLAN);
 git("add", ".");
 git("commit", "-qm", "Plan");
