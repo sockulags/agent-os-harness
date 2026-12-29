@@ -1,0 +1,40 @@
+//! The files the user opens and edits beside a thread.
+use super::*;
+use harness_contracts::{FileSave, ThreadFile};
+use harness_core::thread_files;
+
+async fn off_thread<T: Send + 'static>(
+    run: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(run)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn thread_files(threads: Shared<'_>, id: String) -> Result<Vec<String>, String> {
+    let store = threads.deps().store();
+    off_thread(move || thread_files::list(&store, &id)).await
+}
+
+#[tauri::command]
+pub async fn read_thread_file(
+    threads: Shared<'_>,
+    id: String,
+    path: String,
+) -> Result<ThreadFile, String> {
+    let store = threads.deps().store();
+    off_thread(move || thread_files::read(&store, &id, &path)).await
+}
+
+#[tauri::command]
+pub async fn save_thread_file(
+    threads: Shared<'_>,
+    id: String,
+    path: String,
+    text: String,
+    stamp: String,
+) -> Result<FileSave, String> {
+    let store = threads.deps().store();
+    off_thread(move || thread_files::save(&store, &id, &path, &text, &stamp)).await
+}

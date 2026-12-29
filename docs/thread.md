@@ -67,6 +67,29 @@ Invoke the installed skill with `/work`. Harness imports instructions and can re
 relative text resources within a skill. It does not install plugin hooks, run setup
 scripts or enforce a package's workflow. Some packages need additional provider tools.
 
+## Editing files together
+
+Click a file name in a reply, press `Ctrl+P` or choose **Open a file** in the thread's menu. The
+file opens beside the conversation. It is the project's own file and not a copy, so agents, Git
+and other apps see the same text.
+
+- **Write by hand.** The file saves itself shortly after you stop typing, and before a message goes
+  to an agent. Only what you write changes. Everything else stays byte for byte.
+- **Comment.** Mark text and choose **Comment**, or press `Ctrl+Alt+M`. `Enter` sends it to the
+  thread's agent with the file, the lines and the marked text. **Add more first** keeps it until you
+  send several together. **Add to message** puts the place in the message box instead.
+- **Name someone with `@`.** In a comment or a message, `@` lists the agents you have connected and
+  the files in the project. When you write `@Codex`, the main agent gives that part to Codex.
+- **See what changed.** Changes made by an agent, or by another app, show in the text with what stood
+  there before. You can go on writing meanwhile. Choose **Keep** or **Undo** for each one, or for all.
+  `Ctrl+Z` works on them too. If you both changed the same words, the file's version goes in and
+  yours stands as the text before, so **Undo** brings it back.
+
+If the file changed on disk since you last saw it, Squad joins the two instead of saving over it.
+Text files up to 2 MB inside the thread's folder can be opened. A file that mixes Windows and Unix
+line endings opens for reading only. To turn a Markdown file into a Word document or the other way
+round, ask the agent.
+
 ## Asking for a page or diagram
 
 Ask for a diagram or interactive explanation. The built-in `present` skill guides

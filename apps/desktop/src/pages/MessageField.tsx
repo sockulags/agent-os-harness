@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { SkillField } from "@/components/skill-picker";
+import { MentionList, useMentions } from "@/files/mention";
 import { touch } from "@/lib/touch";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import { nextMessage } from "./nextMessage";
@@ -19,6 +20,7 @@ export function MessageField({ conversation, thread, setDraft, attach, pasteLimi
   const id = JSON.stringify([thread, suggestion?.at]);
   const visible = !value && dismissed !== id ? suggestion : undefined;
   const composing = useRef(false);
+  const names = useMentions(value, setDraft, field);
   const mobile = touch();
   const key = mobile ? (visible?.lang === "sv" ? "Blanksteg" : "Space") : "Tab";
 
@@ -37,11 +39,17 @@ export function MessageField({ conversation, thread, setDraft, attach, pasteLimi
     return () => input.removeEventListener("beforeinput", insert);
   }, [field, id, mobile, setDraft, visible]);
 
-  return <SkillField {...props}
+  return <>
+    <MentionList picker={names} className="absolute bottom-full left-0 z-20 mb-2 max-h-72 w-[30rem] max-w-full" />
+    <SkillField {...props}
+    onChange={event => { props.onChange?.(event); names.follow(event.target); }}
+    onSelect={event => { props.onSelect?.(event); names.follow(event.currentTarget); }}
+    onBlur={event => { props.onBlur?.(event); names.close(); }}
     placeholder={visible ? visible.text + "  ·  " + key : placeholder}
     onCompositionStart={() => { composing.current = true; }}
     onCompositionEnd={() => { composing.current = false; }}
     onKeyDown={event => {
+      if (names.onKey(event)) return;
       if (visible && !event.currentTarget.value && !composing.current && !event.nativeEvent.isComposing &&
           !event.defaultPrevented && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
         if (event.key === "Escape") dismiss(id);
@@ -67,5 +75,6 @@ export function MessageField({ conversation, thread, setDraft, attach, pasteLimi
         attach([new File([text], "pasted.txt", { type: "text/plain" })]);
       }
     }}
-  />;
+    />
+  </>;
 }

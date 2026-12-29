@@ -1,3 +1,4 @@
+import { sampleFiles } from "./fixtures/sample-files";
 import { reviewPreview } from "./fixtures/sample-changes";
 import { questionsShown, SAMPLE_SET } from "./fixtures/sample-questions";
 import { projectThread, sampleProjects, sampleRows } from "./fixtures/sample-projects";
@@ -404,6 +405,7 @@ export const previewApi: Api = {
   stopProcess: async () => undefined,
   runProbe: async () => previewMatrix,
   onProbeProgress: () => () => undefined,
+  files: sampleFiles((id) => holdUpdates.forEach((refresh) => refresh(id))),
   onThreadChanged: (refresh) => {
     holdUpdates.add(refresh);
     return () => { holdUpdates.delete(refresh); };

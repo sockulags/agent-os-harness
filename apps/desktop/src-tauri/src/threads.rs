@@ -229,6 +229,8 @@ pub fn open_thread_folder(threads: Shared<'_>, id: String) -> Result<(), String>
 mod review;
 pub use review::*;
 
+mod files;
+pub use files::*;
 mod history;
 pub use history::*;
 

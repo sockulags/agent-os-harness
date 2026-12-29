@@ -17,6 +17,7 @@ import { ZoomPan } from "./zoom-pan";
 
 import type { MediaFile } from "../contracts/MediaFile";
 import type { MediaGroup } from "../contracts/MediaGroup";
+import { FilesContext } from "@/files/context";
 import { touch } from "@/lib/touch";
 import { baseName, cn } from "@/lib/utils";
 import { FileViewer, previewKind } from "./file-viewer";
@@ -118,13 +119,16 @@ export function FileRow({ file, plain }: { file: MediaFile; plain?: boolean }) {
   const kind = previewKind(file.path);
   const openViewer = useViewer();
   const [viewing, setViewing] = useState(false);
+  const files = useContext(FilesContext);
+  // A page or a table says more drawn than as text.
+  const editable = kind === "code" || kind === "markdown" || !kind ? files?.editable(file.path) : null;
   const Icon = file.kind === "video" ? IconMovie : file.kind === "image" ? IconPhoto : IconFileText;
   return (
     <>
       <button
         type="button"
         title={plain ? `${file.path} · ${size(file.bytes)}` : file.path}
-        onClick={() => visual(file)
+        onClick={() => editable ? files!.open(editable) : visual(file)
           ? openViewer(baseName(file.path), { type: "gallery", files: [file], start: 0, total: 1 }, () => setViewing(true))
           : kind
           ? openViewer(baseName(file.path), { type: "file", path: file.path }, () => setViewing(true))

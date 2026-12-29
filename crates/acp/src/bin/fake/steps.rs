@@ -71,7 +71,7 @@ impl Agent {
                 .get(session)
                 .map(|entry| entry.cwd.clone())
                 .unwrap_or_default();
-            self.write(session, cwd.join(name), content);
+            self.write(session, cwd.join(name), &content.replace('␤', "\n"));
             return;
         }
         if let Some(rest) = text.strip_prefix("plan: ") {

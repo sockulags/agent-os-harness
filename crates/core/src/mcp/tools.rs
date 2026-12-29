@@ -108,7 +108,7 @@ pub fn thread_tools() -> Value {
                 "type": "object",
                 "properties": {
                     "role": {"type": "string", "enum": ["reader", "builder", "verifier", "reviewer", "judge"]},
-                    "provider": {"type": "string", "description": "Optional provider ID for this task only. The project allowlist and thread overrides still apply. Omit for automatic routing."},
+                    "provider": {"type": "string", "description": "Optional provider ID for this task only. The project allowlist and thread overrides still apply. Omit for automatic routing, unless the user names an agent with @, such as @Codex: then that part of the work goes to that provider."},
                     "brief": {"type": "string", "description": "The whole task: files, target shape, the check that decides done."},
                     "title": {"type": "string", "description": "Short task title, such as \"Fix the form and add a test\" or \"Review the fix\". Shown in the thread."},
                     "group": {"type": "string", "description": "The issue or plan unit this task belongs to, such as \"#43 Address picker in checkout\". Tasks with the same group show together; leave it out for a single task."},

@@ -76,7 +76,7 @@ jobs:
         working-directory: .agent-os/verify
         run: >-
           node --test --test-concurrency=2 --test-timeout=300000
-          daily-work.mjs projects.mjs project-work.mjs interruptions.mjs native.mjs phone-work.mjs
+          daily-work.mjs projects.mjs project-work.mjs files.mjs interruptions.mjs native.mjs phone-work.mjs
           ${{ runner.os == 'Windows' && 'phone.mjs' || '' }}
       - name: Keep the pictures
         if: always()

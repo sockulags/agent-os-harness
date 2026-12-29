@@ -2,6 +2,8 @@ import { createContext, lazy, Suspense, useContext, useMemo, type ReactNode } fr
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { FilesContext } from "@/files/context";
+import { namedFile } from "@/files/paths";
 import { inlineCode } from "@/lib/markdownText";
 import { cn } from "@/lib/utils";
 import { CodeBlock } from "./code-block";
@@ -16,6 +18,13 @@ function InlineCode({ children }: { children?: ReactNode }) {
   const text = String(children);
   const shown = inlineCode(text);
   const file = shown !== text;
+  const files = useContext(FilesContext);
+  const named = files && namedFile(text);
+  const path = named && files.editable(named.path);
+  if (path) return (
+    <button type="button" title={`Open ${text}`} onClick={() => files.open(path, named.line)}
+      className="rounded-md bg-muted px-1 py-0.5 text-left font-mono text-[0.875em] wrap-anywhere decoration-foreground/30 underline-offset-4 hover:underline">{shown}</button>
+  );
   return <code className={cn("rounded-md bg-muted px-1 py-0.5", shown.length < 36 && "whitespace-nowrap")} title={file ? text : undefined}>{file ? shown : children}</code>;
 }
 
