@@ -2,6 +2,8 @@ import defaults from "../../../../crates/core/src/render.css?raw";
 import bridge from "../../src-tauri/src/render-bridge.js?raw";
 import snapshot from "../../src-tauri/src/render-snapshot.js?raw";
 import view from "../../src-tauri/src/render-view.js?raw";
+import type { MediaFile } from "../contracts/MediaFile";
+import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
 import { SAMPLE_THREAD } from "./sample-thread";
 
@@ -109,6 +111,35 @@ const ORDER_FLOW = {
  ]
 };
 
+/** Spec 101: the parts an agent can use in a reply, each on its own. */
+const part = (name: string, content: object) => "```" + name + "\n" + JSON.stringify(content) + "\n```";
+const picture = (name: string): MediaFile => ({ path: `C:\\shots\\${name}`, kind: "image", bytes: 120_000, shape: [1280, 800] });
+export const PART_ITEMS: ThreadItem[] = [
+  { type: "agent", at: SAMPLE_THREAD.meta.createdAt, diffs: [], media: [{ folder: null, files: [picture("skisser-a-adress-dator.png"), picture("skisser-b-adress-dator.png")], total: 2 }], text: "The address step is done.\n\n" + part("difference", {
+    title: "Saved addresses come first, so most customers type nothing", before: { label: "Before", image: "shots/skisser-a-adress-dator.png" }, after: { label: "Now", image: "shots/skisser-b-adress-dator.png" },
+  }) },
+  { type: "agent", at: SAMPLE_THREAD.meta.createdAt, diffs: [], media: [], text: part("difference", {
+    title: "The phone fetches 40 threads instead of 2,000", unit: "threads", before: { amount: 2000 }, after: { label: "Now", amount: 40 }, say: "The rest come when you scroll to them.",
+  }) },
+  { type: "agent", at: SAMPLE_THREAD.meta.createdAt, diffs: [], media: [], text: part("steps", {
+    title: "A message is safe before the agent sees it",
+    steps: [
+      { icon: "phone", title: "You press Send", text: "The message shows at once, with a clock until the computer has it." },
+      { icon: "computer", title: "Your computer saves it", text: "It is on disk before anything else happens, so a crash loses nothing." },
+      { icon: "agent", title: "The agent reads it", text: "If it is busy, the message waits in line." },
+      { icon: "check", title: "You see the answer", text: "The clock is gone and the words arrive as they are written." },
+    ],
+  }) },
+  { type: "agent", at: SAMPLE_THREAD.meta.createdAt, diffs: [], media: [], text: part("choice", {
+    title: "Mica moves smoothly, Acrylic shows more of the desktop",
+    options: [
+      { name: "Mica", recommended: true, facts: { "Moving the window": "Follows your hand", "What shows through": "A tint of the wallpaper" } },
+      { name: "Acrylic", facts: { "Moving the window": "Lags behind", "What shows through": "Everything behind it, blurred" } },
+    ],
+    say: "You can change it later in Settings.",
+  }) },
+];
+
 export function visualThread(id = "lookup"): ThreadView {
   const at = SAMPLE_THREAD.meta.createdAt;
   return {
@@ -116,7 +147,7 @@ export function visualThread(id = "lookup"): ThreadView {
     turnRunning: false, now: null, turnStartedAt: null, workers: [], subagents: [], plan: [],
     run: { ...SAMPLE_THREAD.run, run: "lookup", phase: "ended", stage: "investigation", stages: ["investigation"], journey: "something-new", acceptance: "Explain the change in median latency" },
     meta: { ...SAMPLE_THREAD.meta, id, title: "Where does the lookup spend its time?" },
-    items: [
+    items: id === "parts" ? [{ type: "user", at, text: "What changed?", steered: false, attachments: [] }, ...PART_ITEMS] : [
       { type: "user", at, text: "Show me how caching affects lookup time.", steered: false, attachments: [] },
       { type: "agent", at, diffs: [], media: [], text: "### How requests flow\n\n```mermaid\nflowchart LR\nA[Request] --> B{Cached?}\nB -->|Yes| C[Response]\nB -->|No| D[Lookup] --> C\n```" },
       { type: "agent", at, diffs: [], media: [], text: '### Cache coverage\n\n```svg\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 54"><title>Eight in ten lookups hit the cache</title><rect x="0" y="4" width="640" height="9" rx="5" fill="var(--border)"/><rect x="0" y="4" width="512" height="9" rx="5" fill="var(--chart-1)"/><text x="0" y="40" font-family="system-ui, sans-serif" font-size="14" fill="currentColor">80% served from cache</text></svg>\n```' },

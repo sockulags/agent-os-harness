@@ -6,7 +6,7 @@ const LIST = /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s+(?:\[[ xX]\]\s+)?|$)/;
 const HEADING = /^ {0,3}#{1,6}(?:\s+|$)/;
 const COLUMNS = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 const DEFINITION = /^ {0,3}\[([^\]^][^\]]*)\]:\s*\S+/;
-const DRAWN = new Set(["mermaid", "svg", "diagram"]);
+const DRAWN = new Set(["mermaid", "svg", "diagram", "difference", "steps", "choice"]);
 
 const VERBATIM = /\\([!-/:-@[-`{-~])|(?<!`)(`+)(?!`)([\s\S]*?[^`])\2(?!`)|<((?:https?:|mailto:)[^\s<>]*|[\w.+-]+@[\w.-]+)>/g;
 const DESTINATION = String.raw`\((?:<[^<>]*>|[^()\s]*(?:\([^()]*\)[^()\s]*)*)(?:\s+(?:"[^"]*"|'[^']*'))?\)`;

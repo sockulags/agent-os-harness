@@ -86,7 +86,7 @@ export function useSwipe() {
     onTouchStart(event: TouchEvent) {
       event.stopPropagation();
       const touch = event.touches[0];
-      start.current = touch && event.touches.length === 1 && !(event.target as Element).closest("a,pre,input,textarea,summary")
+      start.current = touch && event.touches.length === 1 && !(event.target as Element).closest("a,pre,input,textarea,summary,[role=slider]")
         ? { x: touch.clientX, y: touch.clientY } : null;
     },
     onTouchCancel() { start.current = null; },

@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { CodeBlock } from "./code-block";
 import { Diagram } from "./diagram";
 import { DataTable } from "./data-table";
+import { Part, PartToCome } from "./visual/part";
+import { isPart } from "./visual/spec";
 
 export { CodeBlock };
 /** A whole path is mostly folders, so the text names the file and keeps the rest in the tooltip. */
@@ -25,6 +27,7 @@ function codeRenderer(live: boolean): Components["code"] {
     const language = /language-(\S+)/.exec(className ?? "")?.[1];
     if (!language && !raw.endsWith("\n")) return <InlineCode>{children}</InlineCode>;
     const text = raw.replace(/\n$/, "");
+    if (isPart(language)) return live ? <PartToCome /> : <Part part={language} source={text} />;
     if (live) return <CodeBlock language={language ?? ""} code={text} plain />;
     if (language === "mermaid" || language === "svg" || language === "diagram") return <Diagram source={text} language={language} />;
     const meta = (node?.data as { meta?: string } | undefined)?.meta ?? null;

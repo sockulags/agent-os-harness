@@ -17,7 +17,7 @@ export type DiagramSpec = {
 const KINDS: NodeKind[] = ["step", "store", "terminal", "decision", "external"];
 export const MAX_NODES = 60;
 
-function text(value: unknown, where: string, required: boolean): string | undefined {
+export function text(value: unknown, where: string, required: boolean): string | undefined {
   if (value === undefined || value === null || value === "") {
     if (required) throw new Error(`${where} is missing.`);
     return undefined;
@@ -28,13 +28,13 @@ function text(value: unknown, where: string, required: boolean): string | undefi
   return clean || undefined;
 }
 
-function list(value: unknown, where: string): unknown[] {
+export function list(value: unknown, where: string): unknown[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error(`${where} must be a list.`);
   return value;
 }
 
-function object(value: unknown, where: string): Record<string, unknown> {
+export function object(value: unknown, where: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${where} must be an object.`);
   return value as Record<string, unknown>;
 }

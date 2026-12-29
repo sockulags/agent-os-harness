@@ -282,6 +282,20 @@ mod tests {
     }
 
     #[test]
+    fn spec_101_a_comparison_names_the_pictures_it_draws() {
+        let project = tempfile::tempdir().unwrap();
+        for name in ["old page.png", "new.png"] {
+            std::fs::write(project.path().join(name), b"x").unwrap();
+        }
+        let text = "The menu is calmer.\n\n```difference\n{\"title\":\"Uses `Menu`\",\"before\":{\"image\":\"old page.png\"},\"after\":{\"image\":\"./new.png\"}}\n```\n\nDone.";
+        let groups = find(text, project.path(), &MediaSettings::default());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].files.len(), 2);
+        let broken = "```difference\n{\"before\":\n```";
+        assert!(find(broken, project.path(), &MediaSettings::default()).is_empty());
+    }
+
+    #[test]
     fn spec_75_links_file_urls_and_spaces_in_links_show_the_image() {
         let project = tempfile::tempdir().unwrap();
         let shots = project.path().join("my shots");

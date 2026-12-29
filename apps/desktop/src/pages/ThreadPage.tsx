@@ -34,6 +34,7 @@ import { StoppedNotices, TroubleNotices, RESUME_MESSAGE } from "./ThreadNotices"
 import { ThreadFolder, threadFolder, ProjectRouting, type ProjectApi } from "./ProjectButton";
 import { IconLayoutSidebarRight, IconArrowDown, IconArrowUp, IconPencil, IconPlayerStopFilled } from "@tabler/icons-react";
 import { VisualPinContext } from "@/components/visual-pin";
+import { DraftContext } from "@/components/visual/choice";
 import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DropZone, MediaContext, PendingFiles, type MediaActions } from "@/components/media";
 import { ErrorText } from "@/components/page";
@@ -173,6 +174,7 @@ export function ThreadPage({
   const history = useHistoryWindow(view, itemsRef);
   const { first, end: drawnEnd, latest } = history;
   const toBottom = () => { latest(); scrollDown(); };
+  const field = useMemo(() => ({ draft, setDraft, focus: () => composerRef.current?.focus() }), [draft, setDraft, composerRef]);
   const skills = useSkillPicker(playbooks, draft, setDraft, composerRef);
   const { lastSent, hasTurn } = useHistoryActions(view.items);
   const end = view.items.at(-1);
@@ -324,9 +326,9 @@ export function ThreadPage({
               {first > 0 && <button type="button" ref={history.sentinel} onClick={history.earlier}
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
-                <VisualPinContext.Provider value={visual}>
+                <VisualPinContext.Provider value={visual}><DraftContext value={field}>
                   <FeedbackContext.Provider value={feedback.value}><OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}><WorkingTreeReview value={review ? () => review.show("Changes") : null}>{answers.insert(rows, first)}</WorkingTreeReview></SkillNames.Provider></OpenThread.Provider></FeedbackContext.Provider>
-                </VisualPinContext.Provider>
+                </DraftContext></VisualPinContext.Provider>
               </Bookmarks.Provider>
               {drawnEnd !== null && <button type="button" ref={history.endSentinel} onClick={history.later}
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show later messages</button>}
