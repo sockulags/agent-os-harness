@@ -1,3 +1,4 @@
+import { Editors, StudioPanel, useStudio } from "./studio/entry";
 import { threadSelection } from "./threadSelection";
 import { refreshQueue, reuseRows } from "./threadRefresh";
 import { ProjectGit } from "./pages/ProjectGit";
@@ -54,6 +55,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [tool, setTool] = useState<"inbox" | "conflicts" | null>(null);
   const { dialog, setDialog, compact, drawer, setDrawer, sidebarVisible, toggleSidebar } =
     useWorkspace(restore, isSection(initial) ? initial.kind : null);
+  const studio = useStudio(setDrawer);
   const [known, setThreads] = useState<ThreadRow[]>([]);
   const threads = useLater(known);
   const [rowsRead, setRowsRead] = useState(false);
@@ -92,7 +94,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     });
   }, [api]);
   useEffect(() => refreshList.cancel, [refreshList]);
-
   useEffect(() => {
     api.appVersion().then(setVersion, () => setVersion(null));
     api.windowShell().then(setShell, () => undefined).finally(() => setShellKnown(true));
@@ -100,7 +101,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     api.updateReady().then((ready) => { if (ready) setUpdate(ready); }, () => {});
     refreshList();
   }, [api, refreshList]);
-
   // Spec 70: a downloaded update says so at the sidebar's foot.
   useEffect(() => api.onUpdateReady(setUpdate), [api]);
 
@@ -121,7 +121,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   useEffect(() => {
     document.documentElement.classList.toggle("glass", shell.glass);
   }, [shell.glass]);
-
   const dismissCard = useCallback((card: string) => {
     if (page.kind !== "thread") return;
     setError(null);
@@ -155,13 +154,13 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     await api.answerCard(thread, card, answer);
     refreshList();
   }, [api, refreshList]);
-
   const recentFolders = recentProjects(threads);
   const skills = useSkills(api, page.kind === "thread" ? view : null, dialog === "skills");
   const playbooks = skills.commands;
   const { navigation, rerun } = useRerun(api);
   const open = (next: Page) => {
     navigation.current++;
+    studio.close();
     setTool(null);
     setDrawer(false);
     setError(null);
@@ -187,7 +186,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const openRef = useRef(open);
   openRef.current = open;
   useEffect(() => api.onOpenThread((id) => openRef.current({ kind: "thread", id })), [api]);
-
   const [thinking, setThinking] = useState(() => restore && read("harness.think.open") === "1");
   const [composed, setComposed] = useState(0);
   // The form still holds a message while its thread starts.
@@ -236,7 +234,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     microphone?.toggle();
   };
   const { listed, setListed } = useShortcuts({ rows: threads, current: openId, sidebarVisible, toggleSidebar, think: canThink ? toggleThink : undefined, listen: microphone ? listen : undefined, open });
-
   const rowsRef = useRef(threads);
   rowsRef.current = threads;
   const act = useCallback((run: Promise<void>) =>
@@ -380,6 +377,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       }}
     >
       <SoftLight />
+      <Editors.Provider value={studio.links}>
       <div className="relative flex h-full" onKeyDown={(e) => {
         if (e.key === "Escape" && compact && drawer) {
           e.preventDefault();
@@ -396,6 +394,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             {!sidebarVisible && waiting > 0 && <span aria-hidden className={`absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-xs leading-none font-semibold ${asked ? "bg-amber-500 text-black" : "bg-red-600 text-white"}`}>{waiting}</span>}
           </button>
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
+          <StudioPanel state={studio} api={api} choices={choices} trust={defaultTrust} frame={shell.customFrame}
+            thread={view?.meta} openThread={actions.open} refresh={refreshList}>
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
           <HealthNotice api={api} />
       <div className="flex min-h-0 flex-1">
@@ -457,8 +457,10 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       </main>
       {thinking && canThink && <ThinkAloud store={think} microphone={microphone} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}
       </div>
+          </StudioPanel>
         </div>
       </div>
+      </Editors.Provider>
       {tool && (
         <ThreadTools
           tool={tool}

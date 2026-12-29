@@ -1,3 +1,4 @@
+import { EditorLinks } from "@/studio/entry";
 import { IconChevronRight, IconFiles, IconKeyboard, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 
@@ -197,6 +198,7 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
             className="rounded-lg p-1.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"><IconFiles className="size-4" /></button>
         )}
         </div>
+        <EditorLinks />
         {!term && git}
       </div>
       {projects !== false && <div className="fade-edges -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">

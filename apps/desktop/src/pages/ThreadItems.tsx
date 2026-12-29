@@ -1,3 +1,4 @@
+import { editorInstruction } from "@/studio/agent";
 import { ActivityItems, ReasoningText } from "./ReasoningText";
 import { FeedbackContext, Receipt, useSwipe } from "./projects/ProjectFeedback";
 import { Roster } from "./projects/squad/Squad";
@@ -331,8 +332,13 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       const asked = fromChat(item.text);
       if (asked !== null) return <ChatMessage text={asked} at={item.at} />;
       const { text, reply, assignment } = feedback ? unpack(item.text) : { text: item.text, reply: null };
+      const instruction = editorInstruction(text);
       const bubble = text && (
-        <div className="rounded-2xl rounded-br-md bg-primary/15 px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere"><SkillText text={text} /></div>
+        <div className="rounded-2xl rounded-br-md bg-primary/15 px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere">
+          {instruction ? <>{instruction}<details className="mt-1 text-xs text-muted-foreground">
+            <summary className="cursor-pointer">Draft and instructions sent to the agent</summary>{text}
+          </details></> : <SkillText text={text} />}
+        </div>
       );
       // Spec 68: what the user attached sits above their bubble, on the same side.
       return (

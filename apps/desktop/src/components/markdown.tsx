@@ -1,3 +1,4 @@
+import { DocumentCard } from "@/studio/entry";
 import { createContext, lazy, Suspense, useContext, useMemo, type ReactNode } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -29,6 +30,7 @@ function codeRenderer(live: boolean): Components["code"] {
     const text = raw.replace(/\n$/, "");
     if (isPart(language)) return live ? <PartToCome /> : <Part part={language} source={text} />;
     if (live) return <CodeBlock language={language ?? ""} code={text} plain />;
+    if (language === "squad") return <DocumentCard source={text} fallback={<CodeBlock language="json" code={text} />} />;
     if (language === "mermaid" || language === "svg" || language === "diagram") return <Diagram source={text} language={language} />;
     const meta = (node?.data as { meta?: string } | undefined)?.meta ?? null;
     return <CodeBlock language={language ?? ""} file={meta} code={text} />;

@@ -11,6 +11,7 @@ Run Claude, Codex and Gemini coding agents side by side in one Windows app, with
 - **Work while you are away.** Start threads on a schedule, wake them when a pull request changes,
   and follow them [from your phone](docs/phone.md).
 - **See the result.** Diagrams, pages, diffs and a preview you can annotate, beside the conversation.
+- **Write and present.** [Edit Docs, Slides and Markdown](docs/editors.md) and review drafts from your agent.
 
 Threads, settings and logs stay in `~/.harness` on your computer. Your provider receives what you
 send in a thread.
