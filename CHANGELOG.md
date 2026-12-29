@@ -5,6 +5,9 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+- Choose what Squad is for you under **Settings → Add-ons**. Work with code is always there. Slides is the first add-on, and when it is off neither you nor your agents see anything of it. Your files stay.
+- If you already use Squad, Slides stays on. When you start Squad for the first time, you choose.
+
 ## 0.24.0 · 2026-12-29
 
 - Open a project file beside the conversation and edit it there. Click a file name in a reply, press `Ctrl+P` or choose **Open a file** in the thread's menu. What you write is saved in the project's own file, and nothing else in it changes.

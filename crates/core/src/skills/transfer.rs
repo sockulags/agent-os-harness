@@ -10,10 +10,9 @@ fn local_id(root: &Path) -> String {
 }
 
 fn builtin(name: &str) -> Option<&'static str> {
-    BUILT_IN
-        .iter()
+    built_in()
         .find(|(known, _)| *known == name)
-        .map(|(_, markdown)| *markdown)
+        .map(|(_, markdown)| markdown)
 }
 
 /// The parts of a version's folder. None unless it lies inside the package cache.
@@ -197,7 +196,7 @@ impl Incoming {
             switched.push(name.as_str());
         }
         if !had_library {
-            switched.extend(BUILT_IN.iter().map(|(name, _)| *name));
+            switched.extend(built_in().map(|(name, _)| name));
         }
         for name in switched {
             let id = format!("global:{name}");

@@ -10,6 +10,7 @@ use crate::paths;
 
 mod last_good;
 mod limits;
+pub(crate) use last_good::load_or_last_good;
 pub use last_good::{keep, load_for_start};
 mod reload;
 pub use limits::{approve_servers, pending_servers};
@@ -118,6 +119,7 @@ fn merge_project(
             .roles
             .reserve_models
             .clone_from(&base.roles.reserve_models);
+        effective.addons.clone_from(&base.addons);
         limits::hold(&mut effective, base, local);
         effective
     };

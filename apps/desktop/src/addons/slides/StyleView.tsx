@@ -75,7 +75,7 @@ export function StyleView({ buffer, source, at, go, picture, api, open, send, ch
   useEffect(() => {
     let here = true;
     box.current?.focus({ preventScroll: true });
-    Promise.all([api.styles(), baseStyle()]).then(([styles, base]) => {
+    Promise.all([api.addons.slides.styles(), baseStyle()]).then(([styles, base]) => {
       if (here) { setStyles(styles); setBase(base); }
     }, (reason: unknown) => { if (here) setProblem(message(reason)); });
     return () => { here = false; };
@@ -85,9 +85,9 @@ export function StyleView({ buffer, source, at, go, picture, api, open, send, ch
     const { name, to } = renaming!;
     setProblem(null);
     try {
-      if (to.trim() && to.trim() !== name) await api.renameStyle(name, to.trim());
+      if (to.trim() && to.trim() !== name) await api.addons.slides.renameStyle(name, to.trim());
       setRenaming(null);
-      setStyles(await api.styles());
+      setStyles(await api.addons.slides.styles());
       setWanted((wanted) => wanted === `own/${name}` ? `own/${to.trim() || name}` : wanted);
       box.current?.focus({ preventScroll: true });
     } catch (reason) { setProblem(message(reason)); }

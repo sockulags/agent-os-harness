@@ -1,11 +1,11 @@
 //! The files the user opens and edits beside a thread.
 use super::*;
-use harness_contracts::{FileSave, SlideStyle, ThreadFile};
-use harness_core::{slide_style, thread_files};
+use harness_contracts::{FileSave, ThreadFile};
+use harness_core::thread_files;
 
 use crate::media::{Allowed, percent_decode};
 
-async fn off_thread<T: Send + 'static>(
+pub(crate) async fn off_thread<T: Send + 'static>(
     run: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(run)
@@ -71,27 +71,6 @@ fn opened(allowed: &Allowed, (folder, added): (Option<String>, String)) -> Strin
     added
 }
 
-#[tauri::command]
-pub async fn thread_presentation(
-    threads: Shared<'_>,
-    id: String,
-    path: String,
-) -> Result<String, String> {
-    let store = threads.deps().store();
-    off_thread(move || thread_files::presentation(&store, &id, &path)).await
-}
-
-#[tauri::command]
-pub async fn create_thread_slides(
-    threads: Shared<'_>,
-    id: String,
-    path: String,
-    text: String,
-) -> Result<String, String> {
-    let store = threads.deps().store();
-    off_thread(move || thread_files::create_slides(&store, &id, &path, &text)).await
-}
-
 /// The body is the file, and the `name` header says `thread/path`, each URI-encoded. Answers
 /// with the path the file got.
 #[tauri::command(async)]
@@ -125,37 +104,4 @@ pub async fn thread_media(
     let name = file.to_str().ok_or("This file name cannot be read.")?;
     allowed.play(file.clone());
     Ok(name.to_owned())
-}
-
-fn home() -> Result<std::path::PathBuf, String> {
-    harness_core::paths::harness_home().ok_or_else(|| "Squad has no folder for its data.".into())
-}
-
-#[tauri::command]
-pub async fn slide_styles() -> Result<Vec<SlideStyle>, String> {
-    off_thread(|| slide_style::list(&home()?)).await
-}
-
-/// Saves the look of a deck in the thread's folder. Answers with the style that had the name before.
-#[tauri::command]
-pub async fn save_slide_style(
-    threads: Shared<'_>,
-    id: String,
-    path: String,
-    name: String,
-    replace: bool,
-) -> Result<Option<String>, String> {
-    let store = threads.deps().store();
-    off_thread(move || slide_style::save(&store, &id, &home()?, &path, &name, replace)).await
-}
-
-/// Without `text` the style goes away. Answers with the text it had before.
-#[tauri::command]
-pub async fn set_slide_style(name: String, text: Option<String>) -> Result<Option<String>, String> {
-    off_thread(move || slide_style::set(&home()?, &name, text.as_deref())).await
-}
-
-#[tauri::command]
-pub async fn rename_slide_style(name: String, to: String) -> Result<(), String> {
-    off_thread(move || slide_style::rename(&home()?, &name, &to)).await
 }

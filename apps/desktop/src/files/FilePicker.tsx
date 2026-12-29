@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { IconFile } from "@tabler/icons-react";
 
+import { useAddons } from "@/addons/useAddons";
 import { ErrorText } from "@/components/page";
 import { message } from "@/lib/utils";
-import { matchFiles, opens } from "./paths";
+import { isText, matchFiles } from "./paths";
 
 const ROWS = 60;
 
@@ -16,11 +17,13 @@ export function FilePicker({ list, changed, pick }: { list(): Promise<string[]>;
   const [at, setAt] = useState(0);
   const rows = useRef<HTMLDivElement>(null);
   const sources = useRef({ list, changed });
+  const { on } = useAddons();
+  const kept = useRef((path: string) => isText(path) || on.some((addon) => addon.opens(path)));
   useEffect(() => {
     let here = true;
-    sources.current.list().then((all) => { if (here) setFiles(all.filter(opens)); }, (reason: unknown) => { if (here) setError(message(reason)); });
+    sources.current.list().then((all) => { if (here) setFiles(all.filter(kept.current)); }, (reason: unknown) => { if (here) setError(message(reason)); });
     // The list is whole without them, so a folder without Git only loses the order.
-    sources.current.changed().then((paths) => { if (here) setFirst(paths.filter(opens)); }, () => undefined);
+    sources.current.changed().then((paths) => { if (here) setFirst(paths.filter(kept.current)); }, () => undefined);
     return () => { here = false; };
   }, []);
   const known = new Set(files);

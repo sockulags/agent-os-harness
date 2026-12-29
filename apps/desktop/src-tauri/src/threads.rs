@@ -182,7 +182,7 @@ impl Threads {
     }
 }
 
-type Shared<'a> = State<'a, Arc<Threads>>;
+pub(crate) type Shared<'a> = State<'a, Arc<Threads>>;
 
 /// Spec 61: the sidebar's rows, pinned first, then the latest activity first. `changed` names the
 /// threads to read again. A page that sends the version it holds gets only what differs from it.

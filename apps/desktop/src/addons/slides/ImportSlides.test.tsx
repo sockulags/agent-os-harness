@@ -16,7 +16,7 @@ Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 function setup() {
   const files = sampleFiles();
   const view: typeof SAMPLE_THREAD = { ...SAMPLE_THREAD, turnRunning: false, queued: [], items: [{ type: "agent", text: `See \`${TALK}\`.`, at: "", media: [], diffs: [] }] };
-  render(<App initial={{ kind: "thread", id: SAMPLE_THREAD.meta.id }} api={api(view, { files })} />);
+  render(<App initial={{ kind: "thread", id: SAMPLE_THREAD.meta.id }} api={api(view, { files, addons: async () => ({ slides: true }) })} />);
   return files;
 }
 const openTalk = async () => fireEvent.click(await screen.findByRole("button", { name: TALK }));
@@ -51,7 +51,7 @@ it("asks when there are slides already, and never writes over them", async () =>
 
 it("opens the slides that are there without reading the PowerPoint file", async () => {
   const files = setup();
-  const presentation = vi.spyOn(files, "presentation");
+  const presentation = vi.spyOn(files.addons.slides, "presentation");
   files.contents[SLIDES] = "<section><h1>Mine</h1></section>";
   await openTalk();
   await press("Open the slides");

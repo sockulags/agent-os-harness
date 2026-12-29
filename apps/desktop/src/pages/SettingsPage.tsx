@@ -33,8 +33,8 @@ interface Props {
   onUndo(change: number): void;
 }
 
-/** Keys other sections own: the pickers live on Providers, the content source has its own group. */
-const ELSEWHERE = ["pickers.", "agentOs."];
+/** Keys other sections own: the pickers live on Providers, the add-ons have their own page. */
+const ELSEWHERE = ["pickers.", "agentOs.", "addons."];
 
 // Do not display credentials or query strings from a configured Git remote.
 function repositoryLabel(repo: string | null) {

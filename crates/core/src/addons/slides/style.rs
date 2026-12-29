@@ -316,5 +316,4 @@ fn without_data(text: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "slide_style/tests.rs"]
 mod tests;

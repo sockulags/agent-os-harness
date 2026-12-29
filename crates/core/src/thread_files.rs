@@ -11,7 +11,6 @@ use crate::ledger::ThreadStore;
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_PICTURE: u64 = 10 * 1024 * 1024;
-const MAX_PRESENTATION: u64 = 100 * 1024 * 1024;
 const MAX_FILES: usize = 20_000;
 
 fn folder(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
@@ -27,11 +26,11 @@ pub(crate) fn root(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
 }
 
 /// The file `path` names, and its path from the folder. Links that lead out of it are refused. The
-/// user's saved slide styles are the only files elsewhere, and go by their whole path.
+/// user's own files in an add-on are the only ones elsewhere, and go by their whole path.
 fn locate(root: &Path, path: &str) -> Result<(PathBuf, String), String> {
     let home = crate::paths::harness_home();
-    if let Some(style) = home.and_then(|home| crate::slide_style::named(&home, path)) {
-        return Ok((style, path.to_owned()));
+    if let Some(own) = home.and_then(|home| crate::addons::file(&home, path)) {
+        return Ok((own, path.to_owned()));
     }
     let file = root
         .join(path)
@@ -135,21 +134,28 @@ pub fn playable(store: &ThreadStore, id: &str, path: &str) -> Result<PathBuf, St
 
 const PLAYED: &[&str] = &["mp4", "webm", "mov", "mp3", "wav", "m4a"];
 
-/// A PowerPoint file, as base64. What is in it is read in the front, which cannot run it.
-pub fn presentation(store: &ThreadStore, id: &str, path: &str) -> Result<String, String> {
-    use base64::Engine;
+/// All that a file in the folder holds, for an add-on that reads the kind `ending` names.
+pub(crate) fn data(
+    store: &ThreadStore,
+    id: &str,
+    path: &str,
+    ending: &str,
+    most: u64,
+) -> Result<Vec<u8>, String> {
     let (file, inside) = locate(&root(store, id)?, path)?;
-    if !inside.to_lowercase().ends_with(".pptx") {
-        return Err(format!("{inside} is not a PowerPoint file."));
+    if !inside.to_lowercase().ends_with(ending) {
+        return Err(format!("{inside} is not a {ending} file."));
     }
     let size = fs::metadata(&file)
         .map_err(|error| error.to_string())?
         .len();
-    if size > MAX_PRESENTATION {
-        return Err(format!("{inside} is larger than 100 MB."));
+    if size > most {
+        return Err(format!(
+            "{inside} is larger than {} MB.",
+            most / 1024 / 1024
+        ));
     }
-    let bytes = fs::read(&file).map_err(|error| format!("Cannot read {inside}: {error}"))?;
-    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+    fs::read(&file).map_err(|error| format!("Cannot read {inside}: {error}"))
 }
 
 /// Pictures, film, sound and exports. Never something that a program or an agent would run.
@@ -188,19 +194,16 @@ pub fn add_media(
     Err(format!("{path} has too many copies already."))
 }
 
-/// Puts new slides in the folder. A file with that name already there stays as it is.
-pub fn create_slides(
+/// Puts a new text file in the folder. A file with that name already there stays as it is.
+pub(crate) fn create(
     store: &ThreadStore,
     id: &str,
     path: &str,
     text: &str,
 ) -> Result<String, String> {
     let new = NewFile::at(path)?;
-    if !path.to_lowercase().ends_with(".slides.html") {
-        return Err(format!("{path} is not a slides file."));
-    }
     if text.len() as u64 > MAX_BYTES {
-        return Err("The slides would be larger than 2 MB, so they were not saved.".into());
+        return Err("The file would be larger than 2 MB, so it was not saved.".into());
     }
     let folder = new.folder(&root(store, id)?)?;
     new.write(

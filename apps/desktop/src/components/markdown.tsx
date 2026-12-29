@@ -19,7 +19,7 @@ function InlineCode({ children }: { children?: ReactNode }) {
   const shown = inlineCode(text);
   const file = shown !== text;
   const files = useContext(FilesContext);
-  const named = files && namedFile(text);
+  const named = files && namedFile(text, (path) => files.editable(path) !== null);
   const path = named && files.editable(named.path);
   if (path) return (
     <button type="button" title={`Open ${text}`} onClick={() => files.open(path, named.line)}
