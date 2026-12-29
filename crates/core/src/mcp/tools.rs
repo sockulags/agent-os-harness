@@ -185,7 +185,14 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "show_media",
-            "description": "Display images, videos, files or folders of images inline in the conversation.",
+            "description": concat!(
+                "Display images, videos, files or folders of images inline in the conversation. ",
+                "For an editable document in Squad, reply directly with JSON in a fenced code block labeled squad. ",
+                r#"Docs or Markdown: {"kind":"docs","title":"Title","body":"Markdown text"} (use kind "md" for Markdown). "#,
+                r#"Slides: {"kind":"slides","title":"Title","theme":"Ocean","slides":[{"layout":"Cover","title":"Title","body":"Short text","notes":"Speaker notes"}]}. "#,
+                "Use Cover, Content or Statement for each slide. Include the request field when supplied. ",
+                "Provide a separate file too if requested."
+            ),
             "inputSchema": {
                 "type": "object",
                 "properties": {"paths": {"type": "array", "items": {"type": "string"}, "description": "Absolute paths, or paths relative to the project."}},
