@@ -5,6 +5,8 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+## 0.23.0 · 2026-12-29
+
 - Agents can show a change as before and after, a course of events as steps, and options side by side, right in the reply. Drag to compare or step through. Pick an option to put it in your message.
 - Agents can ask up to four questions on one card. Answer them one at a time, go back to change one, write your own answer or let the agent choose. All the answers go to the agent together. The card is the same in a thread, in a project and when a worker asks.
 - **Answer later** now stands on questions in place of **Decide later**. The agent goes on with what does not depend on your answer and does not guess it.
