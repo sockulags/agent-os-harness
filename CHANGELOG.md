@@ -5,6 +5,8 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+## 0.24.0 · 2026-12-29
+
 - Open a project file beside the conversation and edit it there. Click a file name in a reply, press `Ctrl+P` or choose **Open a file** in the thread's menu. What you write is saved in the project's own file, and nothing else in it changes.
 - Mark text in a file and choose **Comment** to say what should change. Send one comment at once, or collect several and send them together.
 - Type `@` in a comment or a message to name an agent or a file. Work for `@Codex` goes to Codex.
