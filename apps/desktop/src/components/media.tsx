@@ -18,7 +18,6 @@ import { ZoomPan } from "./zoom-pan";
 import type { MediaFile } from "../contracts/MediaFile";
 import type { MediaGroup } from "../contracts/MediaGroup";
 import { FilesContext } from "@/files/context";
-import { isSlides } from "@/files/paths";
 import { touch } from "@/lib/touch";
 import { baseName, cn } from "@/lib/utils";
 import { FileViewer, previewKind } from "./file-viewer";
@@ -122,7 +121,7 @@ export function FileRow({ file, plain }: { file: MediaFile; plain?: boolean }) {
   const [viewing, setViewing] = useState(false);
   const files = useContext(FilesContext);
   // A page or a table says more drawn than as text.
-  const editable = kind === "code" || kind === "markdown" || !kind || isSlides(file.path) ? files?.editable(file.path) : null;
+  const editable = kind === "code" || kind === "markdown" || !kind || files?.special(file.path) ? files?.editable(file.path) : null;
   const Icon = file.kind === "video" ? IconMovie : file.kind === "image" ? IconPhoto : IconFileText;
   return (
     <>

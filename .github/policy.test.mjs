@@ -28,6 +28,11 @@ function violations(path, source) {
   if (/\.test\.tsx?$/.test(path) && /\b(?:setTimeout|setInterval|sleep|retry|poll)\s*\(/.test(source))
     errors.push("timed UI test");
   if (/^crates\/core\/.*\.(sh|cmd|bat|ps1)$/.test(path)) errors.push("core shell script");
+  // The base reaches an add-on through the list of them, so that one that is off leaves no trace.
+  const test = /\.test\.tsx?$|\/fixtures\/|\/tests(?:\/|\.rs$)/.test(path);
+  if (!test && (/^apps\/desktop\/src\/(?!addons\/)/.test(path) && /["'][^"'\n]*\baddons\/[\w-]+\//.test(source)
+    || /^crates\/core\/src\/(?!addons[/.])/.test(path) && /\baddons::(?:\{|[a-z_]+::)/.test(source)))
+    errors.push("the base knows an add-on by name");
   return errors;
 }
 
@@ -46,6 +51,8 @@ test("reject representative violations without banning runtime timers", () => {
     ["src/a.rs", "#[tokio::test]\nasync fn example() { tokio::time::sleep(d).await; }"],
     ["src/a.rs", "#[cfg(test)]\nmod tests {\n    fn first() {}\n    fn second() { sleep(d); }\n}"],
     ["src/a.rs", "#[cfg(test)] mod tests { tokio::time::sleep(t).await; }"],
+    ["apps/desktop/src/App.tsx", 'import { slides } from "@/addons/slides/deck";'],
+    ["crates/core/src/view.rs", "use crate::addons::slides::style;"],
   ]) assert.equal(violations(file, text).length, 1, file);
   assert.deepEqual(violations(".env.example", ""), []);
   assert.deepEqual(violations("src/x.rs", "#[cfg(test)]\nmod tests;\nfn run() { sleep(d); }"), []);

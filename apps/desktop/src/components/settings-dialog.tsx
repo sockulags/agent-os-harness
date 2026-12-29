@@ -1,11 +1,11 @@
-import { IconBell, IconBooks, IconChevronDown, IconClockPlay, IconShieldCheck, IconCpu, IconDatabase, IconDeviceMobile, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
+import { IconBell, IconBooks, IconChevronDown, IconClockPlay, IconShieldCheck, IconCpu, IconDatabase, IconDeviceMobile, IconPlugConnected, IconPuzzle, IconSettings, IconX } from "@tabler/icons-react";
 import { type ReactNode, useRef } from "react";
 
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { WINDOW } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 
-export type SettingsSection = "settings" | "providers" | "skills" | "permissions" | "automations" | "phone" | "notifications" | "activity" | "system";
+export type SettingsSection = "settings" | "providers" | "skills" | "addons" | "permissions" | "automations" | "phone" | "notifications" | "activity" | "system";
 
 /** The section by its name, also by the names three of them had before they were joined. */
 export function settingsSection(name: string | null): SettingsSection | null {
@@ -19,6 +19,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: ReactNode }[] = [
   { id: "settings", label: "General", icon: <IconSettings /> },
   { id: "providers", label: "Providers", icon: <IconPlugConnected /> },
   { id: "skills", label: "Skills", icon: <IconBooks /> },
+  { id: "addons", label: "Add-ons", icon: <IconPuzzle /> },
   { id: "permissions", label: "Permissions", icon: <IconShieldCheck /> },
   { id: "automations", label: "Automation", icon: <IconClockPlay /> },
   { id: "phone", label: "Phone", icon: <IconDeviceMobile /> },

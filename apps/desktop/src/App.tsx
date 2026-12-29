@@ -1,3 +1,4 @@
+import { AddonsProvider } from "./addons/useAddons";
 import { threadSelection } from "./threadSelection";
 import { refreshQueue, reuseRows } from "./threadRefresh";
 import { ProjectGit } from "./pages/ProjectGit";
@@ -49,7 +50,10 @@ type Page = Main | { kind: SettingsSection };
 const NO_ROWS: ThreadRow[] = [];
 const isSection = (page: Page): page is { kind: SettingsSection } => page.kind !== "new" && page.kind !== "thread";
 
-export function App({ api, initial = { kind: "new" }, restore = false }: { api: Api; initial?: Page; restore?: boolean }) {
+interface Props { api: Api; initial?: Page; restore?: boolean }
+export const App = (props: Props) => <AddonsProvider api={props.api}><Workspace {...props} /></AddonsProvider>;
+
+function Workspace({ api, initial = { kind: "new" }, restore = false }: Props) {
   const [version, setVersion] = useState<string | null>(null);
   const [tool, setTool] = useState<"inbox" | "conflicts" | null>(null);
   const { dialog, setDialog, compact, drawer, setDrawer, sidebarVisible, toggleSidebar } =

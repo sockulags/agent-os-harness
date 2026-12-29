@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { AudienceSays } from "../contracts/AudienceSays";
-import type { AudienceShow } from "../contracts/AudienceShow";
-import { forgetFiles } from "../files/buffer";
-import FilePane from "../files/FilePane";
-import { sampleFiles } from "../fixtures/sample-files";
+import type { AudienceSays } from "../../contracts/AudienceSays";
+import type { AudienceShow } from "../../contracts/AudienceShow";
+import { forgetFiles } from "../../files/buffer";
+import FilePane from "../../files/FilePane";
+import { sampleFiles } from "../../fixtures/sample-files";
+import { AddonsContext } from "../useAddons";
+import { slides } from ".";
 import { readDeck } from "./deck";
 import type * as Lines from "./line";
 import { back, follow, forward, goTo, startAt } from "./place";
@@ -31,8 +33,8 @@ async function setup() {
   const files = sampleFiles((id) => listeners.forEach((listener) => listener(id)));
   files.contents[PATH] = files.contents[PATH]!.replace("<p>Plan for January</p>", `<p>Plan for January</p>${NOTES}`);
   render(
-    <FilePane thread="t" folder="/work" api={files} target={{ path: PATH }} agents={["codex"]} main="claude" changed={async () => []}
-      onThreadChanged={(listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }} open={vi.fn()} close={vi.fn()} send={async () => true} attach={vi.fn()} />,
+    <AddonsContext.Provider value={{ on: [slides] }}><FilePane thread="t" folder="/work" api={files} target={{ path: PATH }} agents={["codex"]} main="claude" changed={async () => []}
+      onThreadChanged={(listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }} open={vi.fn()} close={vi.fn()} send={async () => true} attach={vi.fn()} /></AddonsContext.Provider>,
   );
   await screen.findByRole("region", { name: "Slide 1" });
   return files;

@@ -38,6 +38,11 @@ pub fn load_for_start(home: &Path) -> (Settings, Option<String>) {
     }
 }
 
+/// The settings now, or the last ones that loaded when the file is damaged.
+pub(crate) fn load_or_last_good(home: &Path) -> Result<Settings, String> {
+    super::load_from(&home.join("settings.json")).or_else(|_| super::load_from(&home.join(NAME)))
+}
+
 /// Remembers settings that loaded, for a start when the file does not.
 pub fn keep(home: &Path, settings: &Settings) {
     if !home.is_dir() {

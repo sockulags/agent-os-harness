@@ -1,7 +1,7 @@
 import { Text } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 
-import { SAMPLE_FILES } from "../fixtures/sample-files";
+import { SAMPLE_FILES } from "../../fixtures/sample-files";
 import { drawSlide, PLACE, readDeck, rewritten, slideBefore, touches, wholeLines, writable } from "./deck";
 import { slideEdit, slideNow, wordsIn } from "./follow";
 

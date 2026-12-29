@@ -1,10 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { MediaContext, type MediaActions } from "../components/media";
-import { forgetFiles } from "../files/buffer";
-import FilePane from "../files/FilePane";
-import { sampleFiles } from "../fixtures/sample-files";
+import { MediaContext, type MediaActions } from "../../components/media";
+import { forgetFiles } from "../../files/buffer";
+import FilePane from "../../files/FilePane";
+import { sampleFiles } from "../../fixtures/sample-files";
+import { AddonsContext } from "../useAddons";
+import { slides } from ".";
 
 // Without a layout there is nothing to measure, so what is written stands in here.
 const exported = vi.hoisted(() => ({ missing: [] as string[], fails: false }));
@@ -19,7 +21,7 @@ async function setup(folder: string, more: object = {}) {
   const files = Object.assign(sampleFiles(), more);
   const media = { src: (path: string) => path, open: vi.fn(), reveal: vi.fn(), thumbnails: 4, tableRows: 10, previewHtml: async () => "" } satisfies MediaActions;
   render(<MediaContext.Provider value={media}>
-    <FilePane thread="t" folder={folder} api={files} target={{ path: "docs/launch.slides.html" }} agents={[]} main="claude" changed={async () => []} open={vi.fn()} close={vi.fn()} send={async () => true} attach={vi.fn()} />
+    <AddonsContext.Provider value={{ on: [slides] }}><FilePane thread="t" folder={folder} api={files} target={{ path: "docs/launch.slides.html" }} agents={[]} main="claude" changed={async () => []} open={vi.fn()} close={vi.fn()} send={async () => true} attach={vi.fn()} /></AddonsContext.Provider>
   </MediaContext.Provider>);
   await screen.findByRole("region", { name: "Slide 1" });
   const choose = async (kind: string) => {

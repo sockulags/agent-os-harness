@@ -2,7 +2,7 @@
 //! agent's, with the user as the author; open threads pick them up on their next turn.
 
 use harness_contracts::settings_form::SettingField;
-use harness_contracts::{SettingScope, SettingsPage, SkillChange, SkillInfo};
+use harness_contracts::{AddonsSettings, SettingScope, SettingsPage, SkillChange, SkillInfo};
 use harness_core::settings_change::{ChangeRequest, SettingsFiles, typed_value};
 use harness_core::{paths, skills::Catalog};
 
@@ -23,6 +23,13 @@ pub fn preferences() -> Result<String, String> {
 pub fn save_preferences(text: String) -> Result<(), String> {
     let home = paths::harness_home().ok_or("no home folder for Harness")?;
     harness_core::preferences::write(&home, &text)
+}
+
+/// What the user has added to the work with code.
+#[tauri::command(async)]
+pub fn addons() -> Result<AddonsSettings, String> {
+    let home = paths::harness_home().ok_or("no home folder for Harness")?;
+    Ok(harness_core::addons::chosen(&home))
 }
 
 #[tauri::command(async)]

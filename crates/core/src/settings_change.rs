@@ -306,6 +306,15 @@ fn check_patterns(gate: &harness_contracts::GateSettings, key: &str) -> Result<(
     Ok(())
 }
 
+/// Writes a value that Squad sets once by itself, and that the user has not changed yet. It is not
+/// a change to undo, so the log says nothing.
+pub(crate) fn settle(file: &Path, key: &str, value: Value) -> Result<(), String> {
+    let _write = SETTINGS_WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    write_key(file, key, value).map(drop)
+}
+
 /// Sets or removes the key, checks the result, writes the file, and returns the value before.
 fn write_key(file: &Path, key: &str, value: Value) -> Result<Option<Value>, String> {
     let parts = segments(key)?;

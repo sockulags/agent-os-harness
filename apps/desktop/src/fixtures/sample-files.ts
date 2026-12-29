@@ -1,5 +1,6 @@
+import type { SlidesCalls } from "../addons/slides/calls";
 import type { FilesApi } from "../files/buffer";
-import { toBase64 } from "../slides/import/baked";
+import { toBase64 } from "../addons/slides/import/baked";
 import { partnerTalk } from "./sample-pptx";
 
 const DECK = `<!doctype html>
@@ -68,17 +69,9 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
     return name;
   };
   const added = new Map<string, Blob>();
-  const files: FilesApi = {
-    list: async () => Object.keys(contents).filter((path) => !path.startsWith(STYLES)).sort(),
-    read,
-    picture: async (_id, path) => {
-      const data = added.get(path);
-      return data ? `data:${data.type || `image/${path.endsWith("svg") ? "svg+xml" : "png"}`};base64,${btoa(Array.from(new Uint8Array(await data.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(""))}` : "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
-    },
-    put: async (_id, path, data) => { const name = free(path); contents[name] = ""; added.set(name, data); return name; },
-    play: async (_id, path) => `/media?path=${encodeURIComponent(path)}`,
+  const slides: SlidesCalls = {
     presentation: async (id, path) => (await read(id, path)).text,
-    createSlides: async (_id, path, text) => {
+    create: async (_id, path, text) => {
       if (contents[path] !== undefined) throw new Error(`There is already a file named ${path}.`);
       contents[path] = text;
       return path;
@@ -87,7 +80,7 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
       .map((path) => ({ name: path.slice(STYLES.length, -".slides.html".length), path, text: contents[path]! })),
     saveStyle: async (id, path, name, replace) => {
       if (contents[styleFile(name)] !== undefined && !replace) throw new Error(`There is already a style named ${name}.`);
-      return files.setStyle(name, named((await read(id, path)).text, name));
+      return slides.setStyle(name, named((await read(id, path)).text, name));
     },
     setStyle: async (name, text) => {
       const path = styleFile(name);
@@ -98,9 +91,20 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
     },
     renameStyle: async (name, to) => {
       if (contents[styleFile(to)] !== undefined) throw new Error(`There is already a style named ${to}.`);
-      const text = await files.setStyle(name, null);
-      await files.setStyle(to, named(text!, to));
+      const text = await slides.setStyle(name, null);
+      await slides.setStyle(to, named(text!, to));
     },
+  };
+  const files: FilesApi = {
+    addons: { slides },
+    list: async () => Object.keys(contents).filter((path) => !path.startsWith(STYLES)).sort(),
+    read,
+    picture: async (_id, path) => {
+      const data = added.get(path);
+      return data ? `data:${data.type || `image/${path.endsWith("svg") ? "svg+xml" : "png"}`};base64,${btoa(Array.from(new Uint8Array(await data.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(""))}` : "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+    },
+    put: async (_id, path, data) => { const name = free(path); contents[name] = ""; added.set(name, data); return name; },
+    play: async (_id, path) => `/media?path=${encodeURIComponent(path)}`,
     save: async (id, path, text, stamp) => {
       const file = await read(id, path);
       if (file.stamp !== stamp) return { kind: "changed", file };

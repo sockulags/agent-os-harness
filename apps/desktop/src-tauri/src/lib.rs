@@ -16,6 +16,7 @@ mod projects;
 mod remote;
 mod render;
 mod settings_page;
+mod slides;
 mod think;
 mod threads;
 mod updates;
@@ -229,6 +230,11 @@ pub fn run() {
     let health = health::Health::default();
     let settings = match paths::harness_home() {
         Some(home) => {
+            if mode == Mode::Window
+                && let Err(problem) = harness_core::addons::settle(&home)
+            {
+                harness_core::log::note(format!("Could not set the add-ons: {problem}"));
+            }
             let (settings, problem) = settings::load_for_start(&home);
             if let Some(problem) = problem {
                 health.report(problem);
@@ -361,12 +367,12 @@ pub fn run() {
             threads::thread_picture,
             threads::add_thread_file,
             threads::thread_media,
-            threads::slide_styles,
-            threads::save_slide_style,
-            threads::set_slide_style,
-            threads::rename_slide_style,
-            threads::thread_presentation,
-            threads::create_thread_slides,
+            slides::slide_styles,
+            slides::save_slide_style,
+            slides::set_slide_style,
+            slides::rename_slide_style,
+            slides::thread_presentation,
+            slides::create_thread_slides,
             threads::read_thread_file,
             threads::save_thread_file,
             threads::checkpoints,
@@ -406,6 +412,7 @@ pub fn run() {
             media::open_media,
             media::preview_html,
             media::reveal_media,
+            settings_page::addons,
             settings_page::settings_page,
             settings_page::setting_fields,
             settings_page::preferences,

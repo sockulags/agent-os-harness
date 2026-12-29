@@ -12,7 +12,7 @@ import { baseName, message } from "@/lib/utils";
 type Kind = "PowerPoint" | "PDF";
 type State = { at: "work"; text: string } | { at: "saved"; path: string; missing: string[]; still?: number } | { at: "printed"; missing: string[] } | { at: "failed"; text: string };
 
-interface Options { buffer: FileBuffer | null; thread: string; folder: string; api: FilesApi }
+interface Options { buffer: FileBuffer; thread: string; folder: string; api: FilesApi }
 
 /** `docs/launch.slides.html` becomes `docs/launch.pptx`. */
 const named = (path: string, ending: string) => path.replace(/(\.slides)?\.html?$/i, "") + ending;
@@ -25,7 +25,7 @@ export function useExport({ buffer, thread, folder, api }: Options) {
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
 
   const run = async (kind: Kind) => {
-    if (!buffer || running.current) return;
+    if (running.current) return;
     running.current = true;
     const { path } = buffer;
     const show = (next: State) => { if (here.current) setState({ ...next, of: path }); };
@@ -57,7 +57,7 @@ export function useExport({ buffer, thread, folder, api }: Options) {
       running.current = false;
     }
   };
-  const shown = state && state.of === buffer?.path ? state : null;
+  const shown = state && state.of === buffer.path ? state : null;
   return {
     menu: <ExportMenu busy={shown?.at === "work"} run={(kind) => void run(kind)} />,
     result: shown && <Result state={shown} folder={folder} close={() => setState(null)} />,
