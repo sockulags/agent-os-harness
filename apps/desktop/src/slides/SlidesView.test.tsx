@@ -136,3 +136,25 @@ it("goes from slide to slide with the arrow keys", async () => {
   fireEvent.keyDown(page(3).querySelector("h2")!, { key: "ArrowLeft" });
   expect(slide(3)).toBeTruthy();
 });
+
+it("brings things in one click at a time and goes back the same way", async () => {
+  await setup();
+  fireEvent.click(screen.getByRole("button", { name: "Present" }));
+  const show = screen.getByRole("dialog", { name: "Presentation" });
+  const press = (key: string) => fireEvent.keyDown(window, { key });
+  const on = () => within(show).getAllByTitle<HTMLIFrameElement>(/^Slide/).at(-1)!.contentDocument!.querySelectorAll("[data-squad-on]").length;
+  press("ArrowRight");
+  expect(within(show).getByText("2 of 3")).toBeTruthy();
+  expect(on()).toBe(0);
+  press("ArrowRight");
+  expect(on()).toBe(1);
+  press("ArrowRight");
+  expect(on()).toBe(3);
+  press("ArrowRight");
+  expect(within(show).getByText("3 of 3")).toBeTruthy();
+  press("ArrowLeft");
+  expect(within(show).getByText("2 of 3")).toBeTruthy();
+  expect(on()).toBe(3);
+  press("ArrowLeft");
+  expect(on()).toBe(1);
+});

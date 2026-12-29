@@ -106,6 +106,9 @@ the arrow keys. Any browser opens the file too.
 - **Move, duplicate or remove** a slide in its **⋯** menu. `Ctrl+Z` takes it back.
 - **Present.** Shows the slides over the whole screen, from the one you are on. Use the arrow
   keys, space or a click, and `Esc` to stop.
+- **Motion.** Ask the agent for transitions between slides, for things that come one click at a time,
+  or for something that glides from one slide to the next. It plays when you present, and slides stand
+  still while you edit. If your system asks for less motion, slides change at once.
 - **HTML** shows the file as text.
 
 A slide runs no scripts and loads nothing from the internet. Its pictures are files in the thread's

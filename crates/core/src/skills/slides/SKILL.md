@@ -51,6 +51,16 @@ If the user asks for PowerPoint, PDF or Google Slides, make that format instead.
 - Choose one typeface, two or three colors and one kind of layout grid, and let some slides breathe. Avoid decorative icons, gradients and rows of identical cards.
 - Never invent numbers, quotes or logos. Say what is missing.
 
+## Motion
+
+Use it only where it helps the talk. It plays when the user presents; while editing, slides stand still.
+
+- `data-transition` on `<body>` for all slides, or on one `<section>` for how that slide comes in: `fade`, `push` or `morph`. Without it the slide changes at once. `fade` is a good default.
+- `morph` moves what two slides in a row share: give the same thing the same `data-morph="price"` on both, and it glides from its old place, size and color. The rest fades in.
+- `data-step="1"`, `data-step="2"` and so on: the element comes on that click. Equal numbers come together. Its room is kept from the start.
+- `data-enter` on such an element says how it comes: `fade` (the default), `rise`, `left`, `right` or `zoom`.
+- Other motion is CSS `@keyframes`. It starts when the slide or its step is shown. The state without animation must look finished. Avoid loops.
+
 ## When you change slides
 
 Edit only the slides and elements the user points at, and leave every other byte as it is. The user may be writing in the file at the same time, so read it again first. The user sees each change on its slide and can keep or undo it.

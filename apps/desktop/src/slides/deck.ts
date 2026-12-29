@@ -103,7 +103,7 @@ export function lockFrame(target: Document) {
 }
 
 /** Draws one slide in a frame. Its pictures come from the project's folder. */
-export function drawSlide(target: Document, deck: Deck, index: number, picture: (path: string) => Promise<string>): HTMLElement | null {
+export function drawSlide(target: Document, deck: Deck, index: number, picture: (path: string) => Promise<string>, css = ""): HTMLElement | null {
   // Nothing in the copy loads before it moves into the frame.
   const root = deck.page.documentElement.cloneNode(true) as HTMLElement;
   let slide: HTMLElement | null = null;
@@ -113,7 +113,7 @@ export function drawSlide(target: Document, deck: Deck, index: number, picture: 
     slide = section;
   });
   const style = deck.page.createElement("style");
-  style.textContent = FRAME;
+  style.textContent = FRAME + css;
   root.append(style);
   for (const image of root.querySelectorAll("img")) {
     image.removeAttribute("srcset");

@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 
 import { cn } from "@/lib/utils";
+import { PRESENTED, showSteps, standStill } from "./motion";
 import { drawSlide, lockFrame, HEIGHT, PLACE, rewritten, WIDTH, writable, type Deck, type Slide } from "./deck";
 
 export interface Picked {
@@ -19,6 +20,10 @@ interface Props {
   index: number;
   picture(path: string): Promise<string>;
   className?: string;
+  /** When presenting: how many clicks have brought something onto the slide. */
+  step?: number;
+  /** The slide is drawn, before it is seen. */
+  onDrawn?(slide: HTMLElement): void;
   /** Without these the slide is only a picture. */
   picked?: number | null;
   noted?: number[];
@@ -30,10 +35,11 @@ interface Props {
 }
 
 /** One slide at its own size, scaled to the room there is. Nothing in it runs. */
-export function SlideFrame({ deck, index, picture, className, picked, noted, pick, edit, onKey, onOverflow, ref }: Props) {
+export function SlideFrame({ deck, index, picture, className, step, onDrawn, picked, noted, pick, edit, onKey, onOverflow, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const drawn = useRef<{ slide: Slide; node: HTMLElement } | null>(null);
+  const done = useRef("");
   const writing = useRef<HTMLElement | null>(null);
   const [scale, setScale] = useState(0);
   const [again, redraw] = useState(0);
@@ -56,11 +62,20 @@ export function SlideFrame({ deck, index, picture, className, picked, noted, pic
     const page = frame.current?.contentDocument;
     // What the user is writing stays until it is done, and is then joined with what changed.
     if (!page || !slide || writing.current) return;
-    const node = drawSlide(page, deck, index, picture);
+    // Drawing the same again would stop what is moving.
+    const what = `${again}/${look}`;
+    if (done.current === what) return;
+    done.current = what;
+    const node = drawSlide(page, deck, index, picture, step === undefined ? "" : PRESENTED);
     drawn.current = node && { slide, node };
+    if (step === undefined) standStill(page);
+    else if (node) showSteps(node, step, false);
+    if (node) onDrawn?.(node);
     if (node) onOverflow?.(node.scrollHeight > HEIGHT + 2 || node.scrollWidth > WIDTH + 2);
   });
   useLayoutEffect(() => { draw(); }, [look, again]);
+
+  useLayoutEffect(() => { if (step !== undefined && drawn.current) showSteps(drawn.current.node, step, true); }, [step]);
 
   const at = (place: number) => drawn.current?.node.closest(`[${PLACE}="${place}"]`) ?? drawn.current?.node.querySelector(`[${PLACE}="${place}"]`) ?? null;
   const show = (name: string, places: number[]) => {

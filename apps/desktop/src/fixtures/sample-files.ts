@@ -15,7 +15,7 @@ const DECK = `<!doctype html>
   .steps strong { display: block; font-size: 36px; }
 </style>
 </head>
-<body>
+<body data-transition="fade">
 
 <section>
   <h1>The new checkout opens in three steps</h1>
@@ -25,9 +25,9 @@ const DECK = `<!doctype html>
 <section>
   <h2>Norway goes first</h2>
   <div class="steps">
-    <div><strong>5 January</strong><p>Our own orders &amp; staff</p></div>
-    <div><strong>12 January</strong><p>Norway</p></div>
-    <div><strong>19 January</strong><p>Everyone</p></div>
+    <div data-step="1"><strong>5 January</strong><p>Our own orders &amp; staff</p></div>
+    <div data-step="2" data-enter="rise"><strong>12 January</strong><p>Norway</p></div>
+    <div data-step="2"><strong>19 January</strong><p>Everyone</p></div>
   </div>
 </section>
 
