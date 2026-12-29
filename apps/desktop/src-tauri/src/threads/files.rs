@@ -48,3 +48,22 @@ pub async fn thread_picture(
     let store = threads.deps().store();
     off_thread(move || thread_files::picture(&store, &id, &path)).await
 }
+
+/// `data` is base64. Answers with the path the file got.
+#[tauri::command]
+pub async fn add_thread_media(
+    threads: Shared<'_>,
+    id: String,
+    path: String,
+    data: String,
+) -> Result<String, String> {
+    use base64::Engine;
+    let store = threads.deps().store();
+    off_thread(move || {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .map_err(|error| error.to_string())?;
+        thread_files::add_media(&store, &id, &path, &bytes)
+    })
+    .await
+}

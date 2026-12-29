@@ -60,6 +60,7 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
     list: async () => Object.keys(contents).sort(),
     read,
     picture: async () => "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+    add: async (_id, path, data) => { contents[path] = data; return path; },
     save: async (id, path, text, stamp) => {
       const file = await read(id, path);
       if (file.stamp !== stamp) return { kind: "changed", file };

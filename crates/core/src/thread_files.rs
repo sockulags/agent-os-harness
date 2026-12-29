@@ -105,6 +105,75 @@ pub fn picture(store: &ThreadStore, id: &str, path: &str) -> Result<String, Stri
     Ok(format!("data:image/{kind};base64,{data}"))
 }
 
+/// Pictures, film, sound and exports. Never something that a program or an agent would run.
+const MEDIA: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "mp4", "webm", "mov", "mp3", "wav", "m4a",
+    "pdf", "pptx",
+];
+const MAX_MEDIA: usize = 100 * 1024 * 1024;
+
+/// Puts a new file in the folder and says what it came to be called. Nothing is written over:
+/// `shop.png` becomes `shop-2.png` when the first name is taken.
+pub fn add_media(
+    store: &ThreadStore,
+    id: &str,
+    path: &str,
+    bytes: &[u8],
+) -> Result<String, String> {
+    use std::io::Write;
+    let wanted = Path::new(path);
+    let plain = wanted.components().all(
+        |part| matches!(part, Component::Normal(name) if !name.to_string_lossy().starts_with('.')),
+    );
+    let (Some(stem), Some(kind)) = (wanted.file_stem(), wanted.extension()) else {
+        return Err(format!("{path} has no file name."));
+    };
+    let (stem, kind) = (stem.to_string_lossy(), kind.to_string_lossy());
+    if !plain || path.contains([':', '\\']) {
+        return Err("This file is outside the thread's folder.".into());
+    }
+    if !MEDIA.contains(&kind.to_lowercase().as_str()) {
+        return Err(format!("A .{kind} file cannot be added here."));
+    }
+    if bytes.len() > MAX_MEDIA {
+        return Err("The file is larger than 100 MB.".into());
+    }
+    let root = root(store, id)?;
+    let failed = |error: std::io::Error| format!("Cannot save {path}: {error}");
+    let parent = wanted.parent().unwrap_or(Path::new(""));
+    // A link on the way must not lead out of the folder, and the folders are made one by one.
+    let mut folder = root.clone();
+    for part in parent.components() {
+        folder.push(part);
+        if !folder.exists() {
+            fs::create_dir(&folder).map_err(failed)?;
+        }
+        if !folder.canonicalize().map_err(failed)?.starts_with(&root) {
+            return Err("This file is outside the thread's folder.".into());
+        }
+    }
+    for count in 1..10_000 {
+        let name = if count == 1 {
+            format!("{stem}.{kind}")
+        } else {
+            format!("{stem}-{count}.{kind}")
+        };
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(folder.join(&name))
+        {
+            Ok(mut file) => {
+                file.write_all(bytes).map_err(failed)?;
+                return Ok(parent.join(name).to_string_lossy().replace('\\', "/"));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(failed(error)),
+        }
+    }
+    Err(format!("{path} has too many copies already."))
+}
+
 /// Writes `text` if the file still holds what `stamp` names.
 pub fn save(
     store: &ThreadStore,

@@ -350,6 +350,7 @@ pub fn run() {
             threads::keep_seen,
             threads::thread_files,
             threads::thread_picture,
+            threads::add_thread_media,
             threads::read_thread_file,
             threads::save_thread_file,
             threads::checkpoints,

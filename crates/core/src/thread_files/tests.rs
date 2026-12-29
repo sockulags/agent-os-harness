@@ -132,3 +132,33 @@ fn a_page_gets_the_pictures_in_the_folder_and_nothing_else() {
     assert!(picture("key.txt").is_err());
     assert!(picture("../outside.png").is_err());
 }
+
+#[test]
+fn new_media_never_writes_over_a_file_or_leaves_the_folder() {
+    let folder = folder();
+    let add = |path| add_media(&folder.store, &folder.id, path, &[1, 2]);
+    assert_eq!(add("docs/media/shop.png").unwrap(), "docs/media/shop.png");
+    assert_eq!(add("docs/media/shop.png").unwrap(), "docs/media/shop-2.png");
+    assert_eq!(
+        fs::read(folder.root.join("docs/media/shop-2.png")).unwrap(),
+        [1, 2]
+    );
+    for path in [
+        "../out.png",
+        "/out.png",
+        ".git/out.png",
+        "run.sh",
+        "docs/plan.md",
+        "png",
+        "C:out.png",
+        "a\\out.png",
+    ] {
+        assert!(add(path).is_err(), "{path}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(folder.temp.path(), folder.root.join("away")).unwrap();
+        assert!(add("away/out.png").is_err());
+        assert!(!folder.temp.path().join("out.png").exists());
+    }
+}
