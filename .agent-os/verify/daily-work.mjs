@@ -120,6 +120,9 @@ try {
   await github([pull(head)]);
   await button("Refresh review", review()).click();
   await button("Merge…", review()).click();
+  // The pressed button is gone, and the dialog takes the focus again in the next frame. A key before that is lost.
+  await button("Merge into main", review()).waitFor();
+  await app.page.evaluate(() => new Promise(done => requestAnimationFrame(done)));
   // A click this fast is taken for a double click, a key is not.
   await button("Merge into main", review()).press("Enter");
   await review().getByText("#7 is merged into main.").waitFor();
