@@ -6,7 +6,7 @@ description: Make or change a presentation (slides, a deck) that the user edits,
 
 Write one HTML file in the project whose name ends in `.slides.html`, such as `docs/launch.slides.html`. Harness shows it as slides beside the conversation. The user edits its text, comments on its parts and presents it from there, and it opens in any browser. Name the file in your reply as inline code, so that the user can click it. Do not also show it with show_html.
 
-If the user asks for PowerPoint, PDF or Google Slides, make that format instead.
+If the user asks for PowerPoint or PDF, write the slides here all the same and say that **Export** above them saves both. Make another format, such as Google Slides, only when they ask for that one.
 
 ## The style
 
@@ -68,17 +68,20 @@ When the user asks for notes or a talk, put what to say in one `<aside data-note
 
 ## The slides
 
-- One idea on each slide, and a heading that says it: "Norway goes first", not "Schedule".
-- Few words. Body text at least 24 pixels. What does not fit belongs on another slide. Check that nothing runs outside 1280 by 720.
-- Vary the layouts and let some slides breathe. Avoid decorative icons, gradients and rows of identical cards.
-- Never invent numbers, quotes or logos. Say what is missing.
+- One idea on each slide, and a heading that says it: "Norway goes first", not "Schedule". At most two lines.
+- Let the idea decide the shape: a sequence as a line of steps, a choice as two sides, a share as a chart, one strong sentence alone and large. The same layout at most twice in a row. A list of points is the last choice.
+- Compose for all 720 pixels. Text at the top and nothing below looks unfinished: make it larger, move it down or give it a picture or drawing that carries the idea.
+- Few words. Body text at least 24 pixels, aligned left. Only numbers in columns align right. What does not fit belongs on another slide.
+- Avoid decorative icons, gradients and rows of identical cards.
+- Never invent numbers, quotes, logos or results. Where one is needed, write a short `[X] %` in its place, and do not build a slide or a heading on what you do not know. List what the user has to fill in in your reply, not on the slides. Notes to the user do not belong on slides either.
+- Before you are done, go through every slide, and look at a picture of each if you can make one. Mend what runs outside 1280 by 720, words left alone on a line, repeated layouts and empty halves.
 
 ## Motion
 
 Use it only where it helps the talk. It plays when the user presents; while editing, slides stand still.
 
 - `data-transition` on `<body>` for all slides, or on one `<section>` for how that slide comes in: `fade`, `push` or `morph`. Without it the slide changes at once. `fade` is a good default.
-- `morph` moves what two slides in a row share: give the same thing the same `data-morph="price"` on both, and it glides from its old place, size and color. The rest fades in.
+- `morph` moves what two slides in a row share. Put `data-transition="morph"` on the second of them, directly after the first, and the same `data-morph="price"` on the thing in both. It glides from its old place, size and color, and the rest fades in.
 - `data-step="1"`, `data-step="2"` and so on: the element comes on that click. Equal numbers come together. Its room is kept from the start.
 - `data-enter` on such an element says how it comes: `fade` (the default), `rise`, `left`, `right` or `zoom`, and `grow` for charts.
 - Other motion is CSS `@keyframes`. It starts when the slide or its step is shown. The state without animation must look finished. Avoid loops.
