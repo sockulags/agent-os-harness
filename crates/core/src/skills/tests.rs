@@ -260,3 +260,43 @@ fn resource_reads_stay_inside_the_selected_skill() {
         assert!(read("link").is_error);
     }
 }
+
+#[test]
+fn the_slides_skill_brings_its_styles_and_the_users_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let tools = SkillTools::new(p, p, "fake", true);
+    let read = |file: &str| {
+        tools
+            .call("read_skill", &json!({"id": "slides", "file": file}))
+            .unwrap()
+    };
+    let none = read("style").text;
+    for style in [
+        "styles/signal.html",
+        "styles/harbor.html",
+        "styles/almanac.html",
+    ] {
+        assert!(none.contains(style));
+        let text = read(style).text;
+        assert!(text.contains("<style data-style="));
+        for layout in [
+            "title",
+            "chapter",
+            "statement",
+            "points",
+            "picture",
+            "compare",
+            "numbers",
+            "chart",
+            "quote",
+            "closing",
+        ] {
+            assert!(text.contains(&format!("<section class=\"{layout}\">")));
+        }
+    }
+    assert!(read("charts.md").text.contains("data-chart"));
+    assert!(read("../proof/SKILL.md").is_error);
+    std::fs::write(p.join(crate::slide_style::FILE), "<p>mine</p>").unwrap();
+    assert!(read("style").text.contains("<p>mine</p>"));
+}

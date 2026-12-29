@@ -16,6 +16,29 @@ const BUILT_IN: [(&str, &str); 3] = [
     ("proof", include_str!("skills/proof/SKILL.md")),
     ("slides", include_str!("skills/slides/SKILL.md")),
 ];
+/// Files beside a built-in skill's instructions, read only when they are needed.
+const RESOURCES: [(&str, &str, &str); 4] = [
+    (
+        "slides",
+        "charts.md",
+        include_str!("skills/slides/charts.md"),
+    ),
+    (
+        "slides",
+        "styles/signal.html",
+        include_str!("skills/slides/styles/signal.html"),
+    ),
+    (
+        "slides",
+        "styles/harbor.html",
+        include_str!("skills/slides/styles/harbor.html"),
+    ),
+    (
+        "slides",
+        "styles/almanac.html",
+        include_str!("skills/slides/styles/almanac.html"),
+    ),
+];
 const LIMIT: usize = 64 * 1024;
 static WRITE: Mutex<()> = Mutex::new(());
 
@@ -327,6 +350,17 @@ impl Catalog {
             return Err("More than one skill has that name. Use the exact skill id.".into());
         }
         Ok(found)
+    }
+
+    fn resource(&self, skill: &str, file: &str) -> Result<String, String> {
+        if (skill, file) == ("slides", "style") {
+            return crate::slide_style::for_agent(&self.home, self.project.as_deref());
+        }
+        RESOURCES
+            .iter()
+            .find(|(name, path, _)| *name == skill && *path == file)
+            .map(|(_, _, text)| (*text).to_owned())
+            .ok_or("This skill has no such file.".into())
     }
 
     pub fn inspect(&self, id: &str, version: Option<u32>) -> Result<String, String> {

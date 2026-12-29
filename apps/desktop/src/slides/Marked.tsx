@@ -25,6 +25,8 @@ interface Props {
   pick(place: number | null): void;
   edit?: Edit;
   replace?(place: number): void;
+  /** Opens a chart for its numbers. */
+  numbers?: ((chart: number) => void) | false;
   comment(): void;
   attach(): void;
   /** Gives the keyboard back to the slides. */
@@ -46,7 +48,7 @@ const part = (value: number, whole: number) => `${value / whole * 100}%`;
 interface Drag { hold: Hold | null; begin(): Hold | null; step(hold: Hold, dx: number, dy: number, event: PointerEvent): Guide[]; x: number; y: number; scale: number; id: number; stop(): void }
 
 /** What stands around the marked part of a slide: its handles, the lines it snaps to and what can be done with it. */
-export function Marked({ frame, place, drawing, pick, edit, replace, comment, attach, stay, ref }: Props) {
+export function Marked({ frame, place, drawing, pick, edit, replace, numbers, comment, attach, stay, ref }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | null>(null);
   const [guides, setGuides] = useState<Guide[]>([]);
@@ -254,6 +256,7 @@ export function Marked({ frame, place, drawing, pick, edit, replace, comment, at
   const small = wide < FINGER || high < FINGER;
   const pulls = !moves || moves !== on || !canResize(moves) ? [] : small ? CORNERS.slice(3) : [...CORNERS, ...isPicture(moves) ? [] : SIDES];
   const picture = on && (isPicture(on) || isSound(on)) && on.tagName !== "svg";
+  const chart = on ? frame.current?.chartOf(place) ?? null : null;
   const parent = on?.parentElement?.closest(`[${PLACE}]`) ?? null;
   const outside = parent && parent !== slide() ? Number(parent.getAttribute(PLACE)) : null;
   return (
@@ -299,6 +302,7 @@ export function Marked({ frame, place, drawing, pick, edit, replace, comment, at
             <Action onClick={comment}>Comment</Action>
             {picture && replace ? <Action onClick={() => replace(place)}>Replace</Action>
               : edit && on && writable(on) && <Action title="Double-click the text" onClick={() => frame.current?.write(place)}>Edit text</Action>}
+            {numbers && chart !== null && <Action title="Double-click the chart" onClick={() => { pick(null); numbers(chart); }}>Edit numbers</Action>}
             <Action onClick={attach} className={cn(edit && place && "max-sm:hidden")}>Add to message</Action>
             {edit && place > 0 && (
               <DropdownMenu>

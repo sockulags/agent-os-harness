@@ -2,6 +2,7 @@ import { EditorState, StateEffect, Text, type Transaction, type TransactionSpec 
 import { EditorView } from "@codemirror/view";
 
 import type { FileSave } from "@/contracts/FileSave";
+import type { SlideStyles } from "@/contracts/SlideStyles";
 import type { ThreadFile } from "@/contracts/ThreadFile";
 import { message } from "@/lib/utils";
 import { changeComments, comments, type FileComment, type Hooks } from "./comments";
@@ -20,6 +21,10 @@ export interface FilesApi {
   /** The address of a film or sound in the folder, which is read in parts as it plays. */
   play(id: string, path: string): Promise<string>;
   save(id: string, path: string, text: string, stamp: string): Promise<FileSave>;
+  /** The decks that new slides take their look from. */
+  styles(id: string): Promise<SlideStyles>;
+  /** Without a text the style goes away. Answers with the one before. */
+  setStyle(id: string, everywhere: boolean, text: string | null): Promise<string | null>;
 }
 
 const SAVE_AFTER = 400;

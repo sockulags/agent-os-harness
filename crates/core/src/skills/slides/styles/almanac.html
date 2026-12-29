@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Almanac</title>
+<style data-style="Almanac">
+  :root {
+    --paper: #eef1f3; --ink: #1c2126; --soft: #5a646d; --line: #c6ced4;
+    --accent: #7a1737; --on-accent: #fbeef1; --tint: #e3b3bf;
+    --head: Georgia, serif; --body: system-ui, sans-serif;
+    --series-1: #a3214b; --series-2: #4a80c4; --series-3: #b57a12; --series-4: #007f64; --series-5: #7a56b8;
+    --logo: none; --logo-dark: var(--logo);
+  }
+  body { margin: 0; }
+  section { box-sizing: border-box; position: relative; display: flex; flex-direction: column; justify-content: center; width: 1280px; height: 720px; overflow: hidden; padding: 64px 72px 64px 500px; background: linear-gradient(90deg, var(--accent) 428px, var(--paper) 428px); color: var(--ink); font: 27px/1.45 var(--body); }
+  h1, h2, h3, p, ul, ol, figure, blockquote { margin: 0; padding: 0; }
+  h1, h2, h3, blockquote { font-family: var(--head); font-weight: 400; letter-spacing: -0.015em; text-wrap: balance; }
+  h2 { position: absolute; left: 56px; top: 64px; width: 330px; font-size: 44px; line-height: 1.14; color: var(--on-accent); }
+  h3 { font-size: 36px; }
+  li { list-style: none; }
+  .lead, .note, li, p { text-wrap: pretty; }
+  b { font-weight: 400; }
+  .logo { position: absolute; left: 56px; bottom: 40px; width: 180px; height: 36px; background: var(--logo-dark) left center / contain no-repeat; }
+
+  .title, .closing { justify-content: flex-start; padding: 64px 72px; background: linear-gradient(var(--accent) 468px, var(--paper) 468px); }
+  .title h1, .closing h2 { position: absolute; left: 72px; top: auto; bottom: 284px; width: 1080px; font-size: 128px; line-height: 0.98; letter-spacing: -0.03em; color: var(--on-accent); }
+  .title .kicker { color: var(--tint); }
+  .title .lead, .closing .lead { position: absolute; left: 76px; top: 512px; max-width: 760px; font-size: 32px; line-height: 1.35; }
+  .title .logo, .closing .logo { left: auto; right: 72px; background-image: var(--logo); background-position: right center; }
+
+  .chapter { background: var(--accent); color: var(--on-accent); padding: 64px 72px; }
+  .chapter .kicker { position: absolute; right: 72px; bottom: 124px; font: italic 380px/0.74 var(--head); font-variant-numeric: lining-nums; color: color-mix(in srgb, var(--on-accent) 16%, var(--accent)); }
+  .chapter h2 { position: relative; left: 0; top: 0; width: 860px; font-size: 92px; line-height: 1.04; letter-spacing: -0.025em; }
+  .chapter .lead { position: relative; margin-top: 28px; font-size: 32px; color: var(--tint); }
+  .chapter .logo { left: 72px; }
+
+  .statement { padding: 64px 140px; background: var(--paper); text-align: center; align-items: center; }
+  .statement h2 { position: static; width: auto; font-size: 82px; line-height: 1.12; letter-spacing: -0.025em; color: var(--ink); text-wrap: balance; }
+  .statement h2 b { font-style: italic; color: var(--accent); }
+  .statement .note { max-width: 720px; margin-top: 48px; color: var(--soft); }
+  .statement .logo, .quote .logo { left: 50%; translate: -50%; background-image: var(--logo); background-position: center; }
+
+  .points ul, .points ol { display: grid; gap: 34px; counter-reset: point; }
+  .points li { position: relative; counter-increment: point; padding-left: 64px; font: 36px/1.28 var(--head); }
+  .points li::before { content: ""; position: absolute; left: 6px; top: 0.5em; width: 14px; height: 14px; background: var(--accent); rotate: 45deg; }
+  .points ol li::before { content: counter(point); left: 0; top: -0.12em; width: auto; height: auto; background: none; rotate: none; font: italic 50px/1.1 var(--head); font-variant-numeric: lining-nums; color: var(--accent); }
+
+  .picture > p { position: absolute; left: 56px; bottom: 100px; width: 320px; color: var(--on-accent); font-size: 25px; }
+  .picture figure { position: absolute; inset: 0 0 0 428px; background: var(--line); }
+  .picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .picture figcaption { position: absolute; right: 0; bottom: 0; padding: 10px 24px; background: var(--paper); font-size: 20px; color: var(--soft); }
+
+  .sides { display: grid; gap: 40px; }
+  .sides > div + div { border-top: 1px solid var(--line); padding-top: 40px; }
+  .sides h3 { margin-bottom: 16px; }
+  .sides > div:first-child { color: var(--soft); }
+  .sides > div:last-child h3 { font-style: italic; color: var(--accent); }
+  .sides li { padding: 4px 0; }
+
+  .figures { display: grid; gap: 28px; }
+  .figures > div { display: grid; grid-template-columns: 1fr 250px; align-items: baseline; gap: 32px; }
+  .figures > div + div { border-top: 1px solid var(--line); padding-top: 24px; }
+  .figures b { font: 112px/1 var(--head); font-variant-numeric: lining-nums; letter-spacing: -0.04em; white-space: nowrap; }
+  .figures > div:first-child b { color: var(--accent); }
+  .figures p { font-size: 25px; line-height: 1.35; color: var(--soft); }
+  .figures:has(> :nth-child(4)) { gap: 16px; }
+  .figures:has(> :nth-child(4)) b { font-size: 80px; }
+  .figures:has(> :nth-child(4)) > div + div { padding-top: 14px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 26px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 16px 10px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
+  caption, tr:first-child th { text-align: left; color: var(--soft); font-size: 22px; }
+
+  .chart figure { flex: 1; min-height: 0; }
+  .source { margin-top: 20px; font-size: 20px; color: var(--soft); }
+
+  .quote { padding: 64px 150px; background: var(--paper); align-items: center; text-align: center; }
+  .quote blockquote { font-size: 64px; font-style: italic; line-height: 1.2; text-wrap: balance; }
+  .quote .by { margin-top: 44px; color: var(--accent); }
+
+  .closing h2 { font-size: 104px; }
+</style>
+</head>
+<body data-transition="fade">
+
+<section class="title">
+  <p class="kicker">Occasion, date</p>
+  <h1>Almanac</h1>
+  <p class="lead">A panel for the heading, and the rest to read.</p>
+  <i class="logo"></i>
+</section>
+
+<section class="chapter">
+  <p class="kicker">1</p>
+  <h2>A new part begins here</h2>
+  <p class="lead">One line on what it answers.</p>
+  <i class="logo"></i>
+</section>
+
+<section class="statement">
+  <h2>One sentence that people <b>remember</b> when they have left the room.</h2>
+  <p class="note">What makes it true, in a line or two.</p>
+  <i class="logo"></i>
+</section>
+
+<section class="points">
+  <h2>The heading says what the points add up to</h2>
+  <ul>
+    <li>Each point is short enough to be read at a glance.</li>
+    <li>Three or four are plenty. The rest is said aloud.</li>
+    <li>A point that needs a paragraph gets its own slide.</li>
+  </ul>
+  <i class="logo"></i>
+</section>
+
+<section class="picture">
+  <h2>A picture carries the slide</h2>
+  <p>Two sentences beside it say what to look for. More belongs in what you say.</p>
+  <figure>
+    <img alt="Example picture" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 600' preserveAspectRatio='xMidYMid slice'%3E%3Cpath fill='%23dfe6ea' d='M0 0h800v600H0z'/%3E%3Ccircle fill='%23c98a96' cx='560' cy='210' r='90'/%3E%3Cpath fill='%238fa3b0' d='M0 420l210-170 170 150 150-110 270 190v120H0z'/%3E%3Cpath fill='%23576a77' d='M0 500l260-90 300 110 240-60v140H0z'/%3E%3C/svg%3E">
+    <figcaption>Where and when it was taken</figcaption>
+  </figure>
+  <i class="logo"></i>
+</section>
+
+<section class="compare">
+  <h2>Two ways, and the one we choose</h2>
+  <div class="sides">
+    <div>
+      <h3>As it is today</h3>
+      <ul>
+        <li>What it costs us</li>
+        <li>What keeps working</li>
+        <li>What wears out</li>
+      </ul>
+    </div>
+    <div>
+      <h3>As we want it</h3>
+      <ul>
+        <li>What becomes simpler</li>
+        <li>What we give up</li>
+        <li>What it asks of us</li>
+      </ul>
+    </div>
+  </div>
+  <i class="logo"></i>
+</section>
+
+<section class="numbers">
+  <h2>Up to four numbers, and what they mean</h2>
+  <div class="figures">
+    <div><b>62%</b><p>An example of a share</p></div>
+    <div><b>1,480</b><p>An example of an amount</p></div>
+    <div><b>9 days</b><p>An example of a time</p></div>
+  </div>
+  <i class="logo"></i>
+</section>
+
+<section class="chart">
+  <h2>The heading says what the chart shows</h2>
+  <figure data-chart="column" data-unit="%" data-mark="Friday">
+    <table>
+      <tr><th></th><th>Share</th></tr>
+      <tr><th>Monday</th><td>11</td></tr>
+      <tr><th>Tuesday</th><td>14</td></tr>
+      <tr><th>Wednesday</th><td>16</td></tr>
+      <tr><th>Thursday</th><td>22</td></tr>
+      <tr><th>Friday</th><td>37</td></tr>
+    </table>
+  </figure>
+  <p class="source">Example numbers. Say here where they come from.</p>
+  <i class="logo"></i>
+</section>
+
+<section class="quote">
+  <blockquote>Someone’s own words, kept short, so that their voice is heard in the room.</blockquote>
+  <p class="by">Name, who they are</p>
+  <i class="logo"></i>
+</section>
+
+<section class="closing">
+  <h2>What happens next</h2>
+  <p class="lead">Who does what, and by when.</p>
+  <i class="logo"></i>
+</section>
+
+</body>
+</html>

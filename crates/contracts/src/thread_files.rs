@@ -24,3 +24,11 @@ pub enum FileSave {
         file: ThreadFile,
     },
 }
+
+/// The decks that new slides take their look from: one for this project, one for all of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SlideStyles {
+    pub project: Option<ThreadFile>,
+    pub everywhere: Option<ThreadFile>,
+}

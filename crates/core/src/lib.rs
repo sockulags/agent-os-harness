@@ -34,6 +34,7 @@ pub mod settings;
 pub mod settings_change;
 pub mod sidebar;
 pub mod skills;
+pub mod slide_style;
 pub mod speech;
 pub mod storage;
 pub mod think;
