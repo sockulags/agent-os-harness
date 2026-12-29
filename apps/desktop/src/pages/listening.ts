@@ -1,6 +1,6 @@
 import { message } from "@/lib/utils";
 import type { SpeechEvent } from "@/contracts/SpeechEvent";
-import type { Began, ThinkStore } from "./thinkStore";
+import type { Began } from "./thinkStore";
 
 export interface SpeechApi {
   available(): Promise<boolean>;
@@ -24,8 +24,19 @@ const FORGOTTEN = 5 * 60_000;
 /** Whisper writes these when nobody speaks. */
 const INVENTED = /^(?:undertext(?:er|ning)?\b.*|textning\b.*|svensktextning\.nu|tack för att (?:du|ni) (?:tittade|har tittat).*|thanks? (?:you )?for watching.*)$/iu;
 
-/** Turns what the microphone hears into thoughts for the store. */
-export class Listening {
+/** Where the words go. A mark is what was on screen as someone began to speak. */
+export interface Ear<Mark> {
+  begin(): Mark;
+  /** False when the words from then are no longer wanted. */
+  isCurrent(mark: Mark): boolean;
+  isCommand(text: string): boolean;
+  /** Words that may still change. */
+  hearing(text: string): void;
+  hear(text: string, began?: Mark, part?: boolean): void;
+}
+
+/** Turns what the microphone hears into thoughts for the ear. */
+export class Listening<Mark = Began> {
   private state: ListeningState = { on: false, phase: "off", error: "" };
   private listeners = new Set<() => void>();
   private close: (() => void) | null = null;
@@ -34,9 +45,9 @@ export class Listening {
   private lastVoice = 0;
   private speaking = false;
   /** What was on screen as each utterance began. Its words come later, in the same order. */
-  private begun: { began: Began; fresh: boolean }[] = [];
+  private begun: { began: Mark; fresh: boolean }[] = [];
   private sentences: string[] = [];
-  private began: Began | null = null;
+  private began: Mark | null = null;
   private since = 0;
   /** The beginning of this thought was already heard, so the rest of it is no command. */
   private split = false;
@@ -46,7 +57,7 @@ export class Listening {
   private tail = "";
   private pending = 0;
 
-  constructor(private store: ThinkStore, private speech: SpeechApi, private open: OpenMicrophone) {}
+  constructor(private store: Ear<Mark>, private speech: SpeechApi, private open: OpenMicrophone) {}
 
   snapshot = () => this.state;
   subscribe = (listener: () => void) => {
@@ -57,6 +68,11 @@ export class Listening {
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener();
   }
+
+  /** Whether something said has not been heard yet. */
+  expecting = () => this.state.phase !== "off" && (this.speaking || this.begun.length > 0 || this.sentences.length > 0);
+
+  dismiss = () => this.set({ error: "" });
 
   toggle = (language: string, words: string[]) => this.state.on || this.again ? this.stop() : this.start(language, words);
 
@@ -157,6 +173,8 @@ export class Listening {
 
   /** Drops what was said before the user started over. Its events still arrive, in order. */
   private forget() {
+    const speaking = this.begun.at(-1);
+    if (speaking && !this.store.isCurrent(speaking.began)) this.tail = "";
     if (this.began && !this.store.isCurrent(this.began)) {
       this.sentences = [];
       this.began = null;

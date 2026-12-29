@@ -1373,3 +1373,9 @@ Cover spec 102. Check one to five questions, a worker's card, going back, a ques
 written answers, leaving the rest to the agent, answering later while writing to the agent, a late
 answer after a restart, a failed send, and the same card in a project's chat. Look at both themes
 from 340 px.
+
+### U168 Dictate in the message field
+
+Cover spec 103. Check words that change, the caret in the middle of a text, marked text, typing before,
+after and in unfinished words, sending with words on their way, a second press, a failed or missing
+engine, and leaving the thread. Look at both themes. The microphone and the engine need a Windows run.

@@ -5,6 +5,8 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+- Dictate a message. Turn it on in **Settings → General → Dictation**, then press the microphone in the message field or `Ctrl+D` and talk. The words appear in the field while you speak, where the caret is, and you can go on typing. The sound stays on your computer. It needs Referat's dictation component.
+
 ## 0.24.0 · 2026-12-29
 
 - Open a project file beside the conversation and edit it there. Click a file name in a reply, press `Ctrl+P` or choose **Open a file** in the thread's menu. What you write is saved in the project's own file, and nothing else in it changes.

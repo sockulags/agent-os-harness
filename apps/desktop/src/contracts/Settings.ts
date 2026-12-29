@@ -3,6 +3,7 @@ import type { AgentOsSettings } from "./AgentOsSettings";
 import type { AgentsSettings } from "./AgentsSettings";
 import type { ApprovedServers } from "./ApprovedServers";
 import type { ChecksSettings } from "./ChecksSettings";
+import type { DictationSettings } from "./DictationSettings";
 import type { ExtraMcpServer } from "./ExtraMcpServer";
 import type { GateSettings } from "./GateSettings";
 import type { McpSettings } from "./McpSettings";
@@ -21,7 +22,7 @@ import type { WorkersSettings } from "./WorkersSettings";
  * Harness's settings file, `settings.json` in the Harness home folder. Every section and value
  * is optional; missing ones take their defaults.
  */
-export type Settings = { agents: AgentsSettings, probe: ProbeSettings, updates: UpdateSettings, mcp: McpSettings, agentOs: AgentOsSettings, gate: GateSettings, roles: RolesSettings, workers: WorkersSettings, checks: ChecksSettings, threads: ThreadsSettings, settings: SettingsSettings, resources: ResourcesSettings, window: WindowSettings, media: MediaSettings, 
+export type Settings = { agents: AgentsSettings, probe: ProbeSettings, updates: UpdateSettings, mcp: McpSettings, agentOs: AgentOsSettings, gate: GateSettings, roles: RolesSettings, workers: WorkersSettings, checks: ChecksSettings, threads: ThreadsSettings, settings: SettingsSettings, resources: ResourcesSettings, window: WindowSettings, media: MediaSettings, dictation: DictationSettings, 
 /**
  * Spec 63: the models the pickers offer and the starting reasoning level, by provider.
  */

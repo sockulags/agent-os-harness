@@ -78,7 +78,8 @@ export function SettingsPage({ onShortcuts, permissions, preferences, version, u
   // Locked keys cannot be changed here, so they are left out rather than shown greyed.
   const notify = page.values.find((setting) => setting.key === NOTIFY && !setting.locked);
   const shownValues = page.values.filter((setting) => !setting.locked && setting.key !== NOTIFY && !ELSEWHERE.some((prefix) => setting.key.startsWith(prefix)));
-  const inGroup = (id: GroupId) => shownValues.map((setting) => ({ setting, at: place(setting.key) }))
+  const dictates = page.values.some(({ key, value }) => key === "dictation.enabled" && value === "true");
+  const inGroup = (id: GroupId) => shownValues.filter(({ key }) => dictates || key !== "dictation.language").map((setting) => ({ setting, at: place(setting.key) }))
     // A key nobody has sorted yet stays in sight.
     .filter(({ setting, at }) => id === "technical" ? !at || (at.id === id && setting.inFile) : at?.id === id)
     .sort((a, b) => (a.at?.at ?? 0) - (b.at?.at ?? 0))
@@ -102,6 +103,7 @@ export function SettingsPage({ onShortcuts, permissions, preferences, version, u
     <Page title="General">
       <Appearance onShortcuts={onShortcuts} notify={notify} onChange={change} />
       {preferences}
+      {group("dictation")}
       <section aria-label="Squad updates">
         <Panel className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-3">

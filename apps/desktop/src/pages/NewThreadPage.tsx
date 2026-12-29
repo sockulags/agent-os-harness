@@ -1,4 +1,5 @@
 import squad from "@/assets/squad.svg";
+import { DictateButton, useDictation } from "./Dictation";
 import { ComposerLine } from "./ComposerLine";
 import { QuotaNotice } from "./QuotaNotice";
 import type { UsageSource } from "./ProviderUsage";
@@ -154,6 +155,7 @@ export function NewThreadPage({ connection, skills = NO_SKILLS, onScope, restore
         trust: level,
       }, pending.map(({ file }) => file), at);
   };
+  const dictation = useDictation(message, setMessage, composer, start);
   return (
     <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-5 px-5 pb-6 sm:px-8", first ? "pt-[4vh] sm:pt-[8vh]" : "pt-[10vh] sm:pt-[25vh]")}>
       <img src={squad} alt="Squad" className="h-12 w-auto self-start sm:h-16 [@media(max-height:600px)]:hidden" />
@@ -177,7 +179,7 @@ export function NewThreadPage({ connection, skills = NO_SKILLS, onScope, restore
         aria-label="New thread"
         onSubmit={(event) => {
           event.preventDefault();
-          start();
+          dictation.send();
         }}
       >
         <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
@@ -185,7 +187,7 @@ export function NewThreadPage({ connection, skills = NO_SKILLS, onScope, restore
           <SkillProblem picker={picker} />
           <PendingFiles pending={pending} onRemove={remove} />
           <SkillField
-            picker={picker} field={composer}
+            picker={picker} field={composer} dictation={dictation}
             onPaste={(event) => {
               const files = Array.from(event.clipboardData.files);
               if (!files.length) return;
@@ -202,7 +204,7 @@ export function NewThreadPage({ connection, skills = NO_SKILLS, onScope, restore
               // As in a thread: Enter starts, Shift+Enter is a new line.
               if (sends(event)) {
                 event.preventDefault();
-                start();
+                dictation.send();
               }
             }}
           />
@@ -225,9 +227,12 @@ export function NewThreadPage({ connection, skills = NO_SKILLS, onScope, restore
                 rememberSetup({ provider: picked, models: next });
               }} />
             </SetupMenu>
-            <Button type="submit" size="icon-sm" className="ml-auto size-8 rounded-full pointer-coarse:size-10" aria-label="Start thread" disabled={!ready}>
-              <IconArrowUp />
-            </Button>
+            <div className="ml-auto flex shrink-0 items-center gap-2 @max-[33rem]/composer:gap-0.5">
+              <DictateButton dictation={dictation} />
+              <Button type="submit" size="icon-sm" className="size-8 rounded-full pointer-coarse:size-10" aria-label="Start thread" disabled={!ready}>
+                <IconArrowUp />
+              </Button>
+            </div>
           </div>
         </DropZone>
         <ComposerLine>

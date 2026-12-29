@@ -2,6 +2,7 @@ import { type ComponentProps, createContext, type KeyboardEvent, type MouseEvent
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import { SpokenWords, type Dictation } from "@/pages/Dictation";
 import { SAVE, skillProblem, slashAt, splitSkills, type SkillCommand } from "@/lib/skills";
 import { cn } from "@/lib/utils";
 
@@ -121,14 +122,18 @@ export function SkillProblem({ picker }: { picker: Picker }) {
   return picker.problem && <p role="status" className="px-4 pt-2.5 text-xs text-muted-foreground">{picker.problem}</p>;
 }
 
-type FieldProps = Omit<ComponentProps<typeof Textarea>, "value"> & { picker: Picker; value: string; field: RefObject<HTMLTextAreaElement | null> };
+type FieldProps = Omit<ComponentProps<typeof Textarea>, "value"> & { picker: Picker; value: string; field: RefObject<HTMLTextAreaElement | null>; dictation?: Dictation };
 
 /** The message box. Skills are marked in the text itself, and pointing at one says what it does. */
-export function SkillField({ picker, field, value, className, title, onChange, onSelect, onKeyDown, ...props }: FieldProps) {
+export function SkillField({ picker, field, value, className, title, dictation, onChange, onSelect, onKeyDown, ...props }: FieldProps) {
   const mirror = useRef<HTMLDivElement>(null);
   const about = useId();
   const [shown, setShown] = useState<{ name: string; left: number; bottom: number } | null>(null);
   const marked = picker.used.length > 0;
+  const spoken = dictation?.spoken;
+  const marks = (text: string) => splitSkills(text, picker.names).map((part, index) => part.skill
+    ? <span key={index} data-skill-mark={part.skill} className="rounded-sm bg-primary/20 box-decoration-clone ring-2 ring-primary/20">{part.text}</span>
+    : part.text);
   // A textarea cannot style a word, so a copy with the same layout paints the marks behind it.
   const align = () => {
     if (!mirror.current || !field.current) return;
@@ -154,17 +159,20 @@ export function SkillField({ picker, field, value, className, title, onChange, o
   const card = shown && !picker.offered.length ? picker.used.find((command) => command.name === shown.name) : undefined;
   return (
     <div className="relative flex">
-      {marked && (
-        <div ref={mirror} aria-hidden="true" className={cn("text-base md:text-sm", className, "pointer-events-none absolute inset-0 max-h-none min-h-0 overflow-hidden pb-2 whitespace-pre-wrap wrap-break-word text-transparent select-none")}>
-          {splitSkills(value, picker.names).map((part, index) => part.skill
-            ? <span key={index} data-skill-mark={part.skill} className="rounded-sm bg-primary/20 box-decoration-clone ring-2 ring-primary/20">{part.text}</span>
-            : part.text)}
+      {(marked || spoken) && (
+        <div ref={mirror} aria-hidden="true" className={cn("text-base md:text-sm", className, "pointer-events-none absolute inset-0 max-h-none min-h-0 overflow-hidden pb-2 whitespace-pre-wrap wrap-break-word select-none", spoken ? "text-foreground" : "text-transparent")}>
+          {spoken ? <>
+            {marks(value.slice(0, spoken.from))}
+            <SpokenWords key={spoken.id} text={value.slice(spoken.from, spoken.to)} heard={spoken.heard - spoken.from} />
+            {marks(value.slice(spoken.to))}
+          </> : marks(value)}
           {"\u200b"}
         </div>
       )}
-      <Textarea ref={field} value={value} className={cn(className, "relative")} {...props}
+      <Textarea ref={field} value={value} className={cn(className, "relative", spoken && "text-transparent caret-foreground selection:text-transparent")} {...props}
+        placeholder={dictation?.hint ?? props.placeholder}
         title={card ? undefined : title} aria-describedby={marked ? about : undefined}
-        onChange={(event) => { onChange?.(event); picker.follow(event.target); hide(); }}
+        onChange={(event) => { dictation?.edited(event.target.value); onChange?.(event); picker.follow(event.target); hide(); }}
         onSelect={(event) => { onSelect?.(event); picker.follow(event.currentTarget); }}
         onKeyDown={(event) => { hide(); if (!picker.onKey(event)) onKeyDown?.(event); }}
         onScroll={() => { align(); hide(); }}

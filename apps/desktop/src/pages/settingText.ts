@@ -43,6 +43,7 @@ export function unsetWords(key: string): string {
 
 const VALUES: Record<string, Record<string, string>> = {
   "threads.defaultTrust": TRUST_LABEL,
+  "dictation.language": { sv: "Swedish", en: "English" },
   "threads.followUp": { steer: "Reaches the agent now", queue: "Waits for the next turn" },
 };
 

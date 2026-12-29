@@ -197,6 +197,20 @@ When the running-turn check passes, Harness uses Google's
 instructions. Otherwise they wait for the next turn. If delivery is unconfirmed,
 check the thread before sending again.
 
+## Dictate a message
+
+Turn on **Settings → General → Dictation** and choose Swedish or English. A microphone then stands
+beside **Send**, in threads, projects and new threads. Press it or `Ctrl+D` and talk. The words appear
+at the caret. Those that may still change are grey. You can type meanwhile. If you change a grey word,
+your change stays and the rest of that sentence is left out.
+
+`Enter` waits for the last words, sends the message and turns the microphone off. Press it again
+to send what is on screen at once. The microphone also turns off when you leave the thread, when
+you close the window to the tray and after five quiet minutes.
+
+It uses the same engine as Think aloud, from Referat's dictation component, and the sound stays on your
+computer. Only one of them listens at a time. On a phone, use the keyboard's own dictation.
+
 ## Think aloud
 
 Press `Ctrl+J`, or use the microphone at the foot of the thread list, and dictate or type.

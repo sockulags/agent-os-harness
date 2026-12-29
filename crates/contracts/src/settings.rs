@@ -36,6 +36,8 @@ pub struct Settings {
     pub window: WindowSettings,
     #[serde(default)]
     pub media: MediaSettings,
+    #[serde(default)]
+    pub dictation: DictationSettings,
     /// Spec 63: the models the pickers offer and the starting reasoning level, by provider.
     #[serde(default)]
     pub pickers: std::collections::BTreeMap<String, ProviderPicker>,
