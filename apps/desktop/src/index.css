@@ -249,6 +249,19 @@ html.glass body {
 .meter i:nth-child(3) {
   animation-delay: 0.4s;
 }
+.spoken-word {
+  transition: color 0.3s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spoken-word {
+    animation: spoken 0.35s ease-out backwards;
+  }
+}
+@keyframes spoken {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes meter {
   0%,
   100% {

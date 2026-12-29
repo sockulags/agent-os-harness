@@ -3,7 +3,8 @@
 
 use harness_contracts::settings_form::{SettingControl, SettingField, SettingOption};
 use harness_contracts::{
-    CapabilityMatrix, FollowUp, ModelOption, ProviderDefinition, Role, Trust, WindowMaterial,
+    CapabilityMatrix, DictationLanguage, FollowUp, ModelOption, ProviderDefinition, Role, Trust,
+    WindowMaterial,
 };
 use serde::Serialize;
 
@@ -49,6 +50,7 @@ impl Known<'_> {
         match parts.as_slice() {
             ["threads", "defaultTrust"] => values(&Trust::ALL),
             ["threads", "followUp"] => values(&FollowUp::ALL),
+            ["dictation", "language"] => values(&DictationLanguage::ALL),
             ["window", "material"] => values(&WindowMaterial::ALL),
             ["roles", "allowedProviders"] => SettingControl::Many {
                 options: self.provider_options(),

@@ -10,6 +10,8 @@ export const SAMPLE_SETTINGS: SettingsPage = {
   values: [
     { key: "agentOs.path", value: '"C:/code/agent-os/experimental/agent-os-beta"', inFile: true, locked: false },
     { key: "checks.commands.test", value: '"pnpm test"', inFile: true, locked: false },
+    { key: "dictation.enabled", value: String(new URLSearchParams(window.location.search).has("dictate")), inFile: false, locked: false },
+    { key: "dictation.language", value: '"sv"', inFile: false, locked: false },
     { key: "gate.confirmPatterns", value: '["npm\\\\s+publish\\\\b","terraform\\\\s+apply\\\\b"]', inFile: false, locked: false },
     { key: "gate.planFirst", value: "true", inFile: false, locked: false },
     { key: "mcpServers", value: "[]", inFile: false, locked: false },
@@ -86,6 +88,8 @@ const count = (min: number, max: number | null = 4_294_967_295) => ({ kind: "num
 /** What the core says each sample setting can hold. */
 export const SAMPLE_FIELDS: SettingField[] = [
   { key: "checks.commands.test", control: { kind: "text", optional: true } },
+  { key: "dictation.enabled", control: { kind: "switch" } },
+  { key: "dictation.language", control: { kind: "choice", options: named("sv", "en"), optional: false } },
   { key: "gate.confirmPatterns", control: { kind: "lines" } },
   { key: "gate.planFirst", control: { kind: "switch" } },
   { key: "mcpServers", control: { kind: "json" } },

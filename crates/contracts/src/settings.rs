@@ -37,6 +37,8 @@ pub struct Settings {
     #[serde(default)]
     pub media: MediaSettings,
     #[serde(default)]
+    pub dictation: DictationSettings,
+    #[serde(default)]
     pub addons: AddonsSettings,
     /// Spec 63: the models the pickers offer and the starting reasoning level, by provider.
     #[serde(default)]
