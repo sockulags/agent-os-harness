@@ -1,4 +1,4 @@
-import { IconAppWindow, IconBrandGithub, IconClipboardCheck, IconDots, IconFolder, IconFolderSymlink, IconPlayerStop, IconRepeat, IconRoute, IconSearch } from "@tabler/icons-react";
+import { IconAppWindow, IconBrandGithub, IconClipboardCheck, IconDots, IconFileText, IconFolder, IconFolderSymlink, IconPlayerStop, IconRepeat, IconRoute, IconSearch } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -10,6 +10,7 @@ interface Props {
   /** What the thread works in: its folder, or how workers are chosen when it has none. */
   folder?: { name: string | null; waiting: boolean; open(): void };
   onPreview(): void;
+  onFiles?(): void;
   onFind(): void;
   onReport?(): void;
   onRerun?(): void;
@@ -21,7 +22,7 @@ interface Props {
 }
 
 /** All that a thread can show or do besides its text, by name. */
-export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun, onStop, onMove, own = [] }: Props) {
+export function ThreadMenu({ onGit, folder, onPreview, onFiles, onFind, onReport, onRerun, onStop, onMove, own = [] }: Props) {
   const label = folder?.waiting ? "More · MCP servers wait for approval" : "More";
   return (
     <DropdownMenu>
@@ -33,6 +34,7 @@ export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun
         {onGit && <DropdownMenuItem onClick={onGit}><IconBrandGithub />{folder?.name ? `Pull requests and issues in ${folder.name}` : "Pull requests and issues"}</DropdownMenuItem>}
         {folder && <DropdownMenuItem onClick={folder.open}>{folder.name ? <IconFolder /> : <IconRoute />}{folder.name ? `Folder ${folder.name}` : "Who does what"}
           {folder.waiting && <span className="ml-auto text-xs text-amber-800 dark:text-amber-300">Needs approval</span>}</DropdownMenuItem>}
+        {onFiles && <DropdownMenuItem onClick={onFiles}><IconFileText />Open a file{!touch() && <DropdownMenuShortcut>Ctrl+P</DropdownMenuShortcut>}</DropdownMenuItem>}
         <DropdownMenuItem onClick={onPreview}><IconAppWindow />Preview the app</DropdownMenuItem>
         <DropdownMenuItem onClick={onFind}><IconSearch />Find in thread{!touch() && <DropdownMenuShortcut>Ctrl+F</DropdownMenuShortcut>}</DropdownMenuItem>
         {onReport && <DropdownMenuItem onClick={onReport}><IconClipboardCheck />Review</DropdownMenuItem>}

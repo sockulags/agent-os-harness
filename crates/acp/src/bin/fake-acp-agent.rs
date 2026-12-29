@@ -6,7 +6,7 @@
 //!   prompt is cancelled.
 //! - `write <path>`: asks permission, then writes the file through the client.
 //! - `Create a file named <name> ... containing exactly the text: <text>`: the same, in the
-//!   session's folder.
+//!   session's folder. `␤` in the text is a line break.
 //! - `Remember this codeword for later: <word>.` and `What was the codeword ...`: recall.
 //! - `Reply with exactly the word PONG ...`: answers PONG.
 //! - `Call the tool <tool> of the MCP server named <name> ...`: calls the tool over HTTP with

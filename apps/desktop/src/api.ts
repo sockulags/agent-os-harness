@@ -188,6 +188,8 @@ export interface Api {
   threadReview?(id: string): Promise<ThreadReview>;
   /** The files a thread has changed. A review passes the base it started from. */
   threadChanges?(id: string, base: string | null): Promise<ChangeList>;
+  /** The files in a thread's folder, to open and edit beside it. A save over contents not seen returns them instead. */
+  files?: import("./files/buffer").FilesApi;
   /** One file's changes, or only what is new since the contents `seen`. */
   filePatch?(id: string, base: string, path: string, seen: string | null): Promise<FilePatch>;
   /** Remembers what the user has read, so the next round can show only what is new. */
@@ -396,6 +398,11 @@ export const createApi = (
   reviewArtifact: (id, run, path) => call<ArtifactPreview>("review_artifact", { id, run, path }),
   threadReview: (id) => call<ThreadReview>("thread_review", { id }),
   threadChanges: (id, base) => call<ChangeList>("thread_changes", { id, base }),
+  files: {
+    list: (id) => call("thread_files", { id }),
+    read: (id, path) => call("read_thread_file", { id, path }),
+    save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }),
+  },
   filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),
   keepSeen: (id, base, path, stamp) => call<void>("keep_seen", { id, base, path, stamp }),
   defaultTrust: () => call<Trust>("default_trust"),

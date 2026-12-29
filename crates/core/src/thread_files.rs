@@ -1,0 +1,170 @@
+//! The files the user opens and edits beside a thread. Only text files inside the thread's own
+//! folder, and never over changes the user has not seen.
+
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+use harness_contracts::{FileSave, ThreadFile};
+use sha2::{Digest, Sha256};
+
+use crate::ledger::ThreadStore;
+
+const MAX_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_FILES: usize = 20_000;
+
+fn folder(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
+    let meta = store.meta(id).map_err(|error| error.to_string())?;
+    let project = meta.project.ok_or("This thread has no folder.")?;
+    Ok(PathBuf::from(project))
+}
+
+fn root(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
+    folder(store, id)?
+        .canonicalize()
+        .map_err(|error| format!("The thread's folder cannot be opened: {error}"))
+}
+
+/// The file `path` names, and its path from the folder. Links that lead out of it are refused.
+fn locate(root: &Path, path: &str) -> Result<(PathBuf, String), String> {
+    let file = root
+        .join(path)
+        .canonicalize()
+        .map_err(|_| format!("There is no file named {path} in the thread's folder."))?;
+    let inside = file
+        .strip_prefix(root)
+        .map_err(|_| "This file is outside the thread's folder.")?;
+    let parts: Vec<_> = inside
+        .components()
+        .filter_map(|part| match part {
+            Component::Normal(name) => Some(name.to_string_lossy()),
+            _ => None,
+        })
+        .collect();
+    if parts.iter().any(|part| part.eq_ignore_ascii_case(".git")) {
+        return Err("Git's own files cannot be opened here.".into());
+    }
+    let inside = parts.join("/");
+    if !file.is_file() {
+        return Err(format!("{path} is not a file."));
+    }
+    Ok((file, inside))
+}
+
+fn stamp(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn open(file: &Path, path: String) -> Result<ThreadFile, String> {
+    let size = fs::metadata(file).map_err(|error| error.to_string())?.len();
+    if size > MAX_BYTES {
+        return Err("This file is larger than 2 MB. Open it in another app.".into());
+    }
+    let bytes = fs::read(file).map_err(|error| format!("Cannot read {path}: {error}"))?;
+    let stamp = stamp(&bytes);
+    match String::from_utf8(bytes) {
+        Ok(text) if !text.contains('\0') => Ok(ThreadFile { path, text, stamp }),
+        _ => Err("This is not a text file. Open it in another app.".into()),
+    }
+}
+
+pub fn read(store: &ThreadStore, id: &str, path: &str) -> Result<ThreadFile, String> {
+    let (file, inside) = locate(&root(store, id)?, path)?;
+    open(&file, inside)
+}
+
+/// Writes `text` if the file still holds what `stamp` names.
+pub fn save(
+    store: &ThreadStore,
+    id: &str,
+    path: &str,
+    text: &str,
+    seen: &str,
+) -> Result<FileSave, String> {
+    if text.len() as u64 > MAX_BYTES {
+        return Err("The file would be larger than 2 MB, so it was not saved.".into());
+    }
+    let (file, inside) = locate(&root(store, id)?, path)?;
+    let now = open(&file, inside)?;
+    if now.stamp != seen {
+        return Ok(FileSave::Changed { file: now });
+    }
+    if now.text != text {
+        let failed = |error: std::io::Error| format!("Cannot save {path}: {error}");
+        let permissions = fs::metadata(&file).map_err(failed)?.permissions();
+        if permissions.readonly() {
+            return Err(format!("{path} is read-only."));
+        }
+        crate::atomic::replace(&file, text.as_bytes(), true).map_err(failed)?;
+        // The file that takes its place starts with the rights of a temporary one.
+        #[cfg(unix)]
+        fs::set_permissions(&file, permissions).map_err(failed)?;
+    }
+    Ok(FileSave::Saved {
+        stamp: stamp(text.as_bytes()),
+    })
+}
+
+/// The files the user can pick from, without what Git ignores.
+pub fn list(store: &ThreadStore, id: &str) -> Result<Vec<String>, String> {
+    // Git on Windows does not start in a canonical path.
+    let root = folder(store, id)?;
+    let known = crate::worktree::git(
+        &root,
+        &[
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ],
+    );
+    let mut files: Vec<String> = match known {
+        Ok(known) => known
+            .split_terminator('\0')
+            .filter(|path| root.join(path).is_file())
+            .take(MAX_FILES)
+            .map(str::to_owned)
+            .collect(),
+        Err(_) => walk(&root),
+    };
+    files.sort();
+    files.dedup();
+    Ok(files)
+}
+
+/// A folder without Git: its files, level by level, without hidden and installed ones.
+fn walk(root: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut folders = std::collections::VecDeque::from([PathBuf::new()]);
+    while let Some(folder) = folders.pop_front() {
+        let Ok(entries) = fs::read_dir(root.join(&folder)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            let path = folder.join(&name);
+            if kind.is_file() {
+                files.push(path.to_string_lossy().replace('\\', "/"));
+            } else if kind.is_dir()
+                && !name.starts_with('.')
+                && name != "node_modules"
+                && name != "target"
+            {
+                folders.push_back(path);
+            }
+            if files.len() == MAX_FILES {
+                return files;
+            }
+        }
+    }
+    files
+}
+
+#[cfg(test)]
+mod tests;

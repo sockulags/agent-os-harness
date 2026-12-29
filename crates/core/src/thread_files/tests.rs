@@ -1,0 +1,122 @@
+use super::*;
+
+struct Folder {
+    temp: tempfile::TempDir,
+    root: PathBuf,
+    store: ThreadStore,
+    id: String,
+}
+
+fn folder() -> Folder {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("project");
+    fs::create_dir_all(root.join("docs")).unwrap();
+    fs::write(root.join("docs/plan.md"), "# Plan\r\n\r\nOne\r\n").unwrap();
+    let store = ThreadStore::new(temp.path().join("threads"));
+    let thread = store.create("Files", "test", root.to_str()).unwrap();
+    let id = thread.meta().id.clone();
+    Folder {
+        temp,
+        root,
+        store,
+        id,
+    }
+}
+
+impl Folder {
+    fn read(&self, path: &str) -> Result<ThreadFile, String> {
+        read(&self.store, &self.id, path)
+    }
+    fn save(&self, text: &str, seen: &str) -> FileSave {
+        save(&self.store, &self.id, "docs/plan.md", text, seen).unwrap()
+    }
+}
+
+#[test]
+fn a_save_keeps_every_byte_and_names_the_new_contents() {
+    let folder = folder();
+    let file = folder.read("docs/plan.md").unwrap();
+    assert_eq!(file.text, "# Plan\r\n\r\nOne\r\n");
+    let text = "# Plan\r\n\r\nTwo\r\n";
+    let FileSave::Saved { stamp } = folder.save(text, &file.stamp) else {
+        panic!("not saved");
+    };
+    assert_eq!(
+        fs::read(folder.root.join("docs/plan.md")).unwrap(),
+        text.as_bytes()
+    );
+    assert_eq!(folder.read("docs/plan.md").unwrap().stamp, stamp);
+}
+
+#[test]
+fn a_save_over_contents_the_user_has_not_seen_returns_them_instead() {
+    let folder = folder();
+    let file = folder.read("docs/plan.md").unwrap();
+    fs::write(folder.root.join("docs/plan.md"), "The agent's").unwrap();
+    let FileSave::Changed { file: now } = folder.save("Mine", &file.stamp) else {
+        panic!("saved over it");
+    };
+    assert_eq!(now.text, "The agent's");
+    assert_eq!(folder.read("docs/plan.md").unwrap(), now);
+}
+
+#[test]
+fn an_absolute_path_inside_the_folder_opens_and_anything_outside_does_not() {
+    let folder = folder();
+    let whole = folder.root.join("docs/plan.md");
+    assert_eq!(
+        folder.read(whole.to_str().unwrap()).unwrap().path,
+        "docs/plan.md"
+    );
+    let secret = folder.temp.path().join("secret.txt");
+    fs::write(&secret, "no").unwrap();
+    fs::create_dir(folder.root.join(".git")).unwrap();
+    fs::write(folder.root.join(".git/config"), "no").unwrap();
+    fs::write(folder.root.join("pic.bin"), b"\0\x01").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&secret, folder.root.join("link.txt")).unwrap();
+    for path in [
+        "../secret.txt",
+        secret.to_str().unwrap(),
+        "link.txt",
+        ".git/config",
+        "pic.bin",
+        "docs",
+        "none.md",
+    ] {
+        assert!(folder.read(path).is_err(), "{path}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_script_can_still_be_run_after_a_save() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = folder();
+    let path = folder.root.join("docs/plan.md");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let file = folder.read("docs/plan.md").unwrap();
+    folder.save("new", &file.stamp);
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+}
+
+#[test]
+fn the_list_leaves_out_what_git_ignores_and_works_without_git() {
+    let folder = folder();
+    fs::write(folder.root.join("a.log"), "").unwrap();
+    fs::create_dir(folder.root.join("node_modules")).unwrap();
+    fs::write(folder.root.join("node_modules/x.js"), "").unwrap();
+    assert_eq!(
+        list(&folder.store, &folder.id).unwrap(),
+        ["a.log", "docs/plan.md"]
+    );
+    fs::write(folder.root.join(".gitignore"), "*.log\nnode_modules\n").unwrap();
+    crate::worktree::git(&folder.root, &["init", "-q"]).unwrap();
+    assert_eq!(
+        list(&folder.store, &folder.id).unwrap(),
+        [".gitignore", "docs/plan.md"]
+    );
+}

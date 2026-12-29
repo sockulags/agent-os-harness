@@ -5,6 +5,11 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+- Open a project file beside the conversation and edit it there. Click a file name in a reply, press `Ctrl+P` or choose **Open a file** in the thread's menu. What you write is saved in the project's own file, and nothing else in it changes.
+- Mark text in a file and choose **Comment** to say what should change. Send one comment at once, or collect several and send them together.
+- Type `@` in a comment or a message to name an agent or a file. Work for `@Codex` goes to Codex.
+- What an agent changes in an open file shows in place, also while you are writing. Keep or undo each change, or all of them.
+
 ## 0.23.0 · 2026-12-29
 
 - Agents can show a change as before and after, a course of events as steps, and options side by side, right in the reply. Drag to compare or step through. Pick an option to put it in your message.

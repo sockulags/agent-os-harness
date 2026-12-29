@@ -2,6 +2,7 @@ import { StepSummary } from "./StepSummary";
 import { usePause } from "./usePause";
 import { useLaunchDelivery } from "./launchDelivery";
 import { ThreadPreview } from "./ThreadPreview";
+import { useFilePane } from "@/files/useFilePane";
 import { useThreadFiles } from "./useThreadFiles";
 import { useReadingPosition } from "./useReadingPosition";
 import { useHistoryWindow } from "./useHistoryWindow";
@@ -175,6 +176,8 @@ export function ThreadPage({
   const { first, end: drawnEnd, latest } = history;
   const toBottom = () => { latest(); scrollDown(); };
   const field = useMemo(() => ({ draft, setDraft, focus: () => composerRef.current?.focus() }), [draft, setDraft, composerRef]);
+  const files = useFilePane({ view, api: projectApi, agents, field, send: text => onSend(text, []), onOpen: () => { pin(null); setDetails(false); showPreview(false); } });
+  const { close: closeFiles, pick: pickFile } = files;
   const skills = useSkillPicker(playbooks, draft, setDraft, composerRef);
   const { lastSent, hasTurn } = useHistoryActions(view.items);
   const end = view.items.at(-1);
@@ -185,7 +188,7 @@ export function ThreadPage({
   const review = useThreadReview(view, onReview, onArtifact, details || Boolean(place?.side) || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
   // What stands under the answer already leads to the changes, so they alone need no panel.
   const hasWork = hasTasks || Boolean(review?.hasRows && !review.onlyChanges);
-  const showSide = Boolean(place?.side) && !previewOpen && !pinned;
+  const showSide = Boolean(place?.side) && !previewOpen && !pinned && !files.pane;
   const ownPanel = hasWork && !place?.side;
   const side = place?.side?.(hasWork && <WorkCard view={view} asked={asked} review={review} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="mb-4 w-full bg-transparent p-0 shadow-none ring-0 backdrop-blur-none dark:bg-transparent dark:shadow-none" />);
   const send = (other = false, at?: number) => {
@@ -253,18 +256,18 @@ export function ThreadPage({
     onStop={stoppable && answering.waits ? () => void stop() : undefined}
     onGit={hasGit ? () => openGit.current?.() : undefined}
     folder={folder === undefined ? undefined : { name: folder, waiting: serversWait, open: () => openFolder.current?.() }}
-    onPreview={() => { pin(null); setDetails(false); showPreview(true); }}
+    onPreview={() => { closeFiles(); pin(null); setDetails(false); showPreview(true); }} onFiles={pickFile}
     onFind={() => setFinding(true)}
     onReport={review && (review.hasRows || view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show(review.hasRows && review.onlyChanges ? "Changes" : "Report") : undefined}
     own={row && threadActions && menuItems(row, threadActions, () => setRenaming(true)).filter(({ label }) => ["Pin", "Unpin", "Rename", "Archive"].includes(label))}
-    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [stop, stoppable, answering.waits, review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding, row, threadActions]);
+    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [stop, stoppable, answering.waits, review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding, row, threadActions, closeFiles, pickFile]);
   const trouble = useFolderTrouble(view.meta.project, projectApi?.folderTrouble);
   // While a question waits, a phone needs the room for it more than for the buttons.
   const [opened, setOpened] = useState(false);
   const small = answering.waits && !opened && !draft && pending.length === 0;
   const cards = useCardContext(answering, view, review, projectApi, showWorker);
   const ready = !squad.stale && !feedback.needsChoice && (!feedback.reply || !!draft.trim()) && !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
-  return (
+  return files.wrap(
     <ThreadReplies value={cards}>
     <ProjectRouting id={threadId} api={projectApi} project={view.meta.project}>
     <SquadContext.Provider value={squad.context}><MediaContext.Provider value={actions}>
@@ -306,8 +309,8 @@ export function ThreadPage({
         {place?.side && <ProjectSheet name={view.meta.title} className={showSide ? "@min-[56rem]:hidden" : undefined}>{side}</ProjectSheet>}
         {ownPanel && (
           <Button size="xs" variant="ghost" className="ml-auto hidden h-7 rounded-lg text-muted-foreground @min-[56rem]:inline-flex"
-            aria-label="Work details" title="Work details" aria-expanded={details && !pinned}
-            onClick={() => { setDetails(!details || Boolean(pinned)); pin(null); }}>
+            aria-label="Work details" title="Work details" aria-expanded={details && !pinned && !files.pane}
+            onClick={() => { setDetails(!details || Boolean(pinned || files.pane)); pin(null); closeFiles(); }}>
             <IconLayoutSidebarRight className="size-4" />
             Details
           </Button>
@@ -463,6 +466,7 @@ export function ThreadPage({
           </footer>
         </div>
         {previewOpen && <ThreadPreview title={view.meta.title} key={threadId} thread={threadId} items={view.items} close={() => showPreview(false)} send={async (text, files = []) => (await onSend(text, await Promise.all(files.map(file => onAttach(file))))) !== false} />}
+        {files.pane}
         {pinned && <PinnedVisual setPanel={setPanel} onWork={hasWork ? () => { setDetails(true); pin(null); } : undefined} />}
         {showSide && <aside aria-label="Project" className="hidden w-76 shrink-0 overflow-y-auto border-l border-foreground/8 px-1.5 @min-[56rem]:block">{side}</aside>}
         {/* Keep open worker transcripts when a visual temporarily occupies the panel. */}
@@ -470,7 +474,7 @@ export function ThreadPage({
           className={cn(
             // The card is pinned to the right edge, so while its column grows it slides in whole instead of being cut off.
             "hidden shrink-0 justify-end overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none",
-            details && !pinned && "@min-[56rem]:flex",
+            details && !pinned && !files.pane && "@min-[56rem]:flex",
             ownPanel ? "w-78 opacity-100" : "w-0 opacity-0",
           )}
         >

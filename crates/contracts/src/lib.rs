@@ -40,6 +40,7 @@ mod skills;
 mod storage;
 mod tasks;
 mod think;
+mod thread_files;
 mod thread_item;
 mod thread_list;
 mod thread_view;
@@ -61,8 +62,8 @@ pub use {
     history::*, media::*, pickers::*, probe::*, project_context::*, project_git::*,
     project_memory::*, projects::*, provider::*, questions::*, remote::*, resources::*, review::*,
     run_decision::*, run_record::*, settings::*, settings_change::*, sidebar::*, skills::*,
-    storage::*, tasks::*, think::*, thread_item::*, thread_list::*, thread_view::*, token_use::*,
-    versions::*, viewer::*, workers::*,
+    storage::*, tasks::*, think::*, thread_files::*, thread_item::*, thread_list::*,
+    thread_view::*, token_use::*, versions::*, viewer::*, workers::*,
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
