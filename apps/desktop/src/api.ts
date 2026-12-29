@@ -401,6 +401,7 @@ export const createApi = (
   files: {
     list: (id) => call("thread_files", { id }),
     read: (id, path) => call("read_thread_file", { id, path }),
+    picture: (id, path) => call("thread_picture", { id, path }),
     save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }),
   },
   filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),

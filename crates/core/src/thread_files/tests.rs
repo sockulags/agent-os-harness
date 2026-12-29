@@ -120,3 +120,15 @@ fn the_list_leaves_out_what_git_ignores_and_works_without_git() {
         [".gitignore", "docs/plan.md"]
     );
 }
+
+#[test]
+fn a_page_gets_the_pictures_in_the_folder_and_nothing_else() {
+    let folder = folder();
+    fs::write(folder.root.join("shop.PNG"), [1, 2, 3]).unwrap();
+    fs::write(folder.root.join("key.txt"), "secret").unwrap();
+    fs::write(folder.temp.path().join("outside.png"), [1]).unwrap();
+    let picture = |path| picture(&folder.store, &folder.id, path);
+    assert_eq!(picture("shop.PNG").unwrap(), "data:image/png;base64,AQID");
+    assert!(picture("key.txt").is_err());
+    assert!(picture("../outside.png").is_err());
+}

@@ -11,9 +11,10 @@ mod tests;
 pub(crate) mod tools;
 pub(crate) mod transfer;
 const PRESENT: &str = include_str!("skills/present/SKILL.md");
-const BUILT_IN: [(&str, &str); 2] = [
+const BUILT_IN: [(&str, &str); 3] = [
     ("present", PRESENT),
     ("proof", include_str!("skills/proof/SKILL.md")),
+    ("slides", include_str!("skills/slides/SKILL.md")),
 ];
 const LIMIT: usize = 64 * 1024;
 static WRITE: Mutex<()> = Mutex::new(());

@@ -38,3 +38,13 @@ pub async fn save_thread_file(
     let store = threads.deps().store();
     off_thread(move || thread_files::save(&store, &id, &path, &text, &stamp)).await
 }
+
+#[tauri::command]
+pub async fn thread_picture(
+    threads: Shared<'_>,
+    id: String,
+    path: String,
+) -> Result<String, String> {
+    let store = threads.deps().store();
+    off_thread(move || thread_files::picture(&store, &id, &path)).await
+}

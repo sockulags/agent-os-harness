@@ -1,0 +1,56 @@
+---
+name: slides
+description: Make or change a presentation (slides, a deck) that the user edits, comments on and presents beside the conversation.
+---
+# Slides the user can edit
+
+Write one HTML file in the project whose name ends in `.slides.html`, such as `docs/launch.slides.html`. Harness shows it as slides beside the conversation. The user edits its text, comments on its parts and presents it from there, and it opens in any browser. Name the file in your reply as inline code, so that the user can click it. Do not also show it with show_html.
+
+If the user asks for PowerPoint, PDF or Google Slides, make that format instead.
+
+## The file
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Launch plan</title>
+<style>
+  body { margin: 0; }
+  section { box-sizing: border-box; position: relative; width: 1280px; height: 720px; overflow: hidden; padding: 72px 88px; background: #f7f4ee; color: #1d1b18; font: 28px/1.4 system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 76px; line-height: 1.05; letter-spacing: -0.02em; }
+  h2 { margin: 0 0 40px; font-size: 48px; line-height: 1.1; }
+</style>
+</head>
+<body>
+
+<section>
+  <h1>Checkout opens in three steps</h1>
+</section>
+
+<section>
+  <h2>Norway goes first</h2>
+  <p>12 January, with our own orders a week before.</p>
+</section>
+
+</body>
+</html>
+```
+
+- Each `<section>` directly in the body is one slide, always 1280 by 720 pixels. Never put a section inside a section.
+- No scripts, external styles, web fonts or `@import`. They do not run. Draw charts as inline SVG or with sized elements.
+- Pictures are `<img>` files in the project, with a path from the slides file, or `data:` addresses. CSS cannot load files.
+- Put text in elements of its own, such as `h2`, `p` and `li`, and not in SVG when the user may want to rewrite it. Put one element on each line, so that a change touches few lines.
+- Share the design in one `<style>` with a few classes and variables. Use inline styles only for what one slide needs.
+
+## The slides
+
+- One idea on each slide, and a heading that says it: "Norway goes first", not "Schedule".
+- Few words. Body text at least 24 pixels. What does not fit belongs on another slide. Check that nothing runs outside 1280 by 720.
+- Choose one typeface, two or three colors and one kind of layout grid, and let some slides breathe. Avoid decorative icons, gradients and rows of identical cards.
+- Never invent numbers, quotes or logos. Say what is missing.
+
+## When you change slides
+
+Edit only the slides and elements the user points at, and leave every other byte as it is. The user may be writing in the file at the same time, so read it again first. The user sees each change on its slide and can keep or undo it.

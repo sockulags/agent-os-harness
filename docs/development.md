@@ -45,13 +45,14 @@ For desktop recovery run
     node .agent-os/verify/projects.mjs
     node .agent-os/verify/project-work.mjs
     node .agent-os/verify/files.mjs
+    node .agent-os/verify/slides.mjs
     node .agent-os/verify/interruptions.mjs
     node .agent-os/verify/phone-work.mjs
 
 `daily-work.mjs` answers questions, reviews twice and merges. `projects.mjs` lets a project's chat run
 two repositories. `project-work.mjs` moves a thread in, gathers files, runs a schedule and reads the
 summary after a time away. `files.mjs` edits a project file by hand, comments on it and takes in
-what the agents change. `interruptions.mjs` kills the app and
+what the agents change. `slides.mjs` does the same on the slides of a presentation and presents it. `interruptions.mjs` kills the app and
 the agents and checks what each thread says. `phone-work.mjs` answers, reviews, starts a thread and runs a project
 on an emulated iPhone. The App workflow runs them all on Windows for every change. All but `phone.mjs` also run on Linux with Xvfb, where
 a browser stands in for the window. Set `PLAYWRIGHT_ROOT` to a folder with Playwright in it.

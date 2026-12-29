@@ -90,6 +90,26 @@ Text files up to 2 MB inside the thread's folder can be opened. A file that mixe
 line endings opens for reading only. To turn a Markdown file into a Word document or the other way
 round, ask the agent.
 
+### Slides
+
+Ask for a presentation. The built-in `slides` skill writes it as one HTML file in the project whose
+name ends in `.slides.html`. Each `<section>` is a slide of 1280 by 720 pixels. Click the file to see
+its slides beside the conversation. Any browser opens the file too.
+
+- **Change text.** Double-click it, or click it and choose **Edit text**. `Enter` is done and `Esc`
+  leaves it as it was. Only the words you change differ in the file.
+- **Comment and name someone.** Click anything on a slide and choose **Comment** or **Add to
+  message**. It works as in other files, and the agent is told which slide and lines you mean.
+- **See what changed.** A slide that an agent has changed says so. **Show before** shows how it was,
+  and **Keep** or **Undo** settles that slide. Changes to the shared design stand at the top.
+- **Move, duplicate or remove** a slide in its **⋯** menu. `Ctrl+Z` takes it back.
+- **Present.** Shows the slides over the whole screen, from the one you are looking at. Use the arrow
+  keys, space or a click, and `Esc` to stop.
+- **HTML** shows the file as text.
+
+A slide runs no scripts and loads nothing from the internet. Its pictures are files in the thread's
+folder, up to 10 MB each. For PowerPoint or PDF, ask the agent to make that file from the slides.
+
 ## Asking for a page or diagram
 
 Ask for a diagram or interactive explanation. The built-in `present` skill guides

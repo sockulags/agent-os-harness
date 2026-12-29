@@ -1,4 +1,4 @@
-import { EditorState, StateEffect, Text, type TransactionSpec } from "@codemirror/state";
+import { EditorState, StateEffect, Text, type Transaction, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
 import type { FileSave } from "@/contracts/FileSave";
@@ -11,6 +11,8 @@ import { difference, incoming, lineEnd } from "./merge";
 export interface FilesApi {
   list(id: string): Promise<string[]>;
   read(id: string, path: string): Promise<ThreadFile>;
+  /** A picture in the folder, as an address that holds the picture itself. */
+  picture(id: string, path: string): Promise<string>;
   save(id: string, path: string, text: string, stamp: string): Promise<FileSave>;
 }
 
@@ -97,6 +99,12 @@ export class FileBuffer {
       this.follow(next.state, next.docChanged);
     }
   }
+
+  /** For commands made for an editor, also when the file shows in another way. */
+  apply = (tr: Transaction) => {
+    if (this.view) this.view.dispatch(tr);
+    else this.follow(tr.state, tr.docChanged);
+  };
 
   comment(change: (list: FileComment[]) => FileComment[]) { this.dispatch({ effects: changeComments.of(change) }); }
 
@@ -211,6 +219,11 @@ function nearest(text: string, quote: string, from: number) {
   const before = text.lastIndexOf(quote, from);
   if (after < 0 && before < 0) return Math.min(from, text.length);
   return before < 0 || (after >= 0 && after - from < from - before) ? after : before;
+}
+
+/** Where a line starts, or the nearest there is. */
+export function lineStart({ state: { doc } }: FileBuffer, line: number) {
+  return doc.line(Math.max(1, Math.min(line, doc.lines))).from;
 }
 
 const open = new Map<string, FileBuffer>();

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { sampleFiles } from "../fixtures/sample-files";
 import { FileBuffer, forgetFiles, openBuffer } from "./buffer";
-import { keepAll, undoAll } from "./editor";
+import { accept, blocks, revert } from "./editor";
 import { lineEnd } from "./merge";
 import { mentionAt } from "./mention";
 import { commentMessage, reference } from "./message";
@@ -12,6 +12,9 @@ import { findFile, inFolder, matchFiles, namedFile } from "./paths";
 
 const PLAN = "plan.md";
 const DOC = "# Plan\n\nFirst step.\n\nSecond step.\n\nThird step.\n";
+
+const keepAll = (buffer: FileBuffer) => buffer.dispatch(accept(buffer.state, blocks(buffer.state)));
+const undoAll = (buffer: FileBuffer) => buffer.dispatch(revert(buffer.state, blocks(buffer.state)));
 
 async function opened(text = DOC) {
   const files = sampleFiles(undefined, { [PLAN]: text });
@@ -69,7 +72,7 @@ it("shows an agent's change in place while the user goes on writing", async () =
   expect(buffer.changes).toHaveLength(1);
   type("Third step", " too");
   expect(buffer.changes).toHaveLength(1);
-  undoAll(buffer.view!);
+  undoAll(buffer);
   expect(now()).toBe(DOC.replace("First step", "First step by hand").replace("Third step", "Third step too"));
   expect(buffer.changes).toHaveLength(0);
 });
@@ -79,7 +82,7 @@ it("loses nothing when both change the same words", async () => {
   type("Second step", " as I want it");
   await agent("Second step.", "The second one.");
   expect(now()).toContain("The second one.");
-  undoAll(buffer.view!);
+  undoAll(buffer);
   expect(now()).toContain("Second step as I want it.");
 });
 
@@ -94,12 +97,12 @@ it.each([
   await agent(from, to);
   const changed = now();
   expect(buffer.changes.length).toBeGreaterThan(0);
-  undoAll(buffer.view!);
+  undoAll(buffer);
   expect(now()).toBe(DOC);
   undo(buffer.view!);
   expect(now()).toBe(changed);
   expect(buffer.changes.length).toBeGreaterThan(0);
-  keepAll(buffer.view!);
+  keepAll(buffer);
   expect(now()).toBe(changed);
   expect(buffer.changes).toHaveLength(0);
   undo(buffer.view!);
@@ -171,7 +174,7 @@ it("remembers undo and changes when the panel closes and opens", async () => {
   expect(again).toBe(buffer);
   expect(again.changes).toHaveLength(1);
   again.show(document.body);
-  undoAll(again.view!);
+  undoAll(again);
   undo(again.view!);
   undo(again.view!);
   undo(again.view!);

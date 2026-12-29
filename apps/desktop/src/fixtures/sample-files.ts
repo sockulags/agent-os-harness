@@ -1,7 +1,48 @@
 import type { FilesApi } from "../files/buffer";
 
+const DECK = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Launch plan</title>
+<style>
+  :root { --ink: #17211d; --leaf: #1f6f54; }
+  section { box-sizing: border-box; padding: 72px 88px; background: #f6f4ee; color: var(--ink); font: 30px/1.4 system-ui, sans-serif; }
+  h1 { margin: 190px 0 24px; font-size: 84px; line-height: 1.04; letter-spacing: -0.03em; max-width: 14ch; }
+  h2 { margin: 0 0 56px; font-size: 52px; letter-spacing: -0.02em; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+  .steps div { border-top: 4px solid var(--leaf); padding-top: 24px; }
+  .steps strong { display: block; font-size: 36px; }
+</style>
+</head>
+<body>
+
+<section>
+  <h1>The new checkout opens in three steps</h1>
+  <p>Plan for January</p>
+</section>
+
+<section>
+  <h2>Norway goes first</h2>
+  <div class="steps">
+    <div><strong>5 January</strong><p>Our own orders &amp; staff</p></div>
+    <div><strong>12 January</strong><p>Norway</p></div>
+    <div><strong>19 January</strong><p>Everyone</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>We go back if orders fail</h2>
+  <p>The old checkout stays ready. We switch back when more than <b>2 %</b> of the orders fail.</p>
+</section>
+
+</body>
+</html>
+`;
+
 export const SAMPLE_FILES: Record<string, string> = {
   "docs/launch-plan.md": "# Launch plan\n\nWe open the new checkout in three steps.\n\n## Steps\n\n1. Turn it on for our own orders.\n2. Turn it on for one country.\n3. Turn it on for everyone.\n\n| Country | Start |\n| --- | --- |\n| Norway | 12 January |\n| Sweden | 19 January |\n\nWe go back to the old checkout if more than **2 %** of the orders fail.\n",
+  "docs/launch.slides.html": DECK,
   "README.md": "# My store\n\nA small shop.\n",
   "src/forms/serialize.ts": "export function serialize(form: FormData) {\n  return [...form.entries()]\n    .filter(([name]) => name !== \"promoCode\")\n    .map(([name, value]) => [name, String(value)]);\n}\n",
   "src/forms/serialize.test.ts": "import { serialize } from \"./serialize\";\n",
@@ -18,6 +59,7 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
   const files: FilesApi = {
     list: async () => Object.keys(contents).sort(),
     read,
+    picture: async () => "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
     save: async (id, path, text, stamp) => {
       const file = await read(id, path);
       if (file.stamp !== stamp) return { kind: "changed", file };

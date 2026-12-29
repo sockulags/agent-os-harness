@@ -9,6 +9,7 @@ What changed for the person using Squad, newest first. The app shows this file u
 - Mark text in a file and choose **Comment** to say what should change. Send one comment at once, or collect several and send them together.
 - Type `@` in a comment or a message to name an agent or a file. Work for `@Codex` goes to Codex.
 - What an agent changes in an open file shows in place, also while you are writing. Keep or undo each change, or all of them.
+- Edit a presentation beside the conversation. Ask for slides and click the file. Click anything on a slide to comment on it, double-click text to change it, and choose **Present** to show the slides over the whole screen. What an agent changes shows on its slide, with a look at how it was before.
 
 ## 0.23.0 · 2026-12-29
 

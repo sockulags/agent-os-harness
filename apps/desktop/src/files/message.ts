@@ -12,11 +12,16 @@ function quote(text: string) {
 
 export const mentions = (text: string, agent: string) => new RegExp(`(^|\\s)@${agent}\\b`, "i").test(text);
 
+/** Where a comment stands and what it marks, in words that fit what the user sees. */
+export type About = (comment: FileComment) => { place: string; text: string } | null;
+
 /** One message with every comment, so the agent takes them together. */
-export function commentMessage(path: string, doc: Text, comments: FileComment[], agents: string[], main: string): string {
+export function commentMessage(path: string, doc: Text, comments: FileComment[], agents: string[], main: string, about?: About): string {
   const points = comments.map((comment, index) => {
-    const marked = doc.sliceString(comment.from, comment.to);
-    return [`${index + 1}. ${path}, ${lines(doc, comment).words}`, marked.trim() && quote(marked), `   ${comment.text.trim().replaceAll("\n", "\n   ")}`].filter(Boolean).join("\n");
+    const at = lines(doc, comment).words;
+    const seen = about?.(comment);
+    const marked = seen?.text ?? doc.sliceString(comment.from, comment.to);
+    return [`${index + 1}. ${path}, ${seen ? `${seen.place} (${at})` : at}`, marked.trim() && quote(marked), `   ${comment.text.trim().replaceAll("\n", "\n   ")}`].filter(Boolean).join("\n");
   });
   const named = agents.filter((agent) => comments.some((comment) => mentions(comment.text, agent)));
   return [

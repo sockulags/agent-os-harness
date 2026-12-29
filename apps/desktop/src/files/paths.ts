@@ -7,6 +7,7 @@ const PATH = /^((?:[A-Za-z]:[\\/]|\.{0,2}[\\/])?(?:[^\s:*?"<>|\\/]+[\\/])*[^\s:*
 export const slashes = (path: string) => path.replaceAll("\\", "/");
 
 export const isText = (path: string) => TEXT.has(/\.(\w+)$/.exec(path)?.[1]?.toLowerCase() ?? "");
+export const isSlides = (path: string) => /\.slides\.html?$/i.test(path);
 export const isMarkdown = (path: string) => /\.(md|markdown|mdx)$/i.test(path);
 
 /** The file that inline code names, with the line it points at. */

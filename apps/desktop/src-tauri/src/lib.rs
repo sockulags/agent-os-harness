@@ -349,6 +349,7 @@ pub fn run() {
             threads::file_patch,
             threads::keep_seen,
             threads::thread_files,
+            threads::thread_picture,
             threads::read_thread_file,
             threads::save_thread_file,
             threads::checkpoints,

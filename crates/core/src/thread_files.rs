@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use crate::ledger::ThreadStore;
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_PICTURE: u64 = 10 * 1024 * 1024;
 const MAX_FILES: usize = 20_000;
 
 fn folder(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
@@ -73,6 +74,35 @@ fn open(file: &Path, path: String) -> Result<ThreadFile, String> {
 pub fn read(store: &ThreadStore, id: &str, path: &str) -> Result<ThreadFile, String> {
     let (file, inside) = locate(&root(store, id)?, path)?;
     open(&file, inside)
+}
+
+/// A picture that a page in the folder uses, as an address that holds the picture itself.
+pub fn picture(store: &ThreadStore, id: &str, path: &str) -> Result<String, String> {
+    use base64::Engine;
+    let (file, inside) = locate(&root(store, id)?, path)?;
+    let kind = match file
+        .extension()
+        .map(|kind| kind.to_string_lossy().to_lowercase())
+        .as_deref()
+    {
+        Some("png") => "png",
+        Some("jpg" | "jpeg") => "jpeg",
+        Some("gif") => "gif",
+        Some("webp") => "webp",
+        Some("avif") => "avif",
+        Some("svg") => "svg+xml",
+        _ => return Err(format!("{inside} is not a picture.")),
+    };
+    if fs::metadata(&file)
+        .map_err(|error| error.to_string())?
+        .len()
+        > MAX_PICTURE
+    {
+        return Err(format!("{inside} is larger than 10 MB."));
+    }
+    let bytes = fs::read(&file).map_err(|error| format!("Cannot read {inside}: {error}"))?;
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(format!("data:image/{kind};base64,{data}"))
 }
 
 /// Writes `text` if the file still holds what `stamp` names.

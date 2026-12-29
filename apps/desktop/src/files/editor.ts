@@ -36,16 +36,18 @@ const undoable = invertedEffects.of((tr) => {
   return back;
 });
 
-/** Takes every change as it is. */
-export const keepAll: Command = (view) => {
-  const before = getOriginalDoc(view.state);
-  const changes = ChangeSet.of({ from: 0, to: before.length, insert: view.state.doc }, before.length);
-  view.dispatch({ effects: originalDocChangeEffect(view.state, changes) });
-  return true;
-};
+/** Takes the changes as they are. */
+export function accept(state: EditorState, chunks: readonly Chunk[]): TransactionSpec {
+  const { doc } = state;
+  const { length } = getOriginalDoc(state);
+  const kept = ChangeSet.of(chunks.flatMap(({ fromA, fromB, changes }) => changes.map((change) => ({
+    from: fromA + change.fromA, to: Math.min(length, fromA + change.toA), insert: doc.slice(fromB + change.fromB, Math.min(doc.length, fromB + change.toB)),
+  }))), length);
+  return { effects: originalDocChangeEffect(state, kept), userEvent: "accept" };
+}
 
 /** The words that differ, and not whole lines: at the end of a file a line may have no break. */
-function revert(state: EditorState, chunks: readonly Chunk[]): TransactionSpec {
+export function revert(state: EditorState, chunks: readonly Chunk[]): TransactionSpec {
   const before = getOriginalDoc(state);
   return {
     changes: chunks.flatMap(({ fromA, fromB, changes }) => changes.map((change) => ({
@@ -55,26 +57,13 @@ function revert(state: EditorState, chunks: readonly Chunk[]): TransactionSpec {
   };
 }
 
-/** Puts back the text from before the changes. */
-export const undoAll: Command = ({ state, dispatch }) => {
-  dispatch(state.update(revert(state, blocks(state))));
-  return true;
-};
-
 function decide(button: HTMLElement, keep: boolean) {
   const editor = button.closest<HTMLElement>(".cm-editor");
   const view = editor && EditorView.findFromDOM(editor);
   if (!view) return;
   const at = view.posAtDOM(button);
   const chunk = blocks(view.state).find(({ fromB, endB }) => fromB <= at && endB >= at);
-  if (!chunk) return;
-  if (!keep) return view.dispatch(revert(view.state, [chunk]));
-  const { doc } = view.state;
-  const { length } = getOriginalDoc(view.state);
-  const kept = ChangeSet.of(chunk.changes.map((change) => ({
-    from: chunk.fromA + change.fromA, to: Math.min(length, chunk.fromA + change.toA), insert: doc.slice(chunk.fromB + change.fromB, Math.min(doc.length, chunk.fromB + change.toB)),
-  })), length);
-  view.dispatch({ effects: originalDocChangeEffect(view.state, kept), userEvent: "accept" });
+  if (chunk) view.dispatch((keep ? accept : revert)(view.state, [chunk]));
 }
 
 const wrap = (sign: string): Command => ({ state, dispatch }) => {
