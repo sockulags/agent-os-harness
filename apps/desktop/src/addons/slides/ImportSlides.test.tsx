@@ -8,6 +8,8 @@ import { SAMPLE_THREAD } from "@/fixtures/sample-thread";
 import { api } from "@/fixtures/threadApi";
 import { toBase64 } from "./import/baked";
 import { slidesBeside } from "./import/bring";
+// Loaded before the tests, so that none of them waits for it.
+import "./SlidesFile";
 
 const TALK = "docs/partner-talk.pptx";
 const SLIDES = "docs/partner-talk.slides.html";
@@ -16,7 +18,7 @@ Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 function setup() {
   const files = sampleFiles();
   const view: typeof SAMPLE_THREAD = { ...SAMPLE_THREAD, turnRunning: false, queued: [], items: [{ type: "agent", text: `See \`${TALK}\`.`, at: "", media: [], diffs: [] }] };
-  render(<App initial={{ kind: "thread", id: SAMPLE_THREAD.meta.id }} api={api(view, { files, addons: async () => ({ slides: true }) })} />);
+  render(<App initial={{ kind: "thread", id: SAMPLE_THREAD.meta.id }} api={api(view, { files, addons: async () => ({ slides: true, handsFree: false }) })} />);
   return files;
 }
 const openTalk = async () => fireEvent.click(await screen.findByRole("button", { name: TALK }));

@@ -12,6 +12,7 @@ import { AddonsProvider } from "./useAddons";
 // The app loads these when they are needed, which can take longer than a test waits.
 import "@/files/FilePane";
 import "./slides/SlidesFile";
+import "./hands-free/HandsFree";
 
 const DECK = "docs/launch.slides.html";
 const TALK = "docs/partner-talk.pptx";
@@ -19,12 +20,12 @@ Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 
 /** The app keeps the choice, as the settings do. */
 function settings(on: boolean) {
-  let chosen = { slides: on };
+  let chosen = { slides: on, handsFree: false };
   return {
     addons: async () => chosen,
-    changeSetting: vi.fn(async (_key: string, value: string) => { chosen = { slides: value === "true" }; }),
+    changeSetting: vi.fn(async (_key: string, value: string) => { chosen = { ...chosen, slides: value === "true" }; }),
     /** As when the user chooses on another device. */
-    elsewhere: (value: boolean) => { chosen = { slides: value }; window.dispatchEvent(new Event("focus")); },
+    elsewhere: (value: boolean) => { chosen = { ...chosen, slides: value }; window.dispatchEvent(new Event("focus")); },
   };
 }
 const toggle = () => screen.findByRole("switch", { name: "Slides" });
@@ -60,7 +61,7 @@ it("turns an add-on on and off", async () => {
   fireEvent.click(await toggle());
   await waitFor(async () => expect((await toggle()).getAttribute("aria-checked")).toBe("true"));
   expect(kept.changeSetting).toHaveBeenLastCalledWith("addons.slides", "true", "Slides turned on");
-  await waitFor(() => expect(screen.getByRole("listitem").getAttribute("aria-busy")).toBe("false"));
+  await waitFor(() => expect((screen.getAllByRole("listitem")[0]!).getAttribute("aria-busy")).toBe("false"));
   fireEvent.click(await toggle());
   await waitFor(async () => expect((await toggle()).getAttribute("aria-checked")).toBe("false"));
 });
@@ -89,7 +90,23 @@ it("says why an add-on could not be turned on, and stays off", async () => {
   expect((await toggle()).getAttribute("aria-checked")).toBe("false");
 });
 
+it("has a button in the thread list and keys only for what is on", async () => {
+  let chosen = { slides: false, handsFree: false };
+  render(<App api={api(SAMPLE_THREAD, { files: sampleFiles(), addons: async () => chosen })} />);
+  await screen.findByRole("button", { name: "Open settings" });
+  fireEvent.keyDown(window, { key: "j", ctrlKey: true });
+  expect(screen.queryByRole("button", { name: "Hands-free" })).toBeNull();
+  chosen = { slides: false, handsFree: true };
+  fireEvent.focus(window);
+  fireEvent.click(await screen.findByRole("button", { name: "Hands-free" }));
+  await screen.findByRole("complementary", { name: "Hands-free" });
+  chosen = { slides: false, handsFree: false };
+  fireEvent.focus(window);
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Hands-free" })).toBeNull());
+  expect(screen.queryByRole("button", { name: "Hands-free" })).toBeNull();
+});
+
 it("knows which files are slides", () => {
-  expect(["a.slides.html", "docs/A.Slides.HTM", "a.html", "slides.html"].map(slides.shows)).toEqual([true, true, false, false]);
-  expect(["a.pptx", "a.ppt", "a.slides.html"].map(slides.opens)).toEqual([true, false, false]);
+  expect(["a.slides.html", "docs/A.Slides.HTM", "a.html", "slides.html"].map(slides.file!.shows)).toEqual([true, true, false, false]);
+  expect(["a.pptx", "a.ppt", "a.slides.html"].map(slides.opener!.opens)).toEqual([true, false, false]);
 });

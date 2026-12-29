@@ -25,6 +25,11 @@ const SKIP = ["nästa", "nästa fråga", "hoppa över", "senare", "next", "skip"
 const RECOMMENDED = ["rekommenderat", "rekommenderad", "det rekommenderade", "den rekommenderade", "recommended", "the recommended one"];
 const SEND = /^(?:skicka|sänd|send)(?: (?:det|den|utkastet|utkast|it|the draft|draft))?(?: (.+))?$/;
 
+const WAIT = ["vänta", "stopp", "stoppa", "wait", "stop", "hold", ...UNDO];
+
+/** Words that begin so take back what is about to be sent, whatever follows them. */
+export const isWait = (said: string) => WAIT.some(word => (plain(said) + " ").startsWith(word + " "));
+
 /** A bare yes or no. Without something read back it answers nothing. */
 export function isReply(said: string): boolean {
   const words = plain(said);
@@ -50,10 +55,18 @@ function option(words: string, question: PendingDecision): string | null {
   return at === null ? null : question.options[at] ?? null;
 }
 
+export const byVoice = (question: PendingDecision) => !question.reviewInThread && !question.set;
+
+/** An answer to a card that takes only a click. No model should make something else of it. */
+export const meantByHand = (said: string, question: PendingDecision) => !byVoice(question)
+  && (isReply(said) || answerCommand(said, { ...question, reviewInThread: false, set: undefined }, null) !== null);
+
 export function answerCommand(said: string, question: PendingDecision | null, picked: string | null): VoiceCommand | null {
   if (!question) return null;
   const words = plain(said);
   if (!words) return null;
+  // Permissions, plans and several questions on one card are answered by hand.
+  if (!byVoice(question)) return SKIP.includes(words) ? { kind: "skip" } : null;
   if (picked !== null && YES.includes(words)) return { kind: "confirm" };
   if (picked !== null && UNDO.includes(words)) return { kind: "undo" };
   const direct = option(words, question);

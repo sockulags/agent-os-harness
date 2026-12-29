@@ -215,26 +215,44 @@ your change stays and the rest of that sentence is left out.
 to send what is on screen at once. The microphone also turns off when you leave the thread, when
 you close the window to the tray and after five quiet minutes.
 
-It uses the same engine as Think aloud, from Referat's dictation component, and the sound stays on your
+It uses the same engine as Hands-free, from Referat's dictation component, and the sound stays on your
 computer. Only one of them listens at a time. On a phone, use the keyboard's own dictation.
 
-## Think aloud
+## Hands-free
+
+Hands-free is an add-on. Turn it on under **Settings → Add-ons**. If you used Squad before it became
+one, it is already on.
 
 Press `Ctrl+J`, or use the microphone at the foot of the thread list, and dictate or type.
 Dictation needs its own app, such as Referat. Pasted text is heard after a short pause
 and typed text on Enter. Ideas become notes. A clear request can find threads, open one
-or prepare a draft. A draft reaches an agent only when you press **Send** or say `skicka`
-or `send` alone. A draft for a new thread goes to the new-thread form, where you choose
-the project and send it.
+or give an agent something to do.
+
+What happens then follows the permissions you have already chosen for the thread:
+
+- In **Auto** and **Full** the message goes by itself after four seconds. A line shows the time.
+  Say `vänta`, `stopp` or `nej`, press **Wait**, or change the text to keep it. A message that is kept
+  goes when you press **Send** or say `skicka` or `send` alone.
+- In **Ask me** it waits until you press **Send** or say `skicka`.
+- A new thread starts in the project you name, or in that of the thread you have open, set up like the
+  last thread you started. If no project fits, or that setup is no longer there, you choose in the
+  new-thread form.
+
+The agent has the same permissions as when you write to it yourself. Hands-free never allows
+anything for it.
 
 Open questions from all threads appear in the panel, one at a time. Say the number of an
-option, or `svara` followed by your own words. Harness shows the answer and sends it when
-you say `ja` or `yes`. Say `ångra` to change it, or `nästa` to take another question
-first. `två, kör` answers at once. These phrases are fixed and never go to a model.
-Permissions and plans are still reviewed in their thread.
+option, or `svara` followed by your own words. In **Ask me** the answer is sent when you say
+`ja` or `yes`. Otherwise it goes by itself after the same four seconds. Say `ångra` to change it, or
+`nästa` to take another question first. `två, kör` and a click on an option answer at once.
+These phrases are fixed and never go to a model.
+
+Permissions, plans and several questions on one card appear there too, but you answer them with a
+click. No words can give an agent leave to do something.
 
 Everything else you say goes to Claude Haiku through your signed-in Claude Code and
-counts toward its limits, together with your thread titles and notes. That model has no
+counts toward its limits, together with your thread titles, the names of
+your project folders and your notes. That model has no
 tools. **Start over** clears the notes and the conversation.
 
 ### Talk with the microphone (experimental)
@@ -254,6 +272,7 @@ Claude Haiku as described above. Choose Swedish or English with **SV** or **EN**
 microphone is off. It turns off when you close the panel, when you close the window to the tray and
 after five quiet minutes. If you turn it off and on at once, it writes the last words
 before it listens again.
+
 ## While you are away
 
 On Windows the close button hides the window while work is active. Click the
@@ -714,7 +733,7 @@ whole session or how full the context is. They leave out:
 - input that the provider reads from or writes to its cache, so **in** can look small
 - helpers that Claude or Codex start themselves, and what an agent does after its answer
 - turns that end with an error
-- connection tests and Think aloud
+- connection tests and Hands-free
 
 Gemini does not tell Harness how many tokens a turn uses, and the page says so. It also says when
 turns are left out because an adapter does not make clear whether its numbers are for one turn. That

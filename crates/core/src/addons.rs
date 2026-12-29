@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use harness_contracts::{AddonsSettings, Settings};
 use serde_json::{Value, json};
 
+pub mod hands_free;
 pub mod slides;
 
 /// What one add-on brings to the agents. What it brings to the window is in
@@ -14,7 +15,7 @@ pub mod slides;
 pub(crate) struct Addon {
     pub on: fn(&AddonsSettings) -> bool,
     /// The skill's name and its SKILL.md.
-    pub skill: (&'static str, &'static str),
+    pub skill: Option<(&'static str, &'static str)>,
     /// A file beside the skill's instructions, read only when it is needed.
     pub resource: fn(home: &Path, file: &str) -> Option<Result<String, String>>,
     /// The tools of the main agent, and what the thread says about each, once and several times.
@@ -25,7 +26,14 @@ pub(crate) struct Addon {
     pub file: fn(home: &Path, path: &str) -> Option<PathBuf>,
 }
 
-pub(crate) const ALL: &[Addon] = &[slides::ADDON];
+impl Addon {
+    /// Whether the skill of that name comes with this add-on.
+    pub fn named(&self, skill: &str) -> bool {
+        self.skill.is_some_and(|(name, _)| name == skill)
+    }
+}
+
+pub(crate) const ALL: &[Addon] = &[slides::ADDON, hands_free::ADDON];
 
 /// The add-ons as the user has set them. A damaged settings file changes nothing.
 pub fn chosen(home: &Path) -> AddonsSettings {
@@ -81,6 +89,7 @@ pub fn settle(home: &Path) -> Result<(), String> {
         std::fs::read_dir(home.join("threads")).is_ok_and(|mut threads| threads.next().is_some());
     let mut settings = Settings::default();
     settings.addons.slides = used;
+    settings.addons.hands_free = used;
     crate::settings_change::settle(&file, "addons", json!(settings.addons))
 }
 

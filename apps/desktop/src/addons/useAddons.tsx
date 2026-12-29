@@ -3,9 +3,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Api } from "@/api";
 import type { AddonsSettings } from "@/contracts/AddonsSettings";
 import type { Addon } from "./addon";
+import { handsFree } from "./hands-free";
 import { slides } from "./slides";
 
-export const ADDONS: Addon[] = [slides];
+export const ADDONS: Addon[] = [slides, handsFree];
 
 export interface Addons {
   /** The add-ons that are on. */

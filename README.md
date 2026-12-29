@@ -12,8 +12,8 @@ Run Claude, Codex and Gemini coding agents side by side in one Windows app, with
   and follow them [from your phone](docs/phone.md).
 - **See the result.** Diagrams, pages, diffs and a preview you can annotate, beside the conversation.
 - **Edit files together.** Write in them, and mark a place to say what should change.
-- **Add what you need.** Work with code is the base. Turn on Slides under **Settings → Add-ons** to
-  make and present presentations.
+- **Add what you need.** Work with code is the base. Under **Settings → Add-ons** you turn on Slides to
+  make and present presentations, and Hands-free to talk to your agents while you work.
 
 Threads, settings and logs stay in `~/.harness` on your computer. Your provider receives what you
 send in a thread.

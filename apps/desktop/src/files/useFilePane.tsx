@@ -33,8 +33,8 @@ export function useFilePane({ view, api, agents, field, send, onOpen }: Options)
   const names = agents?.filter(({ available }) => available).map((agent) => agent.provider).join(" ") ?? "";
   const context = useMemo<ThreadFiles | null>(() => files && project ? {
     open: (path, line, shown) => open({ path, line, shown }),
-    editable: (path) => isText(path) || on.some((addon) => addon.opens(path)) ? inFolder(project, path) : null,
-    special: (path) => on.some((addon) => addon.shows(path)),
+    editable: (path) => isText(path) || on.some((addon) => addon.opener?.opens(path)) ? inFolder(project, path) : null,
+    special: (path) => on.some((addon) => addon.file?.shows(path)),
     list: () => files.list(thread),
     agents: names.split(" ").filter(Boolean),
   } : null, [files, project, thread, names, open, on]);

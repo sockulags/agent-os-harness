@@ -1,4 +1,5 @@
-import { IconChevronRight, IconFiles, IconKeyboard, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
+import { IconChevronRight, IconFiles, IconKeyboard, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
+import { useAddons } from "@/addons/useAddons";
 import { type ReactNode, useState } from "react";
 
 import type { ThreadHit } from "@/contracts/ThreadHit";
@@ -32,7 +33,8 @@ interface Props {
   settingsOpen: boolean;
   onSettings(): void;
   onShortcuts(): void;
-  onThink?(): void;
+  /** Shows or hides what an add-on has beside the threads. */
+  onPanel?(addon: string): void;
   actions: ThreadActions;
   /** Looks for words in what was said in the threads. */
   search?(words: string): Promise<ThreadHit[]>;
@@ -142,8 +144,9 @@ function FootButton({ label, title, current, onClick, children, className }: { l
 const NO_PROJECTS: ReadonlyMap<string, string> = new Map();
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
-export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onShortcuts, onThink, actions, search, update = null, onRestart }: Props) {
+export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onShortcuts, onPanel, actions, search, update = null, onRestart }: Props) {
   const questions = questionCount(rows.filter((row) => row.decisions?.length));
+  const { on } = useAddons();
   const [query, setQuery] = useState("");
   // One opened from there keeps its place while it is read.
   const [kept, keep] = useState<string | null>(null);
@@ -238,11 +241,11 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
         <FootButton label="Open settings" title="Settings (Ctrl+,)" current={settingsOpen} onClick={onSettings}>
           <IconSettings /> Settings
         </FootButton>
-        {onThink && (
-          <FootButton label="Think aloud" title="Think aloud (Ctrl+J)" current={false} onClick={onThink}>
-            <IconMicrophone /> {!update && "Think aloud"}
+        {onPanel && on.map(({ id, name, Icon, panel }) => panel && (
+          <FootButton key={id} label={name} title={`${name} (${panel.keys[0]?.[0]})`} current={false} onClick={() => onPanel(id)}>
+            <Icon /> {!update && name}
           </FootButton>
-        )}
+        ))}
         {update && (
           <button
             type="button"

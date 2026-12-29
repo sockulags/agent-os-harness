@@ -1,26 +1,10 @@
-//! Think aloud listens in one conversation for the whole app.
+//! The microphone: a speech engine that whatever listens in the window shares.
 use std::sync::Arc;
 
-use harness_contracts::{SpeechEvent, ThinkContext, ThinkReply};
+use harness_contracts::SpeechEvent;
 use harness_core::speech::Speech;
-use harness_core::think::Conversation;
 use tauri::State;
 use tauri::ipc::Channel;
-
-#[tauri::command]
-pub async fn think_aloud(
-    think: State<'_, Conversation>,
-    text: String,
-    context: ThinkContext,
-) -> Result<ThinkReply, String> {
-    think.hear(&text, &context).await
-}
-
-#[tauri::command]
-pub async fn forget_thoughts(think: State<'_, Conversation>) -> Result<(), String> {
-    think.forget().await;
-    Ok(())
-}
 
 #[tauri::command]
 pub fn speech_available() -> bool {

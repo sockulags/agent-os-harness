@@ -3,19 +3,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SpeechEvent } from "@/contracts/SpeechEvent";
 import { SAMPLE_ROWS } from "@/fixtures/sample-sidebar";
 import { Listening, type SpeechApi } from "./listening";
-import { ThinkStore } from "./thinkStore";
+import { ThinkStore } from "@/addons/hands-free/store";
 
 beforeEach(() => { localStorage.clear(); vi.useFakeTimers(); });
 afterEach(() => vi.useRealTimers());
 
 const later = (ms: number) => vi.advanceTimersByTimeAsync(ms);
-const rows = SAMPLE_ROWS.map((row, index) => ({ ...row, decisions: index ? undefined :
+const rows = SAMPLE_ROWS.map((row, index) => ({ ...row, meta: { ...row.meta, trust: "ask" as const }, decisions: index ? undefined :
   [{ id: "c1", question: "Where?", options: ["At checkout", "In settings"], recommended: null, reviewInThread: false }] }));
 
 async function setup() {
   const store = new ThinkStore();
   store.deps = { rows, openId: null, ask: vi.fn(async () => ({ notes: [], actions: [], reply: "" })), forget: async () => undefined, search: async () => [],
-    open: vi.fn(), compose: () => true, send: vi.fn(async () => undefined), answer: vi.fn(async () => undefined) };
+    open: vi.fn(), compose: async () => true, folders: [], newTrust: () => "ask", start: async () => null, send: vi.fn(async () => undefined), answer: vi.fn(async () => undefined) };
   const sessions: ((event: SpeechEvent) => void)[] = [];
   const speech = { available: async () => true, start: vi.fn<SpeechApi["start"]>(async (_language, _words, onEvent) => { sessions.push(onEvent); }),
     audio: vi.fn(async () => undefined), stop: vi.fn(async () => undefined), onHidden: () => () => undefined };
@@ -226,7 +226,7 @@ it("waits for the last words before it starts again", async () => {
 it("does not take the end of a longer sentence for a command", async () => {
   const mic = await setup();
   const id = rows[0]!.meta.id;
-  mic.ask.mockResolvedValueOnce({ notes: [], actions: [{ do: "draft", thread: id, text: "Draft" }], reply: "" });
+  mic.ask.mockResolvedValueOnce({ notes: [], actions: [{ do: "draft", thread: id, folder: null, text: "Draft" }], reply: "" });
   mic.began();
   mic.ended("Be den mäta.");
   await later(1000);

@@ -1,17 +1,16 @@
-import { AddonsProvider } from "./addons/useAddons";
+import { AddonsProvider, useAddons } from "./addons/useAddons";
 import { threadSelection } from "./threadSelection";
 import { refreshQueue, reuseRows } from "./threadRefresh";
 import { ProjectGit } from "./pages/ProjectGit";
 import { clearNew, recoverNew, saveNew } from "./pages/composeState";
 import { DictationSource, namesToSpell, useDictationSource } from "./pages/Dictation";
-import { ThinkAloud, useListening, useThinkStore } from "./pages/ThinkAloud";
 import { useWorkspace } from "./pages/useWorkspace";
 import { useThreadMedia } from "./useThreadMedia";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconLayoutSidebar, IconMenu2 } from "@tabler/icons-react";
 import type { Api } from "./api";
 import { SoftLight } from "./SoftLight";
-import { read, write } from "./pages/localDraft";
+import { read } from "./pages/localDraft";
 import type { SettingsSection } from "./components/settings-dialog";
 import { AppSettings } from "./AppSettings";
 import { ErrorBoundary } from "./components/error-boundary";
@@ -193,53 +192,23 @@ function Workspace({ api, initial = { kind: "new" }, restore = false }: Props) {
   openRef.current = open;
   useEffect(() => api.onOpenThread((id) => openRef.current({ kind: "thread", id })), [api]);
 
-  const [thinking, setThinking] = useState(() => restore && read("harness.think.open") === "1");
   const [composed, setComposed] = useState(0);
   // The form still holds a message while its thread starts.
   const starting = useRef(0);
-  const compose = (text: string) => {
+  const compose = async (text: string, folder: string | null) => {
     if (starting.current) return false;
+    const project = folder === null ? null : await api.listFolders(folder).then(listing => listing.folder, () => null);
     const saved = recoverNew() ?? { trust: defaultTrust, project: null, message: "", provider: null, models: {}, files: [] };
-    saveNew({ ...saved, message: [saved.message, text].filter(Boolean).join("\n\n") });
+    saveNew({ ...saved, project: project ?? saved.project, message: [saved.message, text].filter(Boolean).join("\n\n") });
     setComposed(count => count + 1);
     openRef.current({ kind: "new" });
     return true;
   };
-  const showThinking = (shown: boolean) => {
-    setThinking(shown);
-    if (shown) setDrawer(false);
-    write("harness.think.open", shown ? "1" : "");
-  };
-  // From elsewhere the key brings the field into focus; there it closes the panel.
-  const toggleThink = () => {
-    const field = document.getElementById("think-field");
-    if (field && document.activeElement !== field) field.focus();
-    else showThinking(!thinking);
-  };
-  const thinkRef = useRef(toggleThink);
-  thinkRef.current = toggleThink;
-  const canThink = Boolean(api.thinkAloud);
-  const think = useThinkStore({
-    rows: threads, openId,
-    ask: (text, context) => api.thinkAloud ? api.thinkAloud(text, context) : Promise.reject(new Error("Think aloud is unavailable.")),
-    forget: async () => api.forgetThoughts?.(),
-    search: async words => await api.searchThreads?.(words) ?? [],
-    open: id => open({ kind: "thread", id }),
-    compose,
-    send: (id, text) => picks.after(id, () => api.sendMessage(id, text, [])),
-    answer: (id, card, answer) => picks.after(id, () => api.answerCard(id, card, answer)).then(() => {
-      refreshList.changed(id);
-      if (reload.current?.id === id) reload.current.load();
-    }),
-  });
+  const { on: addons } = useAddons();
+  const [called, setCalled] = useState<string | null>(null);
   const names = namesToSpell(recentFolders, playbooks, threads);
-  const microphone = useListening(think, api.speech ?? null, names);
   const dictation = useDictationSource(api, names, dialog === null);
-  const listen = () => {
-    showThinking(true);
-    microphone?.toggle();
-  };
-  const { listed, setListed } = useShortcuts({ rows: threads, current: openId, sidebarVisible, toggleSidebar, think: canThink ? toggleThink : undefined, listen: microphone ? listen : undefined, open });
+  const { listed, setListed } = useShortcuts({ rows: threads, current: openId, sidebarVisible, toggleSidebar, open });
 
   const rowsRef = useRef(threads);
   rowsRef.current = threads;
@@ -292,13 +261,13 @@ function Workspace({ api, initial = { kind: "new" }, restore = false }: Props) {
       canCompare={Boolean(api.conflicts)}
       onTool={name => { navigation.current++; setDrawer(false); setTool(name); refreshList(); }}
       onNew={() => openRef.current({ kind: "new" })}
-      onThink={canThink ? () => thinkRef.current() : undefined}
+      onPanel={setCalled}
       onShortcuts={() => setListed(true)}
       onSettings={() => openRef.current({ kind: "settings" })}
       actions={actions} search={api.searchThreads} update={update}
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
-  ), [api, threads, rowsRead, projects, grouped, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, canThink, setListed]);
+  ), [api, threads, rowsRead, projects, grouped, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, setListed]);
   // The window frame and the providers decide where the buttons stand, so the first thread waits for both.
   const ready = shellKnown && providers.choicesLoaded;
   const openRow = threads.find((row) => row.meta.id === openId);
@@ -459,7 +428,17 @@ function Workspace({ api, initial = { kind: "new" }, restore = false }: Props) {
         <ErrorBoundary resetKey={openId} name="This thread" report={api.reportUiError}>{thread}</ErrorBoundary>
         {failed && failed.id === openId && <NotOpened title={openRow?.meta.title} why={failed.why} onRetry={() => reload.current?.load()} />}
       </main>
-      {thinking && canThink && <ThinkAloud store={think} microphone={microphone} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}
+      {addons.map(({ id, panel }) => panel && (
+        <Suspense key={id} fallback={null}>
+          <panel.Panel called={called === id} onCalled={() => setCalled(null)} api={api} rows={threads} openId={openId} folders={recentFolders} names={names} defaultTrust={defaultTrust} restore={restore}
+            compact={compact} inset={shell.customFrame && page.kind === "thread"} open={actions.open} compose={compose} changed={async () => refreshList()} onShow={() => setDrawer(false)}
+            send={(id, text) => picks.after(id, () => api.sendMessage(id, text, []))}
+            answer={(id, card, answer) => picks.after(id, () => api.answerCard(id, card, answer)).then(() => {
+              refreshList.changed(id);
+              if (reload.current?.id === id) reload.current.load();
+            })} />
+        </Suspense>
+      ))}
       </div></DictationSource>
         </div>
       </div>

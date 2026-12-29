@@ -1,6 +1,5 @@
 import { message } from "@/lib/utils";
 import type { SpeechEvent } from "@/contracts/SpeechEvent";
-import type { Began } from "./thinkStore";
 
 export interface SpeechApi {
   available(): Promise<boolean>;
@@ -36,7 +35,7 @@ export interface Ear<Mark> {
 }
 
 /** Turns what the microphone hears into thoughts for the ear. */
-export class Listening<Mark = Began> {
+export class Listening<Mark> {
   private state: ListeningState = { on: false, phase: "off", error: "" };
   private listeners = new Set<() => void>();
   private close: (() => void) | null = null;

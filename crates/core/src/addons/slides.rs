@@ -15,7 +15,7 @@ const MAX_PRESENTATION: u64 = 100 * 1024 * 1024;
 
 pub(crate) const ADDON: Addon = Addon {
     on: |addons| addons.slides,
-    skill: ("slides", include_str!("slides/skill/SKILL.md")),
+    skill: Some(("slides", include_str!("slides/skill/SKILL.md"))),
     resource,
     tools,
     said: &[(

@@ -34,8 +34,9 @@ export async function freePort() {
 }
 
 /** A folder for one check: its home, its scripted agents and its answers from GitHub.
- * `scripts` says what an agent does when a message contains something. */
-export async function profile(name, { agents = ["claude", "codex"], scripts = [], env: own = {}, remote, settings = {} } = {}) {
+ * `scripts` says what an agent does when a message contains something, and `hears` what the model
+ * in Hands-free makes of what is said (see fake-claude.rs). */
+export async function profile(name, { agents = ["claude", "codex"], scripts = [], env: own = {}, remote, settings = {}, hears } = {}) {
   const output = resolve(process.argv[2] ?? join(root, "target/evidence"));
   await mkdir(output, { recursive: true });
   const dir = await mkdtemp(join(output, name + "-"));
@@ -49,6 +50,11 @@ export async function profile(name, { agents = ["claude", "codex"], scripts = []
   await writeFile(answers, "[]");
   const path = Object.keys(process.env).find(key => key.toUpperCase() === "PATH") ?? "PATH";
   const env = { ...process.env, HARNESS_HOME: home, FAKE_GH: answers, [path]: programs + delimiter + process.env[path] };
+  if (hears) {
+    await copyFile(bin("harness-fake-claude"), join(programs, "claude" + exe));
+    env.FAKE_CLAUDE = join(dir, "hears.json");
+    await writeFile(env.FAKE_CLAUDE, JSON.stringify(hears));
+  }
   const providers = join(home, "providers.json");
   const script = rules => writeFile(providers, JSON.stringify(agents.map(id => ({
     id, command: bin("harness-fake-agent"), env: { FAKE_ACP_STATE: join(dir, id), FAKE_ACP_SCRIPTS: JSON.stringify(rules), ...own[id] },
