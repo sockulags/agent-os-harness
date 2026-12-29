@@ -189,9 +189,14 @@ function again(event: KeyboardEvent) {
 
 function CommentRow({ comment, children }: { comment: FileComment; children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
-  const empty = comment.state === "draft" && !comment.text;
-  const show = useEffectEvent(() => { if (empty) row.current?.scrollIntoView({ block: "nearest" }); });
-  useEffect(() => show(), []);
+  const draft = comment.state === "draft";
+  useEffect(() => {
+    if (!draft || typeof ResizeObserver === "undefined") return;
+    // The box grows with its text and with the list that @ opens.
+    const watch = new ResizeObserver(() => { if (row.current?.contains(document.activeElement)) row.current.scrollIntoView({ block: "nearest" }); });
+    watch.observe(row.current!);
+    return () => watch.disconnect();
+  }, [draft]);
   return <div ref={row} className="mt-2 max-w-[38rem] scroll-mb-4">{children}</div>;
 }
 
