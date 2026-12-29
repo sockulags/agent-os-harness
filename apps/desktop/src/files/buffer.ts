@@ -18,8 +18,6 @@ export interface FilesApi {
   put(id: string, path: string, data: Blob): Promise<string>;
   /** The address of a film or sound in the folder, which is read in parts as it plays. */
   play(id: string, path: string): Promise<string>;
-  /** Puts the slides that are laid out for print in the folder as a PDF, where the app can. */
-  pdf?(id: string, path: string): Promise<string>;
   /** A PowerPoint file in the folder, as base64. */
   presentation(id: string, path: string): Promise<string>;
   /** Puts a new slides file in the folder. Fails when one with that name is there. */

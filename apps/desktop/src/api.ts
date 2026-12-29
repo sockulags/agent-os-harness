@@ -17,7 +17,7 @@ import type { SpeechEvent } from "./contracts/SpeechEvent";
 import type { SpeechApi } from "./pages/listening"; import { styleCalls } from "./slides/styleCalls";
 import type { PairingCode } from "./contracts/PairingCode";
 import type { RemoteStatus } from "./contracts/RemoteStatus";
-import { type Host, inTauri, tauriHost } from "./host";
+import { type Host, tauriHost } from "./host";
 
 import type { Automations } from "./contracts/Automations";
 import type { ScheduleDraft } from "./contracts/ScheduleDraft";
@@ -401,7 +401,7 @@ export const createApi = (
   files: {
     list: (id) => call("thread_files", { id }),
     read: (id, path) => call("read_thread_file", { id, path }),
-    picture: (id, path) => call("thread_picture", { id, path }), put, play: async (id, path) => source(await call<string>("thread_media", { id, path }), "media"), pdf: inTauri() ? (id, path) => call("save_slides_pdf", { id, path }) : undefined,
+    picture: (id, path) => call("thread_picture", { id, path }), put, play: async (id, path) => source(await call<string>("thread_media", { id, path }), "media"),
     presentation: (id, path) => call("thread_presentation", { id, path }), createSlides: (id, path, text) => call("create_thread_slides", { id, path, text }), save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }), ...styleCalls(call),
   },
   filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),

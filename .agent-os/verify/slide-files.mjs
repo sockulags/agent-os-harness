@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { call, launch, profile, project, windows } from "./app.mjs";
+import { call, launch, profile, project } from "./app.mjs";
 
 const DECK = `<!doctype html>
 <html lang="en">
@@ -112,18 +112,12 @@ try {
   await save("PowerPoint");
   await status("Saved as launch.pptx").waitFor();
   assert.equal((await readFile(join(folder, "launch.pptx"))).subarray(0, 2).toString(), "PK");
-  if (windows) {
-    await save("PDF");
-    await status("Saved as launch.pdf").waitFor();
-    assert.equal((await readFile(join(folder, "launch.pdf"))).subarray(0, 5).toString(), "%PDF-");
-  } else {
-    // A browser prints through its own window, which nobody can answer here.
-    await page.evaluate(() => { window.print = () => { window.printed = document.querySelectorAll(".slides-to-print iframe").length; window.dispatchEvent(new Event("afterprint")); }; });
-    await save("PDF");
-    await page.waitForFunction(() => window.printed === 2);
-  }
+  // The print window is the system's own, which nobody can answer here.
+  await page.evaluate(() => { window.print = () => { window.printed = document.querySelectorAll(".slides-to-print iframe").length; window.dispatchEvent(new Event("afterprint")); }; });
+  await save("PDF");
+  await page.waitForFunction(() => window.printed === 2);
   await shot("exported");
-  console.log("PASS the slides become a PowerPoint file and a PDF");
+  console.log("PASS the slides become a PowerPoint file, and pages to print as a PDF");
 
   await page.keyboard.press("Control+p");
   await pane.getByRole("textbox").fill("launch.pptx");

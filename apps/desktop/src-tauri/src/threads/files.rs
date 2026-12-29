@@ -92,30 +92,6 @@ pub async fn create_thread_slides(
     off_thread(move || thread_files::create_slides(&store, &id, &path, &text)).await
 }
 
-/// Saves the slides that the window has laid out for print. Answers with the path the file got.
-#[tauri::command]
-pub async fn save_slides_pdf(
-    window: tauri::WebviewWindow,
-    threads: Shared<'_>,
-    allowed: State<'_, Allowed>,
-    id: String,
-    path: String,
-) -> Result<String, String> {
-    let file = std::env::temp_dir().join(format!("squad-slides-{}.pdf", std::process::id()));
-    let printed = crate::print::pdf(&window, &file).await;
-    let bytes = off_thread(move || {
-        let bytes = std::fs::read(&file).map_err(|error| error.to_string());
-        let _ = std::fs::remove_file(&file);
-        bytes
-    })
-    .await;
-    printed?;
-    let bytes = bytes?;
-    let store = threads.deps().store();
-    let added = off_thread(move || add(&store, &id, &path, &bytes)).await?;
-    Ok(opened(&allowed, added))
-}
-
 /// The body is the file, and the `name` header says `thread/path`, each URI-encoded. Answers
 /// with the path the file got.
 #[tauri::command(async)]

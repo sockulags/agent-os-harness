@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { MediaContext, type MediaActions } from "../components/media";
@@ -60,15 +60,16 @@ it("says what went wrong and can be tried again", async () => {
 
 it("lays every slide out for print and takes them away again", async () => {
   let pages: string[] = [];
-  const pdf = vi.fn(async (_id: string, path: string) => {
+  let title = "";
+  vi.spyOn(window, "print").mockImplementation(() => {
     pages = [...document.querySelectorAll<HTMLIFrameElement>(".slides-to-print iframe")].map((frame) => frame.contentDocument!.querySelector("[data-squad-shown] :is(h1, h2)")!.textContent!);
-    return path;
+    title = document.title;
+    window.dispatchEvent(new Event("afterprint"));
   });
-  const { media, choose } = await setup("/work", { pdf });
+  const { choose } = await setup("/work");
   await choose("PDF");
-  expect(await screen.findByText("Saved as docs/launch.pdf")).toBeTruthy();
+  await waitFor(() => expect(title).toBe("launch"));
   expect(pages).toEqual(["The new checkout opens in three steps", "Norway goes first", "We go back if orders fail"]);
-  expect(document.querySelector(".slides-to-print")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Open" }));
-  expect(media.open).toHaveBeenCalledWith("/work/docs/launch.pdf");
+  await waitFor(() => expect(document.querySelector(".slides-to-print")).toBeNull());
+  expect(document.title).not.toBe("launch");
 });

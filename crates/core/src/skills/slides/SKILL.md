@@ -4,7 +4,7 @@ description: Make or change a presentation (slides, a deck) that the user edits,
 ---
 # Slides the user can edit
 
-Write one HTML file in the project whose name ends in `.slides.html`, such as `docs/launch.slides.html`. Harness shows it as slides beside the conversation. The user edits its text, comments on its parts and presents it from there, and it opens in any browser. Name the file in your reply as inline code, so that the user can click it. Do not also show it with show_html.
+Write one HTML file in the project whose name ends in `.slides.html`, such as `docs/launch.slides.html`. Squad shows it as slides beside the conversation. The user edits its text, comments on its parts and presents it from there, and it opens in any browser. Name the file in your reply as inline code, so that the user can click it. Do not also show it with show_html.
 
 If the user asks for PowerPoint or PDF, write the slides here all the same and say that **Export** above them saves both. Make another format, such as Google Slides, only when they ask for that one.
 
@@ -18,7 +18,8 @@ The user can move a deck to another style with one click, because all styles are
 
 - One `<style data-style="Name">` holds the whole look. What only this deck needs goes in a second `<style>` after it, written with the variables.
 - Variables on `:root`: `--paper`, `--ink`, `--soft` for quieter text, `--line`, `--accent`, `--on-accent`, `--head` and `--body` for typefaces, `--series-1` to `--series-5` for charts, `--logo` and `--logo-dark` for dark slides.
-- A layout is a class on the section: `title`, `chapter`, `statement`, `points`, `picture`, `compare`, `numbers`, `chart`, `quote`, `closing`. Use the same elements in the same order as the style's own slides do.
+- A layout is a class on the section: `title`, `chapter`, `statement`, `points`, `picture`, `compare`, `steps`, `numbers`, `chart`, `quote`, `closing`. Use the same elements in the same order as the style's own slides do.
+- What no layout has goes where the layout has its list, as an element of your own, styled in the second `<style>`. The room there is between 700 and 1150 pixels wide, depending on the style, so give words room and keep labels on one line.
 - `<i class="logo"></i>` shows the logo. The logo itself is `--logo: url("data:...")`, and `--logo-dark` when it needs other colors on dark. Put long data in with a command, never by writing it out.
 - Typefaces must exist on Windows, macOS and iPhone: Helvetica with Arial, Georgia, Verdana, Trebuchet MS, Times New Roman, Courier New or `system-ui`.
 
@@ -48,6 +49,7 @@ When the user wants a style of their own, make it as such a deck, with one slide
 </html>
 ```
 
+- `lang` is the language of the slides. Charts write their numbers by it.
 - Each `<section>` directly in the body is one slide, always 1280 by 720 pixels. Never put a section inside a section.
 - No scripts, external styles, web fonts or `@import`. They do not run.
 - Pictures are `<img>` files in the project, with a path from the slides file, or `data:` addresses. CSS cannot load files.
@@ -58,7 +60,7 @@ When the user wants a style of their own, make it as such a deck, with one slide
 
 ## Speaker notes
 
-When the user asks for notes or a talk, put what to say in one `<aside data-notes hidden>` last in the slide's section, with each paragraph in a `<p>`. Only the speaker sees it, next to the slide, so write it to be read aloud or at a glance, and do not repeat the slide. The user writes in the same notes under the slide.
+When the user asks for notes or a talk, or says that they will present it, put what to say in one `<aside data-notes hidden>` last in the slide's section, with each paragraph in a `<p>`. Only the speaker sees it, next to the slide, so write it to be read aloud or at a glance, and do not repeat the slide. The user writes in the same notes under the slide.
 
 ```html
   <aside data-notes hidden>
@@ -68,13 +70,13 @@ When the user asks for notes or a talk, put what to say in one `<aside data-note
 
 ## The slides
 
-- One idea on each slide, and a heading that says it: "Norway goes first", not "Schedule". At most two lines.
-- Let the idea decide the shape: a sequence as a line of steps, a choice as two sides, a share as a chart, one strong sentence alone and large. The same layout at most twice in a row. A list of points is the last choice.
-- Compose for all 720 pixels. Text at the top and nothing below looks unfinished: make it larger, move it down or give it a picture or drawing that carries the idea.
-- Few words. Body text at least 24 pixels, aligned left. Only numbers in columns align right. What does not fit belongs on another slide.
+- One idea on each slide, and a heading that says it: "Norway goes first", not "Schedule". At most about 45 letters.
+- Let the idea decide the shape: a sequence as `steps`, a choice as `compare`, a change as a chart, one strong sentence alone and large. Go by what it looks like: after two or three slides with the same frame, put in a `statement`, `chapter` or `quote`. A list of points is the last choice.
+- Compose for all 720 pixels. Text at the top and nothing below looks unfinished: make it larger, move it down or give it a picture that carries the idea. Without pictures in the project, `<svg>` in the `picture` layout's figure can draw one, in the variables' colors.
+- Few words. Body text at least 24 pixels, sources and captions 20. Align text as the layout does, and only numbers in columns to the right. What does not fit belongs on another slide.
 - Avoid decorative icons, gradients and rows of identical cards.
-- Never invent numbers, quotes, logos or results. Where one is needed, write a short `[X] %` in its place, and do not build a slide or a heading on what you do not know. List what the user has to fill in in your reply, not on the slides. Notes to the user do not belong on slides either.
-- Before you are done, go through every slide, and look at a picture of each if you can make one. Mend what runs outside 1280 by 720, words left alone on a line, repeated layouts and empty halves.
+- Never invent numbers, quotes, logos or results. Where one is needed, write a short `[X] kr` or `[month]` in the sentence, and build no slide or heading on it. Say in your reply what the user has to fill in, and what in the slides and notes is your own proposal. Notes to the user do not belong on slides either.
+- Before you are done, go through every slide, and look at a picture of each if you can make one. Mend what runs outside 1280 by 720, words left alone on a line, lines that only just fit, since typefaces differ between computers, repeated layouts and empty halves.
 
 ## Motion
 

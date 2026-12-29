@@ -96,4 +96,3 @@ export async function bringIn(kind: Transition, old: Layer, next: Layer): Promis
     ] : [next.box.animate([{ opacity: 0 }, {}], options)];
   await Promise.allSettled(running.map(({ finished }) => finished));
 }
-

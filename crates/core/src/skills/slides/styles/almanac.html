@@ -48,6 +48,7 @@
   .picture > p { position: absolute; left: 56px; bottom: 100px; width: 320px; color: var(--on-accent); font-size: 25px; }
   .picture figure { position: absolute; inset: 0 0 0 428px; background: var(--line); }
   .picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .picture svg { display: block; position: absolute; width: 100%; height: 100%; }
   .picture figcaption { position: absolute; right: 0; bottom: 0; padding: 10px 24px; background: var(--paper); font-size: 20px; color: var(--soft); }
 
   .sides { display: grid; gap: 40px; }
@@ -56,6 +57,15 @@
   .sides > div:first-child { color: var(--soft); }
   .sides > div:last-child h3 { font-style: italic; color: var(--accent); }
   .sides li { padding: 4px 0; }
+
+  .way { display: grid; }
+  .way li { position: relative; padding: 0 0 34px 60px; }
+  .way li:last-child { padding-bottom: 0; }
+  .way li::before { content: ""; position: absolute; left: 4px; top: 14px; width: 16px; height: 16px; background: var(--accent); rotate: 45deg; }
+  .way li:not(:last-child)::after { content: ""; position: absolute; left: 11px; top: 44px; bottom: -4px; width: 2px; background: var(--line); }
+  .way li:last-child h3 { font-style: italic; color: var(--accent); }
+  .way h3 { font-size: 34px; line-height: 1.25; }
+  .way p { font-size: 25px; line-height: 1.35; color: var(--soft); }
 
   .figures { display: grid; gap: 28px; }
   .figures > div { display: grid; grid-template-columns: 1fr 250px; align-items: baseline; gap: 32px; }
@@ -143,6 +153,17 @@
       </ul>
     </div>
   </div>
+  <i class="logo"></i>
+</section>
+
+<section class="steps">
+  <h2>From here to there, one step after another</h2>
+  <ol class="way">
+    <li><h3>First</h3><p>What happens, in one or two short lines.</p></li>
+    <li><h3>Then</h3><p>Three to five steps fit. Time goes in the name.</p></li>
+    <li><h3>After that</h3><p>What has to be ready by now.</p></li>
+    <li><h3>At last</h3><p>Where the way leads.</p></li>
+  </ol>
   <i class="logo"></i>
 </section>
 

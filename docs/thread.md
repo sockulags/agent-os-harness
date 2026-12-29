@@ -137,10 +137,10 @@ Present:
 
 Take them elsewhere:
 
-- **Export** saves the slides as PowerPoint or PDF beside them. In PowerPoint, text and tables can be
+- **Export** saves the slides as PowerPoint beside them, or opens the print window, where you save them as
+  PDF with one page for each slide. In PowerPoint, text and tables can be
   changed, and transitions, clicks, notes, video and sound come along. Charts and what PowerPoint cannot
-  draw become pictures. The letters look right on computers that have the same fonts. PDF has one page for
-  each slide. On a phone or in a browser, it is saved from the print window.
+  draw become pictures. The letters look right on computers that have the same fonts.
 - **Open a PowerPoint file.** Click it, or find it with `Ctrl+P`, and choose **Open as slides**. The
   slides are saved in a new file beside it, and the PowerPoint file stays as it is. You are told what
   could not come along.

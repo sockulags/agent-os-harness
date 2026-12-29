@@ -77,7 +77,7 @@ pub(crate) fn for_agent(home: &Path, project: Option<&Path>) -> Result<String, S
             ));
         }
     }
-    Ok("The user has chosen no style. Read styles/signal.html, styles/harbor.html or styles/almanac.html, whichever suits the subject best, unless the user has described a look.".into())
+    Ok("The user has chosen no style. Read the one of these that suits the subject best: styles/signal.html (large bold type on white with red, for plain facts and launches), styles/harbor.html (thin type on deep blue-green, for a room with the lights down) or styles/almanac.html (a serif with a wine-red panel, for reading, culture and longer thoughts), unless the user has described a look.".into())
 }
 
 fn without_data(text: &str) -> String {

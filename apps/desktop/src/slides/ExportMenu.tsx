@@ -45,13 +45,11 @@ export function useExport({ buffer, thread, folder, api }: Options) {
         show({ at: "saved", path: await api.put(thread, named(path, ".pptx"), new Blob([bytes])), missing, still });
       } else {
         const { printDialog, printed } = await import("./export/pdf");
-        let saved: string | null = null;
         const missing = await printed(deck, files, progress, async () => {
-          show({ at: "work", text: "Saving…" });
-          if (api.pdf) saved = await api.pdf(thread, named(path, ".pdf"));
-          else await printDialog(baseName(named(path, "")));
+          show({ at: "work", text: "Choose where to save the PDF." });
+          await printDialog(baseName(named(path, "")));
         });
-        show(saved === null ? { at: "printed", missing } : { at: "saved", path: saved, missing });
+        show({ at: "printed", missing });
       }
     } catch (reason) {
       show({ at: "failed", text: message(reason) });
