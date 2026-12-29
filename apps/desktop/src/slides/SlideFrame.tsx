@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 
 import { cn } from "@/lib/utils";
+import { CHART } from "./chart-data";
 import { PRESENTED, showSteps, standStill } from "./motion";
 import { drawSlide, lockFrame, HEIGHT, PLACE, rewritten, WIDTH, writable, type Deck, type Slide } from "./deck";
 
@@ -11,9 +12,11 @@ export interface Picked {
   bottom: number;
   text: string;
   writable: boolean;
+  /** Which of the slide's charts it is part of. */
+  chart: number | null;
 }
 
-export interface FrameHandle { write(place: number): void }
+export interface FrameHandle { write(place: number): void; chart(number: number): HTMLElement | null }
 
 interface Props {
   deck: Deck;
@@ -29,13 +32,15 @@ interface Props {
   noted?: number[];
   pick?(picked: Picked | null): void;
   edit?(drawn: Slide, source: string): void;
+  /** A chart was opened for its numbers. */
+  onChart?(number: number): void;
   onKey?(event: KeyboardEvent): void;
   onOverflow?(over: boolean): void;
   ref?: Ref<FrameHandle>;
 }
 
 /** One slide at its own size, scaled to the room there is. Nothing in it runs. */
-export function SlideFrame({ deck, index, picture, className, step, onDrawn, picked, noted, pick, edit, onKey, onOverflow, ref }: Props) {
+export function SlideFrame({ deck, index, picture, className, step, onDrawn, picked, noted, pick, edit, onChart, onKey, onOverflow, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const drawn = useRef<{ slide: Slide; node: HTMLElement } | null>(null);
@@ -118,7 +123,9 @@ export function SlideFrame({ deck, index, picture, className, step, onDrawn, pic
     if (range && node.contains(range.startContainer)) selection?.setBaseAndExtent(range.startContainer, range.startOffset, range.startContainer, range.startOffset);
     else selection?.selectAllChildren(node);
   };
-  useImperativeHandle(ref, () => ({ write: (place) => { const node = at(place); if (node) write(node); } }));
+  const charts = () => [...drawn.current?.node.querySelectorAll<HTMLElement>(CHART) ?? []];
+  const chartOf = (node: Element) => { const number = charts().findIndex((chart) => chart.contains(node)); return number < 0 ? null : number; };
+  useImperativeHandle(ref, () => ({ write: (place) => { const node = at(place); if (node) write(node); }, chart: (number) => charts()[number] ?? null }));
 
   const find = (event: Event) => {
     const target = event.target as Element | null;
@@ -134,12 +141,17 @@ export function SlideFrame({ deck, index, picture, className, step, onDrawn, pic
     const { left, bottom } = node.getBoundingClientRect();
     pick({
       place: Number(node.getAttribute(PLACE)), left: Math.max(0, left) / WIDTH, bottom: Math.min(HEIGHT, bottom) / HEIGHT,
-      text: (node.textContent ?? "").replace(/\s+/g, " ").trim(), writable: writable(node) !== null,
+      text: (node.textContent ?? "").replace(/\s+/g, " ").trim(), writable: writable(node) !== null, chart: chartOf(node),
     });
   });
   const open = useEffectEvent((event: MouseEvent) => {
     const node = find(event);
-    if (node) write(node, { x: event.clientX, y: event.clientY });
+    const chart = node && chartOf(node);
+    if (onChart && typeof chart === "number" && !writable(node!)) {
+      pick?.(null);
+      onChart(chart);
+    }
+    else if (node) write(node, { x: event.clientX, y: event.clientY });
   });
   const over = useEffectEvent((event: Event) => {
     if (!pick || writing.current) return;

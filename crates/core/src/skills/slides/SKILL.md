@@ -8,6 +8,22 @@ Write one HTML file in the project whose name ends in `.slides.html`, such as `d
 
 If the user asks for PowerPoint, PDF or Google Slides, make that format instead.
 
+## The style
+
+Before you make a new deck, read this skill's file `style` (read_skill with id `slides` and file `style`). It holds the user's own style if they have chosen one, and says how to start from it. Follow it, also when you would have chosen another look.
+
+If there is none, it names the styles that come with Squad. Read the one that suits the subject, take its `<style data-style>` block over as it is, and write the slides in its layouts. Make a style of your own only when the user describes a look or has a brand to follow.
+
+The user can move a deck to another style with one click, because all styles are built alike. Keep it so:
+
+- One `<style data-style="Name">` holds the whole look. What only this deck needs goes in a second `<style>` after it, written with the variables.
+- Variables on `:root`: `--paper`, `--ink`, `--soft` for quieter text, `--line`, `--accent`, `--on-accent`, `--head` and `--body` for typefaces, `--series-1` to `--series-5` for charts, `--logo` and `--logo-dark` for dark slides.
+- A layout is a class on the section: `title`, `chapter`, `statement`, `points`, `picture`, `compare`, `numbers`, `chart`, `quote`, `closing`. Use the same elements in the same order as the style's own slides do.
+- `<i class="logo"></i>` shows the logo. The logo itself is `--logo: url("data:...")`, and `--logo-dark` when it needs other colors on dark. Put long data in with a command, never by writing it out.
+- Typefaces must exist on Windows, macOS and iPhone: Helvetica with Arial, Georgia, Verdana, Trebuchet MS, Times New Roman, Courier New or `system-ui`.
+
+When the user wants a style of their own, make it as such a deck, with one slide for each layout, in `slides-style.slides.html` in the project's root. New decks in the project then follow it. For all their projects, they choose **Use as my style** in the menu above the slide.
+
 ## The file
 
 ```html
@@ -16,22 +32,16 @@ If the user asks for PowerPoint, PDF or Google Slides, make that format instead.
 <head>
 <meta charset="utf-8">
 <title>Launch plan</title>
-<style>
-  body { margin: 0; }
-  section { box-sizing: border-box; position: relative; width: 1280px; height: 720px; overflow: hidden; padding: 72px 88px; background: #f7f4ee; color: #1d1b18; font: 28px/1.4 system-ui, sans-serif; }
-  h1 { margin: 0; font-size: 76px; line-height: 1.05; letter-spacing: -0.02em; }
-  h2 { margin: 0 0 40px; font-size: 48px; line-height: 1.1; }
+<style data-style="Signal">
+  ...
 </style>
 </head>
-<body>
+<body data-transition="fade">
 
-<section>
+<section class="title">
   <h1>Checkout opens in three steps</h1>
-</section>
-
-<section>
-  <h2>Norway goes first</h2>
-  <p>12 January, with our own orders a week before.</p>
+  <p class="lead">Plan for January</p>
+  <i class="logo"></i>
 </section>
 
 </body>
@@ -39,16 +49,16 @@ If the user asks for PowerPoint, PDF or Google Slides, make that format instead.
 ```
 
 - Each `<section>` directly in the body is one slide, always 1280 by 720 pixels. Never put a section inside a section.
-- No scripts, external styles, web fonts or `@import`. They do not run. Draw charts as inline SVG or with sized elements.
+- No scripts, external styles, web fonts or `@import`. They do not run.
 - Pictures are `<img>` files in the project, with a path from the slides file, or `data:` addresses. CSS cannot load files.
+- Charts are tables that Squad draws. Read this skill's file `charts.md` before you make or change one. Other drawings are inline SVG.
 - Put text in elements of its own, such as `h2`, `p` and `li`, and not in SVG when the user may want to rewrite it. Put one element on each line, so that a change touches few lines.
-- Share the design in one `<style>` with a few classes and variables. Use inline styles only for what one slide needs.
 
 ## The slides
 
 - One idea on each slide, and a heading that says it: "Norway goes first", not "Schedule".
 - Few words. Body text at least 24 pixels. What does not fit belongs on another slide. Check that nothing runs outside 1280 by 720.
-- Choose one typeface, two or three colors and one kind of layout grid, and let some slides breathe. Avoid decorative icons, gradients and rows of identical cards.
+- Vary the layouts and let some slides breathe. Avoid decorative icons, gradients and rows of identical cards.
 - Never invent numbers, quotes or logos. Say what is missing.
 
 ## Motion
@@ -58,7 +68,7 @@ Use it only where it helps the talk. It plays when the user presents; while edit
 - `data-transition` on `<body>` for all slides, or on one `<section>` for how that slide comes in: `fade`, `push` or `morph`. Without it the slide changes at once. `fade` is a good default.
 - `morph` moves what two slides in a row share: give the same thing the same `data-morph="price"` on both, and it glides from its old place, size and color. The rest fades in.
 - `data-step="1"`, `data-step="2"` and so on: the element comes on that click. Equal numbers come together. Its room is kept from the start.
-- `data-enter` on such an element says how it comes: `fade` (the default), `rise`, `left`, `right` or `zoom`.
+- `data-enter` on such an element says how it comes: `fade` (the default), `rise`, `left`, `right` or `zoom`, and `grow` for charts.
 - Other motion is CSS `@keyframes`. It starts when the slide or its step is shown. The state without animation must look finished. Avoid loops.
 
 ## When you change slides

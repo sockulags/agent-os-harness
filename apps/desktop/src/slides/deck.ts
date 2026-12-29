@@ -2,6 +2,7 @@ import { parse, type DefaultTreeAdapterTypes as Tree } from "parse5";
 import { Text } from "@codemirror/state";
 
 import { difference, incoming, type Block } from "@/files/merge";
+import { drawCharts } from "./chart-view";
 
 export const WIDTH = 1280;
 export const HEIGHT = 720;
@@ -127,6 +128,7 @@ export function drawSlide(target: Document, deck: Deck, index: number, picture: 
   const page = target.adoptNode(root);
   if (target.documentElement) target.replaceChild(page, target.documentElement);
   else target.append(page);
+  if (slide) drawCharts(slide);
   return slide;
 }
 

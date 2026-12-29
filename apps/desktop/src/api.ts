@@ -14,7 +14,7 @@ import type { ProjectIssue } from "./contracts/ProjectIssue";
 import type { ReviewedPull } from "./contracts/ReviewedPull";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { SpeechEvent } from "./contracts/SpeechEvent";
-import type { SpeechApi } from "./pages/listening";
+import type { SpeechApi } from "./pages/listening"; import { styleCalls } from "./slides/styleCalls";
 import type { PairingCode } from "./contracts/PairingCode";
 import type { RemoteStatus } from "./contracts/RemoteStatus";
 import { type Host, tauriHost } from "./host";
@@ -402,7 +402,7 @@ export const createApi = (
     list: (id) => call("thread_files", { id }),
     read: (id, path) => call("read_thread_file", { id, path }),
     picture: (id, path) => call("thread_picture", { id, path }), add: (id, path, data) => call("add_thread_media", { id, path, data }),
-    save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }),
+    save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }), ...styleCalls(call),
   },
   filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),
   keepSeen: (id, base, path, stamp) => call<void>("keep_seen", { id, base, path, stamp }),

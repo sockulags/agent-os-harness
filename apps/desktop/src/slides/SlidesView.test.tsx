@@ -4,12 +4,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { forgetFiles } from "../files/buffer";
 import FilePane from "../files/FilePane";
 import { sampleFiles } from "../fixtures/sample-files";
+// Loaded before the first test, which would otherwise wait for it.
+import "./SlidesView";
 
 const PATH = "docs/launch.slides.html";
 
-async function setup() {
+async function setup(contents?: Record<string, string>) {
   const listeners = new Set<(id: string) => void>();
-  const files = sampleFiles((id) => listeners.forEach((listener) => listener(id)));
+  const files = sampleFiles((id) => listeners.forEach((listener) => listener(id)), contents);
   const send = vi.fn(async (_text: string) => true);
   const attach = vi.fn();
   const pane = (
@@ -157,4 +159,92 @@ it("brings things in one click at a time and goes back the same way", async () =
   expect(on()).toBe(3);
   press("ArrowLeft");
   expect(on()).toBe(1);
+});
+
+const CHART = `<style data-style="Mine">h2 { color: red; }</style>
+<section class="chart">
+  <h2>Orders</h2>
+  <figure data-chart="column">
+    <table>
+      <tr><th></th><th>A</th></tr>
+      <tr><th>Norway</th><td>12</td></tr>
+      <tr><th>Sweden</th><td>18</td></tr>
+    </table>
+  </figure>
+</section>
+`;
+
+it("changes the numbers of a chart while the slide shows them, as one change", async () => {
+  const { files, slide, page } = await setup({ [PATH]: CHART });
+  const words = () => [...page(1).querySelectorAll("svg text")].map((node) => node.textContent);
+  expect(words()).toEqual(["12", "18", "Norway", "Sweden"]);
+  fireEvent.doubleClick(page(1).querySelector("svg path")!);
+  const cell = (name: string) => within(slide(1)).getByRole("textbox", { name });
+  fireEvent.change(cell("Sweden, A"), { target: { value: "25" } });
+  expect(words()).toContain("25");
+  fireEvent.keyDown(cell("Sweden, A"), { key: "Enter" });
+  fireEvent.change(cell("Row 3, A"), { target: { value: "x" } });
+  expect(within(slide(1)).getByText(/is not a number/)).toBeTruthy();
+  fireEvent.keyDown(cell("Row 3, A"), { key: "z", ctrlKey: true });
+  fireEvent.keyDown(cell("Row 3, A"), { key: "z", ctrlKey: true });
+  expect(within(slide(1)).queryByRole("textbox", { name: "Row 3, A" })).toBeNull();
+  expect(files.contents[PATH]).toBe(CHART);
+  fireEvent.click(within(slide(1)).getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(files.contents[PATH]).toContain("<td>25</td>"));
+  expect(files.contents[PATH]).toContain("<svg");
+  // The agent changes the table and forgets the drawing. The next edit brings it up to date.
+  await agentWrites(files, "<td>12</td>", "<td>77</td>");
+  await waitFor(() => expect(words()).toContain("77"));
+  expect(files.contents[PATH]).not.toContain(">77</text>");
+  fireEvent.doubleClick(page(1).querySelector("h2")!);
+  page(1).querySelector("h2")!.firstChild!.nodeValue = "All orders";
+  fireEvent.keyDown(page(1).querySelector("h2")!, { key: "Enter" });
+  await waitFor(() => expect(files.contents[PATH]).toContain(">77</text>"));
+});
+
+it("keeps new numbers when the panel closes, and leaves them when cancelled", async () => {
+  const { files, slide, page, unmount } = await setup({ [PATH]: CHART });
+  const change = (value: string) => {
+    fireEvent.click(page(1).querySelector("figure")!);
+    fireEvent.click(within(slide(1)).getByRole("button", { name: "Edit numbers" }));
+    fireEvent.change(within(slide(1)).getByRole("textbox", { name: "Norway, A" }), { target: { value } });
+  };
+  change("40");
+  fireEvent.keyDown(within(slide(1)).getByRole("textbox", { name: "Norway, A" }), { key: "Escape" });
+  expect([...page(1).querySelectorAll("svg text")].map((node) => node.textContent)).toContain("12");
+  change("41");
+  unmount();
+  await waitFor(() => expect(files.contents[PATH]).toContain("<td>41</td>"));
+  expect(files.contents[PATH]).toContain(">41</text>");
+});
+
+it("shows the deck in another style, chooses it and takes it back", async () => {
+  const { files, slide } = await setup({ [PATH]: CHART });
+  const menu = async (name: string) => {
+    fireEvent.click(within(slide(1)).getByRole("button", { name: "More for slide 1" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name }));
+  };
+  await menu("In this project");
+  expect(await screen.findByText("New slides in this project now follow this style.")).toBeTruthy();
+  expect(files.contents["slides-style.slides.html"]).toBe(CHART);
+  await menu("Change style");
+  fireEvent.click(await screen.findByRole("radio", { name: "Harbor" }));
+  expect(files.contents[PATH]).toBe(CHART);
+  fireEvent.click(screen.getByRole("button", { name: "Use this style" }));
+  await waitFor(() => expect(files.contents[PATH]).toContain('data-style="Harbor"'));
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(files.contents[PATH]).toBe(CHART));
+  await menu("Change style");
+  fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(files.contents["slides-style.slides.html"]).toBeUndefined());
+});
+
+it("asks the agent to move slides that have a design of their own", async () => {
+  const { send, slide } = await setup();
+  fireEvent.click(within(slide(1)).getByRole("button", { name: "More for slide 1" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Change style" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Almanac" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask the agent" }));
+  await waitFor(() => expect(send).toHaveBeenCalled());
+  expect(send.mock.calls[0]![0]).toContain("styles/almanac.html in the slides skill");
 });

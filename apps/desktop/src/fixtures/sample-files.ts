@@ -40,6 +40,9 @@ const DECK = `<!doctype html>
 </html>
 `;
 
+const STYLE = "slides-style.slides.html";
+const SHARED_STYLE = "/home/you/.harness/slides-style.slides.html";
+
 export const SAMPLE_FILES: Record<string, string> = {
   "docs/launch-plan.md": "# Launch plan\n\nWe open the new checkout in three steps.\n\n## Steps\n\n1. Turn it on for our own orders.\n2. Turn it on for one country.\n3. Turn it on for everyone.\n\n| Country | Start |\n| --- | --- |\n| Norway | 12 January |\n| Sweden | 19 January |\n\nWe go back to the old checkout if more than **2 %** of the orders fail.\n",
   "docs/launch.slides.html": DECK,
@@ -57,10 +60,21 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
     return { path, text, stamp: text };
   };
   const files: FilesApi = {
-    list: async () => Object.keys(contents).sort(),
+    list: async () => Object.keys(contents).filter((path) => path !== SHARED_STYLE).sort(),
     read,
     picture: async () => "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
     add: async (_id, path, data) => { contents[path] = data; return path; },
+    styles: async () => {
+      const style = (path: string) => contents[path] === undefined ? null : { path, text: contents[path], stamp: contents[path] };
+      return { project: style(STYLE), everywhere: style(SHARED_STYLE) };
+    },
+    setStyle: async (_id, everywhere, text) => {
+      const path = everywhere ? SHARED_STYLE : STYLE;
+      const before = contents[path] ?? null;
+      if (text === null) delete contents[path];
+      else contents[path] = text;
+      return before;
+    },
     save: async (id, path, text, stamp) => {
       const file = await read(id, path);
       if (file.stamp !== stamp) return { kind: "changed", file };

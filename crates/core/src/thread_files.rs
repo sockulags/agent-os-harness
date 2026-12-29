@@ -19,14 +19,19 @@ fn folder(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
     Ok(PathBuf::from(project))
 }
 
-fn root(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
+pub(crate) fn root(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
     folder(store, id)?
         .canonicalize()
         .map_err(|error| format!("The thread's folder cannot be opened: {error}"))
 }
 
-/// The file `path` names, and its path from the folder. Links that lead out of it are refused.
+/// The file `path` names, and its path from the folder. Links that lead out of it are refused. The
+/// user's own slide style is the one file elsewhere, and goes by its whole path.
 fn locate(root: &Path, path: &str) -> Result<(PathBuf, String), String> {
+    let home = crate::paths::harness_home();
+    if let Some(style) = home.and_then(|home| crate::slide_style::named(&home, path)) {
+        return Ok((style, path.to_owned()));
+    }
     let file = root
         .join(path)
         .canonicalize()
@@ -58,7 +63,7 @@ fn stamp(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn open(file: &Path, path: String) -> Result<ThreadFile, String> {
+pub(crate) fn open(file: &Path, path: String) -> Result<ThreadFile, String> {
     let size = fs::metadata(file).map_err(|error| error.to_string())?.len();
     if size > MAX_BYTES {
         return Err("This file is larger than 2 MB. Open it in another app.".into());

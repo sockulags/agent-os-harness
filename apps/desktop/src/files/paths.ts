@@ -48,3 +48,13 @@ export function matchFiles(files: string[], typed: string, limit: number): strin
   }
   return ranked.flat().slice(0, limit);
 }
+
+/** A path in a file such as a deck, from the thread's folder. */
+export function beside(deck: string, path: string) {
+  const parts = slashes(deck).split("/").slice(0, -1);
+  for (const part of decodeURI(path).replace(/[?#].*$/, "").split("/")) {
+    if (part === "..") parts.pop();
+    else if (part && part !== ".") parts.push(part);
+  }
+  return parts.join("/");
+}

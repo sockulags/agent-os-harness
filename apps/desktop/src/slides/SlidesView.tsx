@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { isolateHistory, redo, undo } from "@codemirror/commands";
 import { getOriginalDoc } from "@codemirror/merge";
-import type { ChangeSpec } from "@codemirror/state";
+import { Transaction, type ChangeSpec } from "@codemirror/state";
 import { IconChevronLeft, IconChevronRight, IconDots } from "@tabler/icons-react";
 
 import { ErrorText } from "@/components/page";
@@ -12,10 +12,13 @@ import { ChangeBar, SendComments } from "@/files/ChangeBar";
 import type { FileComment } from "@/files/comments";
 import type { FilePaneProps } from "@/files/FilePane";
 import { reference, type About } from "@/files/message";
-import { slashes } from "@/files/paths";
+import { beside } from "@/files/paths";
 import { useSession } from "@/files/session";
 import { readDeck, slideBefore, slideEdit, touches, wholeLines, type Slide } from "./deck";
+import { useChart } from "./useChart";
+import { staleCharts } from "./chart-source";
 import { Present } from "./Present";
+import { useStyles } from "./useStyles";
 import { SlideFrame, type FrameHandle, type Picked } from "./SlideFrame";
 
 interface Props extends FilePaneProps {
@@ -23,16 +26,6 @@ interface Props extends FilePaneProps {
   line?: number;
   presenting: boolean;
   stop(): void;
-}
-
-/** A path in the deck, from the thread's folder. */
-function beside(deck: string, path: string) {
-  const parts = slashes(deck).split("/").slice(0, -1);
-  for (const part of decodeURI(path).replace(/[?#].*$/, "").split("/")) {
-    if (part === "..") parts.pop();
-    else if (part && part !== ".") parts.push(part);
-  }
-  return parts.join("/");
 }
 
 const holds = (slide: Slide, { from }: { from: number }) => from >= slide.from && from < slide.to;
@@ -81,7 +74,13 @@ export default function SlidesView(props: Props) {
     setAt(Math.max(0, Math.min(slides.length - 1, to)));
     stay();
   };
-  const write = (changes: ChangeSpec) => buffer.dispatch({ changes, userEvent: "input", annotations: isolateHistory.of("full") });
+  const write = (changes: ChangeSpec) => {
+    buffer.dispatch({ changes, userEvent: "input", annotations: isolateHistory.of("full") });
+    const stale = staleCharts(buffer.state.doc.toString());
+    if (stale.length) buffer.dispatch({ changes: stale, userEvent: "input", annotations: Transaction.addToHistory.of(false) });
+  };
+
+  const style = useStyles({ ...props, source: doc, slides: slides.length, at: shown, go, picture, write });
 
   const goTo = useEffectEvent((line: number) => {
     const at = lineStart(buffer, line);
@@ -120,12 +119,14 @@ export default function SlidesView(props: Props) {
   const loose = blocks.filter((block) => !slides.some((slide) => touches(slide, block)));
   const canWrite = !buffer.state.readOnly;
 
+  if (style.view) return style.view;
   return <>
     {problem && <ErrorText className="px-4 py-2">{problem}</ErrorText>}
     <ChangeBar count={blocks.length} jump={jump} settle={(keep) => { session.settleAll(keep); stay(); }} />
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-6 outline-none" tabIndex={-1}
       onKeyDown={(event) => { if (!(event.target instanceof HTMLTextAreaElement)) onKey(event.nativeEvent); }}
       onClick={(event) => { if (event.target === event.currentTarget) setPicked(null); }}>
+      {style.notice}
       {loose.map((block) => {
         const gone = before?.slides.filter(({ from }) => from >= block.fromA && from < block.toA) ?? [];
         return (
@@ -170,7 +171,7 @@ export default function SlidesView(props: Props) {
                   write({ from: slide.to, insert: `\n${/^\s*/.exec(doc.sliceString(start.from, slide.from))![0]}${slide.source}` });
                   setAt(index + 1);
                 }}
-                remove={() => { write(wholeLines(doc.toString(), slide)); stay(); }} />} />
+                remove={() => { write(wholeLines(doc.toString(), slide)); stay(); }}>{style.items}</SlideMenu>} />
             {comments.map((comment) => <CommentRow key={comment.id} comment={comment}>{box(comment)}</CommentRow>)}
           </section>
         );
@@ -211,15 +212,16 @@ function Change({ children, keep, undo }: { children: ReactNode; keep(): void; u
   );
 }
 
-function SlideMenu({ index, count, move, copy, remove }: { index: number; count: number; move(step: 1 | -1): void; copy(): void; remove(): void }) {
+function SlideMenu({ index, count, move, copy, remove, children }: { children: ReactNode; index: number; count: number; move(step: 1 | -1): void; copy(): void; remove(): void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="text-muted-foreground pointer-coarse:size-10" aria-label={`More for slide ${index + 1}`}><IconDots /></Button>} />
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className="min-w-52">
         <DropdownMenuItem disabled={index === 0} onClick={() => move(-1)}>Move earlier</DropdownMenuItem>
         <DropdownMenuItem disabled={index === count - 1} onClick={() => move(1)}>Move later</DropdownMenuItem>
         <DropdownMenuItem onClick={copy}>Duplicate</DropdownMenuItem>
         <DropdownMenuItem onClick={remove}>Remove</DropdownMenuItem>
+        {children}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -240,6 +242,7 @@ interface CardProps extends Pick<FrameProps, "deck" | "index" | "picture" | "not
 
 function SlideCard({ deck, index, count, go, picture, before, noted, picked, pick, edit, onKey, comment, attach, changes, menu }: CardProps) {
   const frame = useRef<FrameHandle>(null);
+  const chart = useChart(frame, deck.slides[index]!, edit);
   const [over, setOver] = useState(false);
   const [back, setBack] = useState(false);
   const old = back ? before : null;
@@ -265,16 +268,18 @@ function SlideCard({ deck, index, count, go, picture, before, noted, picked, pic
       <div className="aspect-video overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-foreground/12">
         {old ? <SlideFrame key="before" deck={old.deck} index={old.index} picture={picture} />
           : <SlideFrame key="now" ref={frame} deck={deck} index={index} picture={picture} noted={noted} picked={picked?.place ?? null}
-            pick={pick} edit={edit} onKey={onKey} onOverflow={setOver} />}
+            pick={pick} edit={edit} onChart={chart.open} onKey={onKey} onOverflow={setOver} />}
       </div>
       {picked && !old && (
         <div role="group" aria-label="Marked on the slide" style={{ top: `min(${picked.bottom * 100}% + 6px, 100% - 44px)`, left: `min(${picked.left * 100}%, 100% - 17rem)` }}
           className="absolute z-10 flex gap-0.5 rounded-[10px] bg-popover p-[3px] text-[13px] text-popover-foreground shadow-lg ring-1 ring-foreground/12">
           <button type="button" className={action} onClick={comment}>Comment</button>
           {edit && picked.writable && <button type="button" className={action} title="Double-click the text" onClick={() => frame.current?.write(picked.place)}>Edit text</button>}
+          {chart.open && picked.chart !== null && <button type="button" className={action} title="Double-click the chart" onClick={() => { chart.open!(picked.chart!); pick(null); }}>Edit numbers</button>}
           <button type="button" className={action} onClick={attach}>Add to message</button>
         </div>
       )}
     </div>
+    {!old && chart.editor}
   </>;
 }

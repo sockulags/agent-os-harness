@@ -1,7 +1,7 @@
 //! The files the user opens and edits beside a thread.
 use super::*;
-use harness_contracts::{FileSave, ThreadFile};
-use harness_core::thread_files;
+use harness_contracts::{FileSave, SlideStyles, ThreadFile};
+use harness_core::{slide_style, thread_files};
 
 async fn off_thread<T: Send + 'static>(
     run: impl FnOnce() -> Result<T, String> + Send + 'static,
@@ -64,6 +64,35 @@ pub async fn add_thread_media(
             .decode(data)
             .map_err(|error| error.to_string())?;
         thread_files::add_media(&store, &id, &path, &bytes)
+    })
+    .await
+}
+
+fn home() -> Result<std::path::PathBuf, String> {
+    harness_core::paths::harness_home().ok_or_else(|| "Squad has no folder for its data.".into())
+}
+
+#[tauri::command]
+pub async fn slide_styles(threads: Shared<'_>, id: String) -> Result<SlideStyles, String> {
+    let store = threads.deps().store();
+    off_thread(move || slide_style::list(&store, &id, &home()?)).await
+}
+
+/// Without `text` the style goes away. Answers with the one before.
+#[tauri::command]
+pub async fn set_slide_style(
+    threads: Shared<'_>,
+    id: String,
+    everywhere: bool,
+    text: Option<String>,
+) -> Result<Option<String>, String> {
+    let store = threads.deps().store();
+    off_thread(move || {
+        if everywhere {
+            slide_style::set(&home()?, text.as_deref())
+        } else {
+            slide_style::set_for_thread(&store, &id, text.as_deref())
+        }
     })
     .await
 }

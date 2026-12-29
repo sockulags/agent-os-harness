@@ -202,7 +202,10 @@ impl SkillTools {
             .find(args["id"].as_str().unwrap_or_default(), true)?;
         match args["file"].as_str() {
             None | Some("SKILL.md") => Ok(entry.markdown),
-            Some(file) => read_file(&entry.root.ok_or("This skill has no other files.")?, file),
+            Some(file) => match entry.root {
+                Some(root) => read_file(&root, file),
+                None => self.catalog.resource(&entry.info.name, file),
+            },
         }
     }
     fn write(&self, args: &Value) -> Result<String, String> {
