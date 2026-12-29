@@ -63,7 +63,8 @@ try {
     provider: "claude", project: folder, message: "say The plan is in `plan.md`.", attachments: [], choice: { trust: "standard", model: null, thoughtLevel: null },
   });
   assert.ok(id);
-  await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "say The plan is in `plan.md`.", exact: true }).click();
+  // A row moves when its thread finishes, and a click in that moment is lost.
+  await page.getByRole("region", { name: "Finished since last time" }).getByRole("button", { name: "say The plan is in `plan.md`.", exact: true }).click();
   await button("plan.md").click();
   await line("Test the card").waitFor();
   await line("Test the card").click();

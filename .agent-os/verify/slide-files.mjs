@@ -70,7 +70,8 @@ try {
   await call(page, "start_thread", {
     provider: "claude", project: folder, message: "say See `launch.slides.html`.", attachments: [], choice: { trust: "standard", model: null, thoughtLevel: null },
   });
-  await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "say See `launch.slides.html`.", exact: true }).click();
+  // A row moves when its thread finishes, and a click in that moment is lost.
+  await page.getByRole("region", { name: "Finished since last time" }).getByRole("button", { name: "say See `launch.slides.html`.", exact: true }).click();
   await button("launch.slides.html").click();
 
   await put("Shop front.png", "image/png", PNG);

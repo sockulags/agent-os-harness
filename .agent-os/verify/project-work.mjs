@@ -54,7 +54,8 @@ try {
   const single = await call(page, "start_thread", {
     provider: "claude", project: folder, message: "say Hello from a single thread", attachments: [], choice: { trust: "standard", model: null, thoughtLevel: null },
   });
-  await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "say Hello from a single thread", exact: true }).click();
+  // A row moves when its thread finishes, and a click in that moment is lost.
+  await page.getByRole("region", { name: "Finished since last time" }).getByRole("button", { name: "say Hello from a single thread", exact: true }).click();
   await page.getByText("Hello from a single thread", { exact: true }).waitFor();
   await button("Send").waitFor();
   await button("More").click();
