@@ -142,7 +142,7 @@ it("lays an answer on the list it was asked with, also when reads overlap", asyn
 it("works with an app from before this protocol", async () => {
   const rows = [row("a")];
   const call = vi.fn(async () => rows);
-  const { listThreads } = createApi({ call: call as never, upload: vi.fn(), listenTo: vi.fn(), source: vi.fn() });
+  const { listThreads } = createApi({ call: call as never, upload: vi.fn(), put: vi.fn(), listenTo: vi.fn(), source: vi.fn() });
   expect(await listThreads()).toBe(rows);
   expect(await listThreads(["a"])).toBe(rows);
   expect(call.mock.calls).toEqual([

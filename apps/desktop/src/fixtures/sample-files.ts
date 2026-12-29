@@ -56,10 +56,21 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
     if (text === undefined) throw new Error(`There is no file named ${path} in the thread's folder.`);
     return { path, text, stamp: text };
   };
+  const free = (path: string) => {
+    let name = path;
+    for (let count = 2; contents[name] !== undefined; count++) name = path.replace(/(\.\w+)$/, `-${count}$1`);
+    return name;
+  };
+  const added = new Map<string, Blob>();
   const files: FilesApi = {
     list: async () => Object.keys(contents).sort(),
     read,
-    picture: async () => "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+    picture: async (_id, path) => {
+      const data = added.get(path);
+      return data ? `data:${data.type};base64,${btoa(Array.from(new Uint8Array(await data.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(""))}` : "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+    },
+    put: async (_id, path, data) => { const name = free(path); contents[name] = ""; added.set(name, data); return name; },
+    play: async (_id, path) => `/media?path=${encodeURIComponent(path)}`,
     add: async (_id, path, data) => { contents[path] = data; return path; },
     save: async (id, path, text, stamp) => {
       const file = await read(id, path);

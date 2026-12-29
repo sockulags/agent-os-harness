@@ -3,49 +3,61 @@ import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef
 import { cn } from "@/lib/utils";
 import { PRESENTED, showSteps, standStill } from "./motion";
 import { drawSlide, lockFrame, HEIGHT, PLACE, rewritten, WIDTH, writable, type Deck, type Slide } from "./deck";
+import { playShown } from "./media";
 
-export interface Picked {
-  place: number;
-  /** Where it stands, as parts of the slide's width and height. */
-  left: number;
-  bottom: number;
-  text: string;
-  writable: boolean;
+export interface FrameHandle {
+  write(place: number): void;
+  drawn(): { slide: Slide; node: HTMLElement } | null;
+  at(place: number): Element | null;
+  /** While something is moved, the slide is not drawn anew. */
+  hold(on: boolean): void;
+  /** The drawn slide shows already what this source says. */
+  shows(source: string): void;
 }
 
-export interface FrameHandle { write(place: number): void }
+/** Nothing glides to where it is dragged. */
+const EDITED = "[data-squad-slide], [data-squad-slide] * { transition: none !important; }";
 
 interface Props {
   deck: Deck;
   index: number;
   picture(path: string): Promise<string>;
+  /** Film and sound stay silent and empty without it. */
+  media?(path: string): Promise<string>;
   className?: string;
   /** When presenting: how many clicks have brought something onto the slide. */
   step?: number;
+  /** Only the slide that everyone looks at plays its film and sound. Others leave this out. */
+  playing?: boolean;
   /** The slide is drawn, before it is seen. */
   onDrawn?(slide: HTMLElement): void;
   /** Without these the slide is only a picture. */
   picked?: number | null;
   noted?: number[];
-  pick?(picked: Picked | null): void;
+  pick?(place: number | null): void;
   edit?(drawn: Slide, source: string): void;
   onKey?(event: KeyboardEvent): void;
   onOverflow?(over: boolean): void;
+  /** Pictures, film and sound that were pasted or dropped, and where. */
+  onFiles?(files: File[], at?: { x: number; y: number }): void;
   ref?: Ref<FrameHandle>;
 }
 
 /** One slide at its own size, scaled to the room there is. Nothing in it runs. */
-export function SlideFrame({ deck, index, picture, className, step, onDrawn, picked, noted, pick, edit, onKey, onOverflow, ref }: Props) {
+export function SlideFrame({ deck, index, picture, media, className, step, playing, onDrawn, picked, noted, pick, edit, onKey, onOverflow, onFiles, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const drawn = useRef<{ slide: Slide; node: HTMLElement } | null>(null);
   const done = useRef("");
   const writing = useRef<HTMLElement | null>(null);
+  const held = useRef(false);
+  const shows = useRef("");
   const [scale, setScale] = useState(0);
   const [again, redraw] = useState(0);
   const slide = deck.slides[index];
   // The other slides are not seen, so their changes need no new drawing.
-  const look = `${index}/${deck.slides.length}\n${deck.design}\n${slide?.source}`;
+  const lookOf = (source?: string) => `${index}/${deck.slides.length}\n${deck.design}\n${source}`;
+  const look = lookOf(slide?.source);
 
   useLayoutEffect(() => {
     const fit = () => setScale(box.current!.clientWidth / WIDTH);
@@ -61,21 +73,30 @@ export function SlideFrame({ deck, index, picture, className, step, onDrawn, pic
   const draw = useEffectEvent(() => {
     const page = frame.current?.contentDocument;
     // What the user is writing stays until it is done, and is then joined with what changed.
-    if (!page || !slide || writing.current) return;
+    if (!page || !slide || writing.current || held.current) return;
     // Drawing the same again would stop what is moving.
-    const what = `${again}/${look}`;
-    if (done.current === what) return;
-    done.current = what;
-    const node = drawSlide(page, deck, index, picture, step === undefined ? "" : PRESENTED);
+    if (done.current === look) return;
+    done.current = look;
+    if (shows.current === look && drawn.current) {
+      drawn.current = { slide, node: drawn.current.node };
+      return onDrawn?.(drawn.current.node);
+    }
+    const plays = playing !== undefined;
+    const node = drawSlide(page, deck, index, { picture, media: media ?? (() => Promise.reject(new Error("Nothing plays here."))), plays }, step === undefined ? EDITED : PRESENTED);
     drawn.current = node && { slide, node };
     if (step === undefined) standStill(page);
     else if (node) showSteps(node, step, false);
+    if (node && plays) playShown(node, playing);
     if (node) onDrawn?.(node);
     if (node) onOverflow?.(node.scrollHeight > HEIGHT + 2 || node.scrollWidth > WIDTH + 2);
   });
   useLayoutEffect(() => { draw(); }, [look, again]);
 
-  useLayoutEffect(() => { if (step !== undefined && drawn.current) showSteps(drawn.current.node, step, true); }, [step]);
+  useLayoutEffect(() => {
+    if (step === undefined || !drawn.current) return;
+    showSteps(drawn.current.node, step, true);
+    if (playing !== undefined) playShown(drawn.current.node, playing);
+  }, [step, playing]);
 
   const at = (place: number) => drawn.current?.node.closest(`[${PLACE}="${place}"]`) ?? drawn.current?.node.querySelector(`[${PLACE}="${place}"]`) ?? null;
   const show = (name: string, places: number[]) => {
@@ -100,6 +121,7 @@ export function SlideFrame({ deck, index, picture, className, step, onDrawn, pic
     const place = slide.places[Number(node.getAttribute(PLACE))];
     if (keep && place) edit?.(slide, rewritten(slide, place, node));
     // Draws what the file holds now, also when nothing came of the writing.
+    done.current = "";
     redraw((count) => count + 1);
   };
   const write = (target: Element, point?: { x: number; y: number }) => {
@@ -118,7 +140,12 @@ export function SlideFrame({ deck, index, picture, className, step, onDrawn, pic
     if (range && node.contains(range.startContainer)) selection?.setBaseAndExtent(range.startContainer, range.startOffset, range.startContainer, range.startOffset);
     else selection?.selectAllChildren(node);
   };
-  useImperativeHandle(ref, () => ({ write: (place) => { const node = at(place); if (node) write(node); } }));
+  useImperativeHandle(ref, () => ({
+    write: (place) => { const node = at(place); if (node) write(node); },
+    drawn: () => drawn.current, at,
+    hold: (on) => { held.current = on; if (!on) redraw((count) => count + 1); },
+    shows: (source) => { shows.current = lookOf(source); },
+  }));
 
   const find = (event: Event) => {
     const target = event.target as Element | null;
@@ -131,11 +158,7 @@ export function SlideFrame({ deck, index, picture, className, step, onDrawn, pic
     if (writing.current?.contains(node)) return;
     if (writing.current) return finish(true);
     if (!node || !pick) return pick?.(null);
-    const { left, bottom } = node.getBoundingClientRect();
-    pick({
-      place: Number(node.getAttribute(PLACE)), left: Math.max(0, left) / WIDTH, bottom: Math.min(HEIGHT, bottom) / HEIGHT,
-      text: (node.textContent ?? "").replace(/\s+/g, " ").trim(), writable: writable(node) !== null,
-    });
+    pick(Number(node.getAttribute(PLACE)));
   });
   const open = useEffectEvent((event: MouseEvent) => {
     const node = find(event);
@@ -158,9 +181,28 @@ export function SlideFrame({ deck, index, picture, className, step, onDrawn, pic
     event.stopPropagation();
   });
   const paste = useEffectEvent((event: ClipboardEvent) => {
+    const files = [...event.clipboardData?.files ?? []];
+    if (files.length && onFiles && !event.clipboardData?.getData("text/plain")) {
+      event.preventDefault();
+      finish(true);
+      return onFiles(files);
+    }
     if (!writing.current) return;
     event.preventDefault();
     writing.current.ownerDocument.execCommand("insertText", false, (event.clipboardData?.getData("text/plain") ?? "").replace(/\s+/g, " "));
+  });
+  const drop = useEffectEvent((event: DragEvent) => {
+    if (!onFiles || !event.dataTransfer?.types.includes("Files")) return;
+    const page = frame.current!.contentDocument!;
+    const over = event.type !== "drop" && !(event.type === "dragleave" && !event.relatedTarget);
+    page.documentElement.toggleAttribute("data-squad-drop", over);
+    if (event.type === "dragleave") return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    if (event.type === "drop") {
+      finish(true);
+      onFiles([...event.dataTransfer.files], { x: event.clientX, y: event.clientY });
+    }
   });
   const leave = useEffectEvent(() => finish(true));
   // The panel can close in the middle of a word.
@@ -169,7 +211,8 @@ export function SlideFrame({ deck, index, picture, className, step, onDrawn, pic
   useLayoutEffect(() => {
     const page = frame.current?.contentDocument;
     if (!page || !active) return;
-    const events: [string, (event: never) => void][] = [["click", choose], ["dblclick", open], ["pointerover", over], ["pointerout", over], ["keydown", key], ["paste", paste], ["focusout", leave]];
+    const events: [string, (event: never) => void][] = [["click", choose], ["dblclick", open], ["pointerover", over], ["pointerout", over], ["keydown", key], ["paste", paste], ["focusout", leave],
+      ["dragover", drop], ["dragleave", drop], ["drop", drop]];
     for (const [name, listener] of events) page.addEventListener(name, listener as EventListener);
     return () => { for (const [name, listener] of events) page.removeEventListener(name, listener as EventListener); };
   }, [active]);

@@ -2,6 +2,7 @@ import { parse, type DefaultTreeAdapterTypes as Tree } from "parse5";
 import { Text } from "@codemirror/state";
 
 import { difference, incoming, type Block } from "@/files/merge";
+import { MEDIA, mediaSource, readyMedia } from "./media";
 
 export const WIDTH = 1280;
 export const HEIGHT = 720;
@@ -27,7 +28,7 @@ function sections(node: Tree.ParentNode, found: Tree.Element[] = []) {
   return found;
 }
 
-function read(section: Tree.Element, source: string, marks: [number, string][]): Slide {
+function readSlide(section: Tree.Element, source: string, marks: [number, string][]): Slide {
   const { startOffset: from, endOffset: to } = section.sourceCodeLocation!;
   const places: Place[] = [];
   const visit = (element: Tree.Element): Place => {
@@ -62,7 +63,7 @@ function read(section: Tree.Element, source: string, marks: [number, string][]):
 /** Every top `<section>` is a slide. The file itself stays as it is: only the drawn copy gets marks. */
 export function readDeck(source: string): Deck {
   const marks: [number, string][] = [];
-  const slides = sections(parse(source, { sourceCodeLocationInfo: true })).map((section) => read(section, source, marks));
+  const slides = sections(parse(source, { sourceCodeLocationInfo: true })).map((section) => readSlide(section, source, marks));
   let drawn = "";
   let last = 0;
   for (const [at, text] of marks.sort(([a], [b]) => a - b)) {
@@ -86,8 +87,11 @@ const FRAME = `html, body { display: block !important; width: ${WIDTH}px !import
 [${SLIDE}]:not([${SHOWN}]) { display: none !important; }
 [data-squad-over] { outline: 2px solid rgb(20 184 166 / .55); outline-offset: 3px; cursor: default; }
 [data-squad-picked], [contenteditable] { outline: 3px solid rgb(20 184 166); outline-offset: 3px; }
+[data-squad-movable], [data-squad-movable] * { cursor: move; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
 [data-squad-noted] { outline: 3px dashed rgb(20 184 166 / .8); outline-offset: 3px; }
-[contenteditable] { cursor: text; }`;
+[contenteditable], [contenteditable] * { cursor: text; touch-action: auto; user-select: text; -webkit-user-select: text; }
+html[data-squad-drop]::after { content: ""; position: fixed; inset: 0; border: 8px solid rgb(20 184 166); pointer-events: none; }
+${MEDIA}`;
 
 /**
  * A deck is a file from the project, so nothing in it may run, load or send anything. The frame has
@@ -96,14 +100,24 @@ const FRAME = `html, body { display: block !important; width: ${WIDTH}px !import
 const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'";
 
 export function lockFrame(target: Document) {
+  // An empty frame lays out as browsers did long ago, unlike the file on its own.
+  if (target.compatMode !== "CSS1Compat") {
+    target.open();
+    target.write("<!doctype html><title>Slide</title>");
+    target.close();
+  }
   const policy = target.createElement("meta");
   policy.httpEquiv = "Content-Security-Policy";
-  policy.content = POLICY;
+  policy.content = `${POLICY}; media-src ${mediaSource()}`;
   target.head.append(policy);
 }
 
+/** What is read already is shown at once, without a moment where the picture is gone. */
+const read = new WeakMap<Promise<string>, string>();
+export interface Sources { picture(path: string): Promise<string>; media(path: string): Promise<string>; plays: boolean }
+
 /** Draws one slide in a frame. Its pictures come from the project's folder. */
-export function drawSlide(target: Document, deck: Deck, index: number, picture: (path: string) => Promise<string>, css = ""): HTMLElement | null {
+export function drawSlide(target: Document, deck: Deck, index: number, { picture, media, plays }: Sources, css = ""): HTMLElement | null {
   // Nothing in the copy loads before it moves into the frame.
   const root = deck.page.documentElement.cloneNode(true) as HTMLElement;
   let slide: HTMLElement | null = null;
@@ -122,8 +136,12 @@ export function drawSlide(target: Document, deck: Deck, index: number, picture: 
     image.removeAttribute("src");
     if (/^[a-z][a-z\d+.-]*:|^\/\//i.test(path)) continue;
     // A missing picture leaves its place empty, with its alternative text.
-    picture(path).then((address) => { image.src = address; }, () => undefined);
+    const loading = picture(path);
+    const known = read.get(loading);
+    if (known) image.setAttribute("src", known);
+    else loading.then((address) => { read.set(loading, address); image.src = address; }, () => undefined);
   }
+  readyMedia(root, media, picture, plays);
   const page = target.adoptNode(root);
   if (target.documentElement) target.replaceChild(page, target.documentElement);
   else target.append(page);
@@ -181,7 +199,7 @@ export function slideEdit(slides: Slide[], index: number, drawn: Slide, edited: 
 }
 
 /** The slide with its own lines, so that none is left empty when it goes. */
-export function wholeLines(source: string, { from, to }: Slide) {
+export function wholeLines(source: string, { from, to }: { from: number; to: number }) {
   const start = source.lastIndexOf("\n", from - 1) + 1;
   const end = source.indexOf("\n", to);
   const alone = !source.slice(start, from).trim() && !source.slice(to, end < 0 ? source.length : end).trim();

@@ -1,4 +1,4 @@
-import type { Host } from "../host";
+import { placeName, type Host } from "../host";
 import type { MediaFile } from "../contracts/MediaFile";
 
 /** The computer answers a ping at least every 15 seconds. */
@@ -131,6 +131,7 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
       "content-type": "application/octet-stream",
       name: encodeURIComponent(file.name || "photo.jpg"),
     }) as Promise<MediaFile>,
+    put: (thread, path, data) => request("add_thread_file", data, { "content-type": "application/octet-stream", name: placeName(thread, path) }) as Promise<string>,
     source: (id, kind) => kind === "media"
       ? "/media?path=" + encodeURIComponent(id)
       : "/render/" + encodeURIComponent(id),

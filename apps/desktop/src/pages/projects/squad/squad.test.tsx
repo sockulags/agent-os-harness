@@ -186,7 +186,7 @@ it("keeps an explicit empty roster distinct from an ordinary question", async ()
 
 it("uses the shared desktop and phone command payloads and keeps replies separate", async () => {
   const call = vi.fn();
-  const api = createApi({ call, source: vi.fn(), upload: vi.fn(), listenTo: vi.fn() });
+  const api = createApi({ call, source: vi.fn(), upload: vi.fn(), put: vi.fn(), listenTo: vi.fn() });
   await api.getSquad!("p1");
   await api.suggestSquad!("p1", "Task");
   await api.editSquad!("p1", "a", selection, true);

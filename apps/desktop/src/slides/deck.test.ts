@@ -9,7 +9,7 @@ const picture = async () => "data:image/gif;base64,AA==";
 
 function draw(source: string, index: number) {
   const deck = readDeck(source);
-  const node = drawSlide(document.implementation.createHTMLDocument(), deck, index, picture)!;
+  const node = drawSlide(document.implementation.createHTMLDocument(), deck, index, { picture, media: picture, plays: false })!;
   const find = (selector: string) => node.querySelector(selector)!;
   const place = (element: Element) => deck.slides[index]!.places[Number(element.getAttribute(PLACE))]!;
   return { deck, slide: deck.slides[index]!, node, find, place };

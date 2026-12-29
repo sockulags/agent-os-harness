@@ -41,6 +41,8 @@ If the user asks for PowerPoint, PDF or Google Slides, make that format instead.
 - Each `<section>` directly in the body is one slide, always 1280 by 720 pixels. Never put a section inside a section.
 - No scripts, external styles, web fonts or `@import`. They do not run. Draw charts as inline SVG or with sized elements.
 - Pictures are `<img>` files in the project, with a path from the slides file, or `data:` addresses. CSS cannot load files.
+- Video and sound are `<video src="…" controls>` and `<audio src="…" controls>`, also files in the project (mp4, webm, mov, mp3, wav, m4a). They start by themselves when their slide or `data-step` is shown. A video is silent unless it has `data-sound`.
+- The user moves and sizes things by hand. That is written in the element's own `style` as `translate`, `left`, `top`, `width` and `height`. Keep those when you change something else.
 - Put text in elements of its own, such as `h2`, `p` and `li`, and not in SVG when the user may want to rewrite it. Put one element on each line, so that a change touches few lines.
 - Share the design in one `<style>` with a few classes and variables. Use inline styles only for what one slide needs.
 

@@ -300,7 +300,7 @@ export interface PhoneAccess {
 type Reader = ReturnType<typeof threadReader>;
 
 export const createApi = (
-  { call, upload, listenTo, source }: Host,
+  { call, upload, put, listenTo, source }: Host,
   readThread: Reader = threadReader((id, previous, history) => call("thread_view", { id, previous, history })),
 ): Api => ({
   appVersion: () => call<string>("app_version"),
@@ -401,7 +401,7 @@ export const createApi = (
   files: {
     list: (id) => call("thread_files", { id }),
     read: (id, path) => call("read_thread_file", { id, path }),
-    picture: (id, path) => call("thread_picture", { id, path }), add: (id, path, data) => call("add_thread_media", { id, path, data }),
+    picture: (id, path) => call("thread_picture", { id, path }), add: (id, path, data) => call("add_thread_media", { id, path, data }), put, play: async (id, path) => source(await call<string>("thread_media", { id, path }), "media"),
     save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }),
   },
   filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),

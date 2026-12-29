@@ -3,6 +3,8 @@ use super::*;
 use harness_contracts::{FileSave, ThreadFile};
 use harness_core::thread_files;
 
+use crate::media::{Allowed, percent_decode};
+
 async fn off_thread<T: Send + 'static>(
     run: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -66,4 +68,37 @@ pub async fn add_thread_media(
         thread_files::add_media(&store, &id, &path, &bytes)
     })
     .await
+}
+
+/// The same for a file as it is: the body is the file, and the `name` header says
+/// `thread/path`, each URI-encoded.
+#[tauri::command(async)]
+pub fn add_thread_file(
+    request: tauri::ipc::Request<'_>,
+    threads: Shared<'_>,
+) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("The file came without its bytes.".into());
+    };
+    let place = request.headers().get("name").and_then(|name| {
+        let (id, path) = name.to_str().ok()?.split_once('/')?;
+        Some((percent_decode(id)?, percent_decode(path)?))
+    });
+    let (id, path) = place.ok_or("The file came without its name.")?;
+    thread_files::add_media(&threads.deps().store(), &id, &path, bytes)
+}
+
+/// Lets the page play one film or sound from the thread's folder, and says where it lies.
+#[tauri::command]
+pub async fn thread_media(
+    threads: Shared<'_>,
+    allowed: tauri::State<'_, Allowed>,
+    id: String,
+    path: String,
+) -> Result<String, String> {
+    let store = threads.deps().store();
+    let file = off_thread(move || thread_files::playable(&store, &id, &path)).await?;
+    let name = file.to_str().ok_or("This file name cannot be read.")?;
+    allowed.play(file.clone());
+    Ok(name.to_owned())
 }

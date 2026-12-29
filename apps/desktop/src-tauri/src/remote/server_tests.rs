@@ -176,12 +176,16 @@ async fn a_paired_phone_runs_commands_except_the_computers_own() {
     let named = format!("{headers}name: a.png\r\n");
     app.send("POST /api/call/save_attachment", &named, "123")
         .await;
+    let named = format!("{headers}name: t/docs%2Fa.mp4\r\n");
+    app.send("POST /api/call/add_thread_file", &named, "12")
+        .await;
     assert_eq!(
         *app.host.calls.lock().unwrap(),
         [
             r#"list_threads {"a":1}"#,
             "fails {}",
-            r#"save_attachment "a.png" 3"#
+            r#"save_attachment "a.png" 3"#,
+            r#"add_thread_file "t/docs%2Fa.mp4" 2"#
         ]
     );
 }

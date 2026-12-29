@@ -105,6 +105,22 @@ pub fn picture(store: &ThreadStore, id: &str, path: &str) -> Result<String, Stri
     Ok(format!("data:image/{kind};base64,{data}"))
 }
 
+/// Where a film or a sound in the folder lies, so that it can be played from there in parts.
+pub fn playable(store: &ThreadStore, id: &str, path: &str) -> Result<PathBuf, String> {
+    let (file, inside) = locate(&root(store, id)?, path)?;
+    let kind = file
+        .extension()
+        .map(|kind| kind.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if PLAYED.contains(&kind.as_str()) {
+        Ok(file)
+    } else {
+        Err(format!("{inside} is not a video or a sound."))
+    }
+}
+
+const PLAYED: &[&str] = &["mp4", "webm", "mov", "mp3", "wav", "m4a"];
+
 /// Pictures, film, sound and exports. Never something that a program or an agent would run.
 const MEDIA: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "mp4", "webm", "mov", "mp3", "wav", "m4a",

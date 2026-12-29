@@ -86,7 +86,7 @@ it("lets go of the backup on cancel, on closing, and when it was refused", async
 
 it("is not offered on a phone, whatever its platform says", () => {
   vi.stubGlobal("navigator", { platform: "Win32" });
-  const host = { call: vi.fn(), upload: vi.fn(), listenTo: vi.fn(), source: vi.fn() };
+  const host = { call: vi.fn(), upload: vi.fn(), put: vi.fn(), listenTo: vi.fn(), source: vi.fn() };
   const api = remoteApi({ host, onReconnect: vi.fn() } as unknown as Parameters<typeof remoteApi>[0]);
   expect(api.backup).toBeUndefined();
 });

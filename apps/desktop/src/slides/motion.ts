@@ -20,6 +20,13 @@ export function transitionOf(slide: Element): Transition {
   return KINDS.includes(name) ? name as Transition : "none";
 }
 
+/** So far from where it belongs, which may itself be a place the user has moved it to. */
+function off(node: Element, x: number, y: number) {
+  const { translate } = node.ownerDocument.defaultView!.getComputedStyle(node);
+  const [left = "0px", top = "0px"] = !translate || translate === "none" ? [] : translate.split(/ (?![^(]*\))/);
+  return `calc(${left} + ${x}px) calc(${top} + ${y}px)`;
+}
+
 /** Shows what the first `count` clicks bring. Only what just came moves in. */
 export function showSteps(slide: Element, count: number, moves: boolean) {
   const nodes = waiting(slide);
@@ -29,7 +36,7 @@ export function showSteps(slide: Element, count: number, moves: boolean) {
     const now = shown.has(order(node));
     node.toggleAttribute(ON, now);
     if (!now || before || !moves || calm() || node.getAnimations?.().length) continue;
-    const from = { fade: {}, rise: { translate: "0 40px" }, left: { translate: "-60px 0" }, right: { translate: "60px 0" }, zoom: { scale: "0.85" } }[node.getAttribute("data-enter") ?? "fade"] ?? {};
+    const from = { fade: {}, rise: { translate: off(node, 0, 40) }, left: { translate: off(node, -60, 0) }, right: { translate: off(node, 60, 0) }, zoom: { scale: "0.85" } }[node.getAttribute("data-enter") ?? "fade"] ?? {};
     node.animate?.([{ opacity: 0, ...from }, {}], { duration: LENGTH.step, easing: EASE });
   }
 }

@@ -237,7 +237,7 @@ async fn call(
         let reason = serde_json::json!("This works only on the computer.");
         return (StatusCode::UNPROCESSABLE_ENTITY, axum::Json(reason)).into_response();
     }
-    let input = if command == "save_attachment" {
+    let input = if matches!(command.as_str(), "save_attachment" | "add_thread_file") {
         let Some(name) = headers.get("name").cloned() else {
             return StatusCode::BAD_REQUEST.into_response();
         };

@@ -5,6 +5,7 @@ import { IconChevronLeft, IconChevronRight, IconX } from "@tabler/icons-react";
 import { inTauri } from "@/host";
 import { cn } from "@/lib/utils";
 import { WIDTH, HEIGHT, type Deck } from "./deck";
+import { toggleAt } from "./media";
 import { bringIn, stepCount, transitionOf } from "./motion";
 import { SlideFrame } from "./SlideFrame";
 
@@ -20,7 +21,7 @@ async function fill(full: boolean) {
 }
 
 /** The slides alone, over the whole screen. */
-export function Present({ deck, start, picture, close }: { deck: Deck; start: number; picture(path: string): Promise<string>; close(at: number): void }) {
+export function Present({ deck, start, picture, media, close }: { deck: Deck; start: number; picture(path: string): Promise<string>; media(path: string): Promise<string>; close(at: number): void }) {
   const [{ at, step, last }, setPlace] = useState<{ at: number; step: number; last: number | null }>({ at: start, step: 0, last: null });
   const layers = useRef(new Map<number, { box: HTMLElement | null; slide: HTMLElement | null }>());
   const layer = (index: number) => {
@@ -95,11 +96,11 @@ export function Present({ deck, start, picture, close }: { deck: Deck; start: nu
     <div ref={stage} role="dialog" aria-modal aria-label="Presentation" tabIndex={-1}
       className={cn("fixed inset-0 z-[100] grid place-items-center bg-black outline-none", !busy && "cursor-none")}
       onPointerMove={() => { setBusy(true); setMoved((count) => count + 1); }}
-      onClick={(event) => event.clientX < window.innerWidth / 3 ? back() : forward()}>
+      onClick={(event) => toggleAt(layer(shown).slide, event.clientX, event.clientY) ? undefined : event.clientX < window.innerWidth / 3 ? back() : forward()}>
       <div className="relative aspect-video overflow-hidden" style={{ width: `min(100vw, calc(100vh * ${WIDTH / HEIGHT}))` }}>
         {(last === null ? [shown] : [last, shown]).map((index) => (
           <div key={index} ref={(box) => { layer(index).box = box; }} className="absolute inset-0">
-            <SlideFrame deck={deck} index={index} picture={picture} step={index === shown ? step : Infinity} onDrawn={(slide) => { layer(index).slide = slide; }} />
+            <SlideFrame deck={deck} index={index} picture={picture} media={media} playing={index === shown} step={index === shown ? step : Infinity} onDrawn={(slide) => { layer(index).slide = slide; }} />
           </div>
         ))}
       </div>

@@ -7,6 +7,8 @@ import type { MediaFile } from "./contracts/MediaFile";
 export interface Host {
   call<T>(command: string, args?: Record<string, unknown>): Promise<T>;
   upload(file: File): Promise<MediaFile>;
+  /** Puts a file in a thread's folder as it is, and answers with the path it got. */
+  put(thread: string, path: string, data: Blob): Promise<string>;
   listenTo<T = string>(event: string, callback: (payload: T) => void, ready?: () => void): () => void;
   /** The address of a file or an agent's page. */
   source(id: string, kind: "media" | "render"): string;
@@ -15,6 +17,9 @@ export interface Host {
 export function inTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
+
+/** One header holds both. Each is encoded, so the slash between them is the only one. */
+export const placeName = (thread: string, path: string) => `${encodeURIComponent(thread)}/${encodeURIComponent(path)}`;
 
 let noted = "";
 /** The page says it in plain words, so what the system said goes to the log. A page that asks again and again notes it once. */
@@ -34,6 +39,7 @@ export const tauriHost: Host = {
       headers: { name: encodeURIComponent(file.name || "pasted.png") },
     });
   },
+  put: async (thread, path, data) => invoke<string>("add_thread_file", new Uint8Array(await data.arrayBuffer()), { headers: { name: placeName(thread, path) } }),
   source: (id, kind) => convertFileSrc(id, kind),
   listenTo<T>(event: string, callback: (payload: T) => void, ready?: () => void) {
     let stop: (() => void) | null = null;

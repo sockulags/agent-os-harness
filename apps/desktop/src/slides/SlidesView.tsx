@@ -1,8 +1,8 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { isolateHistory, redo, undo } from "@codemirror/commands";
 import { getOriginalDoc } from "@codemirror/merge";
 import type { ChangeSpec } from "@codemirror/state";
-import { IconChevronLeft, IconChevronRight, IconDots } from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight, IconDots, IconPhotoPlus } from "@tabler/icons-react";
 
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -12,27 +12,21 @@ import { ChangeBar, SendComments } from "@/files/ChangeBar";
 import type { FileComment } from "@/files/comments";
 import type { FilePaneProps } from "@/files/FilePane";
 import { reference, type About } from "@/files/message";
-import { slashes } from "@/files/paths";
 import { useSession } from "@/files/session";
 import { readDeck, slideBefore, slideEdit, touches, wholeLines, type Slide } from "./deck";
+import { Marked, type Edit, type MarkedHandle } from "./Marked";
+import { placeSigns } from "./media";
+import { ACCEPTED } from "./pictures";
 import { Present } from "./Present";
-import { SlideFrame, type FrameHandle, type Picked } from "./SlideFrame";
+import { SlideFrame, type FrameHandle } from "./SlideFrame";
+import { shape } from "./source";
+import { useMedia } from "./useMedia";
 
 interface Props extends FilePaneProps {
   buffer: FileBuffer;
   line?: number;
   presenting: boolean;
   stop(): void;
-}
-
-/** A path in the deck, from the thread's folder. */
-function beside(deck: string, path: string) {
-  const parts = slashes(deck).split("/").slice(0, -1);
-  for (const part of decodeURI(path).replace(/[?#].*$/, "").split("/")) {
-    if (part === "..") parts.pop();
-    else if (part && part !== ".") parts.push(part);
-  }
-  return parts.join("/");
 }
 
 const holds = (slide: Slide, { from }: { from: number }) => from >= slide.from && from < slide.to;
@@ -57,31 +51,42 @@ export default function SlidesView(props: Props) {
   };
   const { problem, ready, box, begin, sendReady, ...session } = useSession(buffer, props, about);
 
-  const pictures = useRef(new Map<string, Promise<string>>());
-  const picture = useMemo(() => (path: string) => {
-    const inside = beside(buffer.path, path);
-    const known = pictures.current.get(inside);
-    if (known) return known;
-    const loading = api.picture(thread, inside);
-    pictures.current.set(inside, loading);
-    // The agent may add the picture after the slide that shows it.
-    loading.catch(() => pictures.current.delete(inside));
-    return loading;
-  }, [api, thread, buffer.path]);
-
-  const [picked, setPicked] = useState<(Picked & { slide: number; source: string }) | null>(null);
+  const [picked, setPicked] = useState<{ slide: number; place: number; shape: string } | null>(null);
   const [at, setAt] = useState(0);
   const shown = Math.max(0, Math.min(at, slides.length - 1));
   const scroller = useRef<HTMLDivElement>(null);
   // The button that was pressed goes away, and the keyboard must stay with the slides.
   const stay = () => scroller.current?.focus({ preventScroll: true });
   const settle = (keep: boolean, chunks: typeof blocks) => { session.settle(keep, chunks); stay(); };
+  const frame = useRef<FrameHandle>(null);
+  const media = useMedia({ api, thread, path: buffer.path, frame, change: (...late) => arrive(...late) });
+  const { picture } = media;
   const go = (to: number) => {
+    media.calm();
     setPicked(null);
     setAt(Math.max(0, Math.min(slides.length - 1, to)));
     stay();
   };
   const write = (changes: ChangeSpec) => buffer.dispatch({ changes, userEvent: "input", annotations: isolateHistory.of("full") });
+  const marked = useRef<MarkedHandle>(null);
+  const edit = (index: number, drawn: Slide, source: string, how: Parameters<Edit>[2] = {}) => {
+    const changes = slideEdit(slides, index, drawn, source);
+    // Small steps in a row, as from the arrow keys, are taken back together.
+    media.calm();
+    if (changes?.length && how.small) buffer.dispatch({ changes, userEvent: "input.type" });
+    else if (changes?.length) write(changes);
+    if (how.mark === undefined) return;
+    const next = how.mark === null ? undefined : readDeck(source).slides[0];
+    setPicked(next ? { slide: index, place: how.mark!, shape: shape(next) } : null);
+  };
+  /** A file takes a while to come, and goes on the slide as that is by then. */
+  const arrive: Parameters<typeof useMedia>[0]["change"] = (index, seen, make) => {
+    const at = slides.findIndex(({ source }) => source === seen.source);
+    const slide = slides[at < 0 ? index : at];
+    if (!slide) return;
+    const { source, mark } = make(slide);
+    edit(at < 0 ? index : at, slide, source, at < 0 || at === shown ? { mark } : {});
+  };
 
   const goTo = useEffectEvent((line: number) => {
     const at = lineStart(buffer, line);
@@ -102,6 +107,7 @@ export default function SlidesView(props: Props) {
   };
 
   const onKey = (event: KeyboardEvent) => {
+    if (marked.current?.key(event)) return;
     if (event.key === "Escape" && picked) return setPicked(null);
     const step = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[event.key];
     if (step && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
@@ -121,10 +127,23 @@ export default function SlidesView(props: Props) {
   const canWrite = !buffer.state.readOnly;
 
   return <>
-    {problem && <ErrorText className="px-4 py-2">{problem}</ErrorText>}
+    {(problem ?? media.trouble) && <ErrorText className="px-4 py-2">{problem ?? media.trouble}</ErrorText>}
     <ChangeBar count={blocks.length} jump={jump} settle={(keep) => { session.settleAll(keep); stay(); }} />
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-6 outline-none" tabIndex={-1}
-      onKeyDown={(event) => { if (!(event.target instanceof HTMLTextAreaElement)) onKey(event.nativeEvent); }}
+      // A menu is outside the slides, though its keys are heard here.
+      onKeyDown={(event) => { if (event.currentTarget.contains(event.target as Node) && !(event.target instanceof HTMLTextAreaElement)) onKey(event.nativeEvent); }}
+      onPaste={(event) => {
+        const files = [...event.clipboardData.files];
+        if (!canWrite || !files.length || event.target instanceof HTMLTextAreaElement) return;
+        event.preventDefault();
+        media.add(shown, files);
+      }}
+      onDragOver={(event) => { if (canWrite && event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+      onDrop={(event) => {
+        if (!canWrite || !event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        media.add(shown, [...event.dataTransfer.files]);
+      }}
       onClick={(event) => { if (event.target === event.currentTarget) setPicked(null); }}>
       {loose.map((block) => {
         const gone = before?.slides.filter(({ from }) => from >= block.fromA && from < block.toA) ?? [];
@@ -139,22 +158,23 @@ export default function SlidesView(props: Props) {
         const index = shown;
         const mine = blocks.filter((block) => touches(slide, block));
         const comments = buffer.comments.filter((comment) => holds(slide, comment));
-        const here = picked?.slide === index && picked.source === slide.source ? picked : null;
-        const place = here && slide.places[here.place];
+        // An agent may write on the slide meanwhile. The mark stays as long as it means the same part.
+        const here = picked?.slide === index && picked.shape === shape(slide) ? picked.place : null;
+        const place = here === null ? null : slide.places[here];
         const at = place && { from: slide.from + place.from, to: slide.from + place.to };
         const old = mine.length && before ? slideBefore(slide, slides, before.slides, blocks) : null;
         return (
           <section key={index} aria-label={`Slide ${index + 1}`}>
-            <SlideCard index={index} count={slides.length} go={go} picture={picture} deck={deck} before={old && before ? { deck: before, index: before.slides.indexOf(old) } : null}
+            <SlideCard index={index} count={slides.length} go={go} picture={picture} media={media.media} deck={deck} before={old && before ? { deck: before, index: before.slides.indexOf(old) } : null}
               noted={comments.filter(({ state }) => state !== "sent").flatMap(({ from, to }) => {
                 const at = slide.places.findIndex((place) => slide.from + place.from === from && slide.from + place.to === to);
                 return at < 0 ? [] : [at];
               })}
-              picked={here} pick={(next) => { setPicked(next && { ...next, slide: index, source: slide.source }); }}
-              edit={canWrite ? (drawn, source) => {
-                const changes = slideEdit(slides, index, drawn, source);
-                if (changes?.length) write(changes);
-              } : undefined}
+              picked={here} pick={(next) => { setPicked(next === null ? null : { place: next, slide: index, shape: shape(slide) }); }}
+              edit={canWrite ? (drawn, source, how) => edit(index, drawn, source, how) : undefined}
+              frame={frame} marked={marked} stay={stay} adding={media.adding}
+              add={canWrite ? (files, at) => media.add(index, files, at) : undefined}
+              replace={(place, file) => media.replace(index, place, file)}
               onKey={onKey}
               comment={() => { if (at) begin(at.from, at.to); setPicked(null); }}
               attach={() => { if (at) attach(`${reference(buffer.path, doc, at)} (slide ${index + 1})`); setPicked(null); }}
@@ -177,7 +197,7 @@ export default function SlidesView(props: Props) {
       })}
     </div>
     <SendComments count={ready.length} send={sendReady} />
-    {presenting && slides.length > 0 && <Present deck={deck} start={shown} picture={picture} close={(at) => { stop(); setAt(at); }} />}
+    {presenting && slides.length > 0 && <Present deck={deck} start={shown} picture={picture} media={media.media} close={(at) => { stop(); setAt(at); }} />}
   </>;
 }
 
@@ -226,24 +246,38 @@ function SlideMenu({ index, count, move, copy, remove }: { index: number; count:
 }
 
 type FrameProps = Parameters<typeof SlideFrame>[0];
-interface CardProps extends Pick<FrameProps, "deck" | "index" | "picture" | "noted" | "edit" | "onKey"> {
+interface CardProps extends Pick<FrameProps, "deck" | "index" | "picture" | "media" | "noted" | "onKey"> {
   count: number;
   go(to: number): void;
   before: Pick<FrameProps, "deck" | "index"> | null;
-  picked: Picked | null;
-  pick(picked: Picked | null): void;
+  picked: number | null;
+  pick(place: number | null): void;
+  edit?: Edit;
+  frame: RefObject<FrameHandle | null>;
+  marked: Ref<MarkedHandle>;
+  stay(): void;
+  add?(files: File[], at?: { x: number; y: number }): void;
+  replace(place: number, file: File): void;
+  adding: boolean;
   comment(): void;
   attach(): void;
   changes: { fresh: boolean; keep(): void; undo(): void } | null;
   menu: ReactNode;
 }
 
-function SlideCard({ deck, index, count, go, picture, before, noted, picked, pick, edit, onKey, comment, attach, changes, menu }: CardProps) {
-  const frame = useRef<FrameHandle>(null);
+function SlideCard({ deck, index, count, go, picture, media, before, noted, picked, pick, edit, frame, marked, stay, add, replace, adding, onKey, comment, attach, changes, menu }: CardProps) {
+  const [drawing, setDrawing] = useState(0);
+  const chooser = useRef<HTMLInputElement>(null);
+  /** What the chosen file takes the place of, or null when it is new on the slide. */
+  const instead = useRef<number | null>(null);
+  const choose = (place: number | null) => {
+    instead.current = place;
+    chooser.current!.multiple = place === null;
+    chooser.current!.click();
+  };
   const [over, setOver] = useState(false);
   const [back, setBack] = useState(false);
   const old = back ? before : null;
-  const action = "rounded-md px-2.5 py-1 hover:bg-foreground/8 pointer-coarse:min-h-10 pointer-coarse:px-3.5";
   return <>
     <div className="flex min-h-10 flex-wrap items-center gap-1 text-[13px]">
       <div role="group" aria-label="Slides" className="-ml-1.5 flex items-center">
@@ -259,21 +293,26 @@ function SlideCard({ deck, index, count, go, picture, before, noted, picked, pic
         <Button size="xs" variant="ghost" className="pointer-coarse:h-10" onClick={changes.undo}>Undo</Button>
         <Button size="xs" variant="secondary" className="pointer-coarse:h-10" onClick={changes.keep}>Keep</Button>
       </>}
+      {adding && <span role="status" className="mr-1 text-muted-foreground">Adding…</span>}
+      {add && !old && <>
+        <Button size="xs" variant="ghost" className="text-muted-foreground pointer-coarse:size-10" aria-label="Add picture, video or sound" title="Add picture, video or sound" onClick={() => choose(null)}><IconPhotoPlus className="size-4" /></Button>
+        <input ref={chooser} type="file" multiple accept={ACCEPTED} hidden onChange={(event) => {
+          const files = [...event.target.files ?? []];
+          event.target.value = "";
+          if (instead.current === null) add(files);
+          else if (files[0]) replace(instead.current, files[0]);
+        }} />
+      </>}
       {menu}
     </div>
     <div className="relative">
       <div className="aspect-video overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-foreground/12">
-        {old ? <SlideFrame key="before" deck={old.deck} index={old.index} picture={picture} />
-          : <SlideFrame key="now" ref={frame} deck={deck} index={index} picture={picture} noted={noted} picked={picked?.place ?? null}
-            pick={pick} edit={edit} onKey={onKey} onOverflow={setOver} />}
+        {old ? <SlideFrame key="before" deck={old.deck} index={old.index} picture={picture} media={media} />
+          : <SlideFrame key="now" ref={frame} deck={deck} index={index} picture={picture} media={media} noted={noted} picked={picked}
+            pick={pick} edit={edit} onKey={onKey} onOverflow={setOver} onFiles={add} onDrawn={(slide) => { placeSigns(slide); setDrawing((count) => count + 1); }} />}
       </div>
-      {picked && !old && (
-        <div role="group" aria-label="Marked on the slide" style={{ top: `min(${picked.bottom * 100}% + 6px, 100% - 44px)`, left: `min(${picked.left * 100}%, 100% - 17rem)` }}
-          className="absolute z-10 flex gap-0.5 rounded-[10px] bg-popover p-[3px] text-[13px] text-popover-foreground shadow-lg ring-1 ring-foreground/12">
-          <button type="button" className={action} onClick={comment}>Comment</button>
-          {edit && picked.writable && <button type="button" className={action} title="Double-click the text" onClick={() => frame.current?.write(picked.place)}>Edit text</button>}
-          <button type="button" className={action} onClick={attach}>Add to message</button>
-        </div>
+      {picked !== null && !old && (
+        <Marked key={picked} ref={marked} frame={frame} place={picked} drawing={drawing} pick={pick} edit={edit} replace={add && choose} comment={comment} attach={attach} stay={stay} />
       )}
     </div>
   </>;

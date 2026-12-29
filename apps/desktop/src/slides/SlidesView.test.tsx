@@ -129,6 +129,10 @@ it("goes from slide to slide with the arrow keys", async () => {
   const { slide, page } = await setup();
   fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
   fireEvent.click(page(2).querySelector("h2")!);
+  // What is marked moves, so the arrows go on through the slides when nothing is.
+  fireEvent.keyDown(page(2).querySelector("h2")!, { key: "ArrowRight" });
+  expect(slide(2)).toBeTruthy();
+  fireEvent.keyDown(page(2).querySelector("h2")!, { key: "Escape" });
   fireEvent.keyDown(page(2).querySelector("h2")!, { key: "ArrowRight" });
   expect(within(slide(3)).getByText("3 of 3")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Next slide" })).toHaveProperty("disabled", true);
@@ -157,4 +161,34 @@ it("brings things in one click at a time and goes back the same way", async () =
   expect(on()).toBe(3);
   press("ArrowLeft");
   expect(on()).toBe(1);
+});
+
+it("moves what is marked with the arrow keys, doubles it and takes it away", async () => {
+  const { files, page } = await setup();
+  const before = files.contents[PATH]!;
+  const press = (key: string, more = {}) => fireEvent.keyDown(page(1).querySelector("p")!, { key, ...more });
+  fireEvent.click(page(1).querySelector("p")!);
+  press("ArrowRight");
+  press("ArrowDown", { shiftKey: true });
+  await waitFor(() => expect(files.contents[PATH]).toContain('<p style="translate: 0px 10px">Plan for January</p>'));
+  press("z", { ctrlKey: true });
+  press("z", { ctrlKey: true });
+  await waitFor(() => expect(files.contents[PATH]).toBe(before));
+  press("d", { ctrlKey: true });
+  await waitFor(() => expect(files.contents[PATH]).toBe(before.replace("  <p>Plan for January</p>\n", "  <p>Plan for January</p>\n  <p>Plan for January</p>\n")));
+  press("Delete");
+  await waitFor(() => expect(files.contents[PATH]).toBe(before));
+});
+
+it("adds a sound beside the deck and says when a file does not fit", async () => {
+  const { files, page, slide } = await setup();
+  // There is no layout here, so words take no room.
+  page(1).defaultView!.eval("Range.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 })");
+  const drop = (...added: File[]) => fireEvent.drop(slide(1), { dataTransfer: { types: ["Files"], files: added } });
+  await act(async () => drop(new File(["a"], "Theme song.mp3")));
+  await waitFor(() => expect(files.contents[PATH]).toMatch(/ {2}<audio src="launch-media\/Theme-song\.mp3" controls style="position: absolute; [^"]+"><\/audio>\n<\/section>/));
+  expect(files.contents["docs/launch-media/Theme-song.mp3"]).toBeDefined();
+  expect(page(1).querySelector("[data-squad-sound]")!.hasAttribute("data-squad-picked")).toBe(true);
+  await act(async () => drop(new File(["a"], "notes.txt")));
+  expect(await screen.findByText(/notes\.txt is not a picture/)).toBeTruthy();
 });

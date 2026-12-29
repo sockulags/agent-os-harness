@@ -134,6 +134,26 @@ fn a_page_gets_the_pictures_in_the_folder_and_nothing_else() {
 }
 
 #[test]
+fn only_film_and_sound_inside_the_folder_is_played() {
+    let folder = folder();
+    fs::write(folder.root.join("demo.MP4"), [1]).unwrap();
+    fs::write(folder.root.join("key.txt"), "secret").unwrap();
+    fs::write(folder.temp.path().join("outside.mp4"), [1]).unwrap();
+    let playable = |path| playable(&folder.store, &folder.id, path);
+    let root = folder.root.canonicalize().unwrap();
+    assert_eq!(playable("demo.MP4").unwrap(), root.join("demo.MP4"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(
+        folder.temp.path().join("outside.mp4"),
+        folder.root.join("link.mp4"),
+    )
+    .unwrap();
+    for path in ["key.txt", "../outside.mp4", "link.mp4", "none.mp4"] {
+        assert!(playable(path).is_err(), "{path}");
+    }
+}
+
+#[test]
 fn new_media_never_writes_over_a_file_or_leaves_the_folder() {
     let folder = folder();
     let add = |path| add_media(&folder.store, &folder.id, path, &[1, 2]);

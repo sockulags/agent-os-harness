@@ -15,6 +15,10 @@ export interface FilesApi {
   picture(id: string, path: string): Promise<string>;
   /** Puts a new file, given as base64, in the folder and answers with the path it got. */
   add(id: string, path: string, data: string): Promise<string>;
+  /** The same for a file of any size. */
+  put(id: string, path: string, data: Blob): Promise<string>;
+  /** The address of a film or sound in the folder, which is read in parts as it plays. */
+  play(id: string, path: string): Promise<string>;
   save(id: string, path: string, text: string, stamp: string): Promise<FileSave>;
 }
 
