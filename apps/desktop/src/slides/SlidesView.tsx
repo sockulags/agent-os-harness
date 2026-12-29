@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } 
 import { isolateHistory, redo, undo } from "@codemirror/commands";
 import { getOriginalDoc } from "@codemirror/merge";
 import type { ChangeSpec } from "@codemirror/state";
-import { IconDots } from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight, IconDots } from "@tabler/icons-react";
 
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -70,45 +70,44 @@ export default function SlidesView(props: Props) {
   }, [api, thread, buffer.path]);
 
   const [picked, setPicked] = useState<(Picked & { slide: number; source: string }) | null>(null);
-  const rows = useRef<(HTMLElement | null)[]>([]);
-  const current = useRef(0);
+  const [at, setAt] = useState(0);
+  const shown = Math.max(0, Math.min(at, slides.length - 1));
   const scroller = useRef<HTMLDivElement>(null);
-  const reveal = (index: number) => {
-    current.current = index;
-    rows.current[index]?.scrollIntoView({ block: "nearest" });
-  };
   // The button that was pressed goes away, and the keyboard must stay with the slides.
   const stay = () => scroller.current?.focus({ preventScroll: true });
   const settle = (keep: boolean, chunks: typeof blocks) => { session.settle(keep, chunks); stay(); };
-  /** The slide the user last did something with, if it is still in view, or else the first that is. */
-  const looking = () => {
-    const view = scroller.current?.getBoundingClientRect();
-    const seen = (row?: HTMLElement | null) => {
-      if (!row || !view) return false;
-      const { top, bottom } = row.getBoundingClientRect();
-      return (top + bottom) / 2 >= view.top && (top + bottom) / 2 <= view.bottom;
-    };
-    return seen(rows.current[current.current]) ? current.current : Math.max(0, rows.current.findIndex(seen));
+  const go = (to: number) => {
+    setPicked(null);
+    setAt(Math.max(0, Math.min(slides.length - 1, to)));
+    stay();
   };
   const write = (changes: ChangeSpec) => buffer.dispatch({ changes, userEvent: "input", annotations: isolateHistory.of("full") });
 
   const goTo = useEffectEvent((line: number) => {
     const at = lineStart(buffer, line);
     const index = slides.findIndex(({ to }) => to > at);
-    if (index >= 0) reveal(index);
+    if (index >= 0) setAt(index);
   });
   useEffect(() => { if (line !== undefined) goTo(line); }, [line]);
   const touched = slides.flatMap((slide, index) => blocks.some((block) => touches(slide, block)) ? [index] : []);
-  const showFirst = useEffectEvent(() => { if (touched[0] !== undefined) reveal(touched[0]); });
+  // Someone who is at work on a slide stays there. The bar above leads to the change.
+  const showFirst = useEffectEvent(() => {
+    if (touched[0] !== undefined && !touched.includes(shown) && !scroller.current?.contains(document.activeElement)) setAt(touched[0]);
+  });
   useEffect(() => { if (changed) showFirst(); }, [changed]);
+  useEffect(() => stay(), []);
   const jump = (step: 1 | -1) => {
-    const at = current.current;
-    const next = step === 1 ? touched.find((index) => index > at) ?? touched[0] : touched.filter((index) => index < at).at(-1) ?? touched.at(-1);
-    if (next !== undefined) reveal(next);
+    const next = step === 1 ? touched.find((index) => index > shown) ?? touched[0] : touched.filter((index) => index < shown).at(-1) ?? touched.at(-1);
+    if (next !== undefined) go(next);
   };
 
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Escape" && picked) return setPicked(null);
+    const step = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[event.key];
+    if (step && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      return go(shown + step);
+    }
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
     const key = event.key.toLowerCase();
     const target = { state: buffer.state, dispatch: buffer.apply };
@@ -124,7 +123,7 @@ export default function SlidesView(props: Props) {
   return <>
     {problem && <ErrorText className="px-4 py-2">{problem}</ErrorText>}
     <ChangeBar count={blocks.length} jump={jump} settle={(keep) => { session.settleAll(keep); stay(); }} />
-    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-[30vh] outline-none" tabIndex={-1}
+    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-6 outline-none" tabIndex={-1}
       onKeyDown={(event) => { if (!(event.target instanceof HTMLTextAreaElement)) onKey(event.nativeEvent); }}
       onClick={(event) => { if (event.target === event.currentTarget) setPicked(null); }}>
       {loose.map((block) => {
@@ -136,7 +135,8 @@ export default function SlidesView(props: Props) {
         );
       })}
       {slides.length === 0 && <p className="px-1 py-6 text-sm text-muted-foreground">There are no slides in this file yet.</p>}
-      {slides.map((slide, index) => {
+      {slides.slice(shown, shown + 1).map((slide) => {
+        const index = shown;
         const mine = blocks.filter((block) => touches(slide, block));
         const comments = buffer.comments.filter((comment) => holds(slide, comment));
         const here = picked?.slide === index && picked.source === slide.source ? picked : null;
@@ -144,13 +144,13 @@ export default function SlidesView(props: Props) {
         const at = place && { from: slide.from + place.from, to: slide.from + place.to };
         const old = mine.length && before ? slideBefore(slide, slides, before.slides, blocks) : null;
         return (
-          <section key={index} ref={(node) => { rows.current[index] = node; }} aria-label={`Slide ${index + 1}`} className="scroll-my-3 pb-5">
-            <SlideCard index={index} picture={picture} deck={deck} before={old && before ? { deck: before, index: before.slides.indexOf(old) } : null}
+          <section key={index} aria-label={`Slide ${index + 1}`}>
+            <SlideCard index={index} count={slides.length} go={go} picture={picture} deck={deck} before={old && before ? { deck: before, index: before.slides.indexOf(old) } : null}
               noted={comments.filter(({ state }) => state !== "sent").flatMap(({ from, to }) => {
                 const at = slide.places.findIndex((place) => slide.from + place.from === from && slide.from + place.to === to);
                 return at < 0 ? [] : [at];
               })}
-              picked={here} pick={(next) => { current.current = index; setPicked(next && { ...next, slide: index, source: slide.source }); }}
+              picked={here} pick={(next) => { setPicked(next && { ...next, slide: index, source: slide.source }); }}
               edit={canWrite ? (drawn, source) => {
                 const changes = slideEdit(slides, index, drawn, source);
                 if (changes?.length) write(changes);
@@ -163,11 +163,12 @@ export default function SlidesView(props: Props) {
                 move={(step) => {
                   const other = slides[index + step]!;
                   write([{ from: slide.from, to: slide.to, insert: other.source }, { from: other.from, to: other.to, insert: slide.source }]);
-                  reveal(index + step);
+                  go(index + step);
                 }}
                 copy={() => {
                   const start = doc.lineAt(slide.from);
                   write({ from: slide.to, insert: `\n${/^\s*/.exec(doc.sliceString(start.from, slide.from))![0]}${slide.source}` });
+                  setAt(index + 1);
                 }}
                 remove={() => { write(wholeLines(doc.toString(), slide)); stay(); }} />} />
             {comments.map((comment) => <CommentRow key={comment.id} comment={comment}>{box(comment)}</CommentRow>)}
@@ -176,7 +177,7 @@ export default function SlidesView(props: Props) {
       })}
     </div>
     <SendComments count={ready.length} send={sendReady} />
-    {presenting && slides.length > 0 && <Present deck={deck} start={looking} picture={picture} close={(at) => { stop(); reveal(at); }} />}
+    {presenting && slides.length > 0 && <Present deck={deck} start={shown} picture={picture} close={(at) => { stop(); setAt(at); }} />}
   </>;
 }
 
@@ -215,8 +216,8 @@ function SlideMenu({ index, count, move, copy, remove }: { index: number; count:
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="text-muted-foreground pointer-coarse:size-10" aria-label={`More for slide ${index + 1}`}><IconDots /></Button>} />
       <DropdownMenuContent align="end">
-        <DropdownMenuItem disabled={index === 0} onClick={() => move(-1)}>Move up</DropdownMenuItem>
-        <DropdownMenuItem disabled={index === count - 1} onClick={() => move(1)}>Move down</DropdownMenuItem>
+        <DropdownMenuItem disabled={index === 0} onClick={() => move(-1)}>Move earlier</DropdownMenuItem>
+        <DropdownMenuItem disabled={index === count - 1} onClick={() => move(1)}>Move later</DropdownMenuItem>
         <DropdownMenuItem onClick={copy}>Duplicate</DropdownMenuItem>
         <DropdownMenuItem onClick={remove}>Remove</DropdownMenuItem>
       </DropdownMenuContent>
@@ -226,6 +227,8 @@ function SlideMenu({ index, count, move, copy, remove }: { index: number; count:
 
 type FrameProps = Parameters<typeof SlideFrame>[0];
 interface CardProps extends Pick<FrameProps, "deck" | "index" | "picture" | "noted" | "edit" | "onKey"> {
+  count: number;
+  go(to: number): void;
   before: Pick<FrameProps, "deck" | "index"> | null;
   picked: Picked | null;
   pick(picked: Picked | null): void;
@@ -235,16 +238,19 @@ interface CardProps extends Pick<FrameProps, "deck" | "index" | "picture" | "not
   menu: ReactNode;
 }
 
-function SlideCard({ deck, index, picture, before, noted, picked, pick, edit, onKey, comment, attach, changes, menu }: CardProps) {
+function SlideCard({ deck, index, count, go, picture, before, noted, picked, pick, edit, onKey, comment, attach, changes, menu }: CardProps) {
   const frame = useRef<FrameHandle>(null);
-  const [near, watch] = useNear();
   const [over, setOver] = useState(false);
   const [back, setBack] = useState(false);
   const old = back ? before : null;
   const action = "rounded-md px-2.5 py-1 hover:bg-foreground/8 pointer-coarse:min-h-10 pointer-coarse:px-3.5";
   return <>
-    <div className="flex min-h-8 items-center gap-1 text-[13px] pointer-coarse:min-h-11">
-      <span className="text-muted-foreground tabular-nums">{index + 1}</span>
+    <div className="flex min-h-10 flex-wrap items-center gap-1 text-[13px]">
+      <div role="group" aria-label="Slides" className="-ml-1.5 flex items-center">
+        <Button size="sm" variant="ghost" className="size-8 p-0 pointer-coarse:size-10" aria-label="Previous slide" title="Previous slide (←)" disabled={index === 0} onClick={() => go(index - 1)}><IconChevronLeft className="size-4.5" /></Button>
+        <span className="min-w-12 text-center tabular-nums">{index + 1} of {count}</span>
+        <Button size="sm" variant="ghost" className="size-8 p-0 pointer-coarse:size-10" aria-label="Next slide" title="Next slide (→)" disabled={index === count - 1} onClick={() => go(index + 1)}><IconChevronRight className="size-4.5" /></Button>
+      </div>
       {changes && <span className="ml-1.5">{changes.fresh ? "New slide" : "Changed"}</span>}
       {over && <span className="ml-1.5 text-muted-foreground">Does not fit on the slide</span>}
       <span className="ml-auto" />
@@ -255,11 +261,11 @@ function SlideCard({ deck, index, picture, before, noted, picked, pick, edit, on
       </>}
       {menu}
     </div>
-    <div ref={watch} className="relative">
+    <div className="relative">
       <div className="aspect-video overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-foreground/12">
-        {near && (old ? <SlideFrame key="before" deck={old.deck} index={old.index} picture={picture} />
+        {old ? <SlideFrame key="before" deck={old.deck} index={old.index} picture={picture} />
           : <SlideFrame key="now" ref={frame} deck={deck} index={index} picture={picture} noted={noted} picked={picked?.place ?? null}
-            pick={pick} edit={edit} onKey={onKey} onOverflow={setOver} />)}
+            pick={pick} edit={edit} onKey={onKey} onOverflow={setOver} />}
       </div>
       {picked && !old && (
         <div role="group" aria-label="Marked on the slide" style={{ top: `min(${picked.bottom * 100}% + 6px, 100% - 44px)`, left: `min(${picked.left * 100}%, 100% - 17rem)` }}
@@ -271,17 +277,4 @@ function SlideCard({ deck, index, picture, before, noted, picked, pick, edit, on
       )}
     </div>
   </>;
-}
-
-/** Slides far away are not drawn until they come near. */
-function useNear() {
-  const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (near) return;
-    const watch = new IntersectionObserver((entries) => { if (entries.some(({ isIntersecting }) => isIntersecting)) setNear(true); }, { rootMargin: "800px" });
-    watch.observe(box.current!);
-    return () => watch.disconnect();
-  }, [near]);
-  return [near, box] as const;
 }

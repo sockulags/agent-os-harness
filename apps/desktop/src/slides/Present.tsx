@@ -19,7 +19,7 @@ async function fill(full: boolean) {
 }
 
 /** The slides alone, over the whole screen. */
-export function Present({ deck, start, picture, close }: { deck: Deck; start(): number; picture(path: string): Promise<string>; close(at: number): void }) {
+export function Present({ deck, start, picture, close }: { deck: Deck; start: number; picture(path: string): Promise<string>; close(at: number): void }) {
   const [at, setAt] = useState(start);
   const [busy, setBusy] = useState(false);
   const stage = useRef<HTMLDivElement>(null);

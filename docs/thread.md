@@ -94,7 +94,8 @@ round, ask the agent.
 
 Ask for a presentation. The built-in `slides` skill writes it as one HTML file in the project whose
 name ends in `.slides.html`. Each `<section>` is a slide of 1280 by 720 pixels. Click the file to see
-its slides beside the conversation. Any browser opens the file too.
+its slides beside the conversation, one at a time. Go through them with the arrows above the slide or
+the arrow keys. Any browser opens the file too.
 
 - **Change text.** Double-click it, or click it and choose **Edit text**. `Enter` is done and `Esc`
   leaves it as it was. Only the words you change differ in the file.
@@ -103,7 +104,7 @@ its slides beside the conversation. Any browser opens the file too.
 - **See what changed.** A slide that an agent has changed says so. **Show before** shows how it was,
   and **Keep** or **Undo** settles that slide. Changes to the shared design stand at the top.
 - **Move, duplicate or remove** a slide in its **⋯** menu. `Ctrl+Z` takes it back.
-- **Present.** Shows the slides over the whole screen, from the one you are looking at. Use the arrow
+- **Present.** Shows the slides over the whole screen, from the one you are on. Use the arrow
   keys, space or a click, and `Esc` to stop.
 - **HTML** shows the file as text.
 

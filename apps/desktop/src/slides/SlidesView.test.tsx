@@ -7,9 +7,6 @@ import { sampleFiles } from "../fixtures/sample-files";
 
 const PATH = "docs/launch.slides.html";
 
-// Nothing scrolls in jsdom.
-Element.prototype.scrollIntoView = () => undefined;
-
 async function setup() {
   const listeners = new Set<(id: string) => void>();
   const files = sampleFiles((id) => listeners.forEach((listener) => listener(id)));
@@ -20,10 +17,14 @@ async function setup() {
       onThreadChanged={(listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }} open={vi.fn()} close={vi.fn()} send={send} attach={attach} />
   );
   const { unmount } = render(pane);
-  await screen.findByRole("region", { name: "Slide 3" });
+  await screen.findByRole("region", { name: "Slide 1" });
+  const go = (number: number) => {
+    const at = () => Number(/\d+$/.exec(screen.getByRole("region", { name: /^Slide / }).getAttribute("aria-label")!)![0]);
+    while (at() !== number) fireEvent.click(screen.getByRole("button", { name: at() < number ? "Next slide" : "Previous slide" }));
+  };
   const slide = (number: number) => screen.getByRole("region", { name: `Slide ${number}` });
   const page = (number: number) => within(slide(number)).getByTitle<HTMLIFrameElement>(/^Slide/).contentDocument!;
-  return { files, send, attach, slide, page, unmount };
+  return { files, send, attach, go, slide, page, unmount };
 }
 const agentWrites = (files: ReturnType<typeof sampleFiles>, from: string, to: string) => act(async () => { files.write("t", PATH, files.contents[PATH]!.replace(from, to)); });
 
@@ -31,7 +32,8 @@ beforeEach(() => { localStorage.clear(); forgetFiles(); });
 afterEach(cleanup);
 
 it("comments on what is marked on a slide", async () => {
-  const { send, slide, page } = await setup();
+  const { send, go, slide, page } = await setup();
+  go(2);
   fireEvent.click(page(2).querySelector("h2")!);
   fireEvent.click(within(slide(2)).getByRole("button", { name: "Comment" }));
   const box = within(slide(2)).getByRole("textbox", { name: "Comment" });
@@ -78,17 +80,22 @@ it("keeps what is being written when the panel closes", async () => {
 });
 
 it("shows the agent's changes on their slides and lets the user undo one", async () => {
-  const { files, slide, page } = await setup();
+  const { files, go, slide, page } = await setup();
+  go(2);
   await agentWrites(files, "Norway goes first", "Norway starts");
   await agentWrites(files, "\n</body>", "<section><h2>Questions</h2></section>\n\n</body>");
   expect(await within(slide(2)).findByText("Changed")).toBeTruthy();
-  expect(await screen.findByText("New slide")).toBeTruthy();
+  go(1);
   expect(within(slide(1)).queryByRole("button", { name: "Keep" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Previous change" }));
+  expect(within(slide(4)).getByText("New slide")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Next change" }));
   fireEvent.click(within(slide(2)).getByRole("button", { name: "Show before" }));
   expect(page(2).querySelector("h2")!.textContent).toBe("Norway goes first");
   fireEvent.click(within(slide(2)).getByRole("button", { name: "Undo" }));
   await waitFor(() => expect(files.contents[PATH]).toContain("Norway goes first"));
   expect(page(2).querySelector("h2")!.textContent).toBe("Norway goes first");
+  go(4);
   fireEvent.click(within(slide(4)).getByRole("button", { name: "Keep" }));
   expect(screen.queryByRole("group", { name: "Changes in the file" })).toBeNull();
   expect(files.contents[PATH]).toContain("Questions");
@@ -106,7 +113,7 @@ it("asks about changes that are not on one slide", async () => {
 it("moves a slide and presents from there", async () => {
   const { files, slide } = await setup();
   fireEvent.click(within(slide(1)).getByRole("button", { name: "More for slide 1" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Move down" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Move later" }));
   await waitFor(() => expect(files.contents[PATH]!.indexOf("Norway goes first")).toBeLessThan(files.contents[PATH]!.indexOf("three steps")));
   fireEvent.click(screen.getByRole("button", { name: "Present" }));
   const show = screen.getByRole("dialog", { name: "Presentation" });
@@ -116,4 +123,16 @@ it("moves a slide and presents from there", async () => {
   expect(within(show).getByText("3 of 3")).toBeTruthy();
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.queryByRole("dialog", { name: "Presentation" })).toBeNull();
+});
+
+it("goes from slide to slide with the arrow keys", async () => {
+  const { slide, page } = await setup();
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+  fireEvent.click(page(2).querySelector("h2")!);
+  fireEvent.keyDown(page(2).querySelector("h2")!, { key: "ArrowRight" });
+  expect(within(slide(3)).getByText("3 of 3")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Next slide" })).toHaveProperty("disabled", true);
+  fireEvent.doubleClick(page(3).querySelector("h2")!);
+  fireEvent.keyDown(page(3).querySelector("h2")!, { key: "ArrowLeft" });
+  expect(slide(3)).toBeTruthy();
 });

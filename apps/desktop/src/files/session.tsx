@@ -23,6 +23,8 @@ export function useSession(buffer: FileBuffer, { thread, agents, main, onThreadC
   useEffect(() => {
     const refresh = refreshQueue(() => buffer.reload(), () => undefined, () => undefined);
     const stop = onThreadChanged?.((id) => { if (id === thread) refresh(); });
+    // The file may have changed between the first read and now.
+    refresh();
     const leave = () => void buffer.flush();
     window.addEventListener("focus", refresh);
     window.addEventListener("blur", leave);

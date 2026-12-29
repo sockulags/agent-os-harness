@@ -71,6 +71,7 @@ try {
   assert.equal(git("diff", "--numstat"), "1\t1\tlaunch.slides.html");
   console.log("PASS what is written on a slide is all that changes in the project's file");
 
+  await page.keyboard.press("ArrowRight");
   await drawn(2).getByText("We start on").click();
   await shot("mark");
   await button("Comment", slide(2)).click();
