@@ -101,6 +101,7 @@ async fn a_running_row_matches_a_fresh_start_after_every_event() {
         recommended: None,
         steps: vec![],
         approval: None,
+        set: None,
     };
     let reply = ThreadEvent::AgentMessage {
         text: "It is done.".into(),

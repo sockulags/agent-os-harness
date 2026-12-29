@@ -44,7 +44,10 @@ pub(crate) fn visible(
     }
 }
 
-pub(crate) fn relay(question: &str, answer: &str) -> String {
+pub(crate) fn relay(question: &str, several: bool, answer: &str) -> String {
+    if several {
+        return format!("My answers to your questions ({question}):\n\n{answer}");
+    }
     format!("My answer to your question \"{question}\": {answer}")
 }
 
@@ -73,6 +76,7 @@ impl Cards {
                     options,
                     steps,
                     plan_revision,
+                    set,
                     ..
                 } => {
                     if !steps.is_empty() && current_plan != Some(id.as_str()) {
@@ -83,6 +87,7 @@ impl Cards {
                         PendingCard {
                             permission: permission(id, options),
                             question: question.clone(),
+                            several: set.is_some(),
                             sender: None,
                             plan_revision: *plan_revision,
                         },
@@ -134,7 +139,7 @@ impl Cards {
         {
             Answered::Delivered
         } else {
-            Answered::AsMessage(relay(&card.question, answer))
+            Answered::AsMessage(relay(&card.question, card.several, answer))
         }
     }
 }
@@ -167,6 +172,7 @@ impl Cards {
             steps,
             plan_revision,
             approval,
+            set,
         } = card;
         if plan_revision.is_some() {
             // A notification about a superseded plan cannot approve its replacement.
@@ -194,6 +200,7 @@ impl Cards {
                 PendingCard {
                     permission,
                     question: question.clone(),
+                    several: set.is_some(),
                     sender: Some(sender),
                     plan_revision,
                 },
@@ -206,6 +213,7 @@ impl Cards {
             recommended,
             steps,
             approval,
+            set,
         });
         // A card left unanswered when the thread closes reads as no.
         Box::pin(async move { receiver.await.unwrap_or_default() })
@@ -350,6 +358,23 @@ mod tests {
         assert_eq!(restored.answer("card-123-1", "Allow"), Answered::Delivered);
         assert!(matches!(&lock(&recorded)[0].event,
             ThreadEvent::CardAnswer { answer, .. } if answer == DISMISSED));
+    }
+
+    #[test]
+    fn a_set_answered_after_a_restart_keeps_every_question_with_its_answer() {
+        let (cards, events) = setup();
+        let ask =
+            serde_json::json!({"questions": [{"question": "Where?"}, {"question": "How many?"}]});
+        drop(cards.ask_card(CardRequest::asked(&ask, None).unwrap()));
+        let (restored, _) = setup();
+        restored.restore(&lock(&events), None);
+        let id = lock(&restored.pending).keys().next().unwrap().clone();
+        assert_eq!(
+            restored.answer(&id, "Where?\nHere\n\nHow many?\nTen"),
+            Answered::AsMessage(
+                "My answers to your questions (2 questions, first: Where?):\n\nWhere?\nHere\n\nHow many?\nTen".into()
+            )
+        );
     }
 
     #[test]

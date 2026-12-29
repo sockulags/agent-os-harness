@@ -7,6 +7,7 @@ import { ApprovalDetails, permissionAnswer } from "@/pages/ApprovalDetails";
 import { PlanSteps } from "@/pages/PlanSteps";
 import { typedAnswer } from "@/pages/waiting";
 import { IconPlayerPlay } from "@tabler/icons-react";
+import { QuestionSetForm } from "./question-set";
 import { Button } from "./ui/button";
 
 /** Says what it does before it is pressed: the agent gets no answer and leaves what depends on it. */
@@ -32,8 +33,8 @@ export function Decision({ meta, card, onOpen, onAnswer, onSkip, onLater }: Prop
   const plan = steps.length > 0;
   const elsewhere = card.reviewInThread && !approval && !plan;
   const [draft, setDraft] = useState("");
-  // The options come first, so the field waits until it is asked for.
-  const [writing, setWriting] = useState(card.options.length === 0);
+  // What to change in a plan is seldom written, so that field waits until it is asked for.
+  const [writing, setWriting] = useState(card.options.length === 0 || (!approval && !plan));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const inline = approval || plan;
@@ -57,8 +58,12 @@ export function Decision({ meta, card, onOpen, onAnswer, onSkip, onLater }: Prop
     if (option) send(option);
   };
 
+  const failed = error && <p role="alert" className="break-words text-destructive">{error}</p>;
+  const frame = { disabled: sending, "aria-label": meta.title, tabIndex: -1, className: "flex min-w-0 flex-col gap-3 border-t py-4 text-sm outline-none last:pb-0" };
+  if (card.set) return <fieldset {...frame}><QuestionSetForm card={card.id} set={card.set} onAnswer={send} onLater={onLater} />{failed}</fieldset>;
+
   return (
-    <fieldset disabled={sending} aria-label={meta.title} tabIndex={-1} className="flex min-w-0 flex-col gap-3 border-t py-4 text-sm outline-none last:pb-0" onKeyDown={onKey}>
+    <fieldset {...frame} onKeyDown={onKey}>
       {approval ? <ApprovalDetails approval={approval} />
         : <div className="flex flex-col gap-1">
           {plan && <p className="text-[0.9375rem] font-medium">Approve this plan?</p>}
@@ -85,15 +90,15 @@ export function Decision({ meta, card, onOpen, onAnswer, onSkip, onLater }: Prop
         <p className="break-words text-xs font-medium text-teal-700 dark:text-teal-300">Recommended · {card.recommended}</p>
       )}
       {!approval && !elsewhere && writing && <form className="flex items-center gap-2" onSubmit={event => { event.preventDefault(); if (draft.trim()) send(typedAnswer({ steps }, draft.trim())); }}>
-        <input autoFocus={card.options.length > 0} aria-label="Your answer" placeholder={plan ? "What to change" : "Your answer"} value={draft} onChange={event => setDraft(event.target.value)} className="h-8 min-w-0 flex-1 rounded-2xl bg-input/50 px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/30 pointer-coarse:h-10" />
+        <input autoFocus={plan} aria-label="Your answer" placeholder={plan ? "What to change" : "Your answer"} value={draft} onChange={event => setDraft(event.target.value)} className="h-8 min-w-0 flex-1 rounded-2xl bg-input/50 px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/30 pointer-coarse:h-10" />
         <Button type="submit" variant="outline" className="pointer-coarse:h-10" disabled={!draft.trim() || sending}>{sending ? "Sending…" : plan ? "Change" : "Answer"}</Button>
       </form>}
       <div className="-mt-1 -mb-1 -ml-2.5 flex flex-wrap gap-x-1 pointer-coarse:-mb-3">
         {!approval && !elsewhere && !writing && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write an answer"}</Button>}
-        <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open" onClick={onLater}>Decide later</Button>
+        <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open" onClick={onLater}>{inline ? "Decide later" : "Answer later"}</Button>
         {!approval && !plan && onSkip && <CloseQuestion onClick={() => void act(onSkip(meta.id, card.id))} />}
       </div>
-      {error && <p role="alert" className="break-words text-destructive">{error}</p>}
+      {failed}
     </fieldset>
   );
 }

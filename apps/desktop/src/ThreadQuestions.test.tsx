@@ -24,7 +24,7 @@ describe("thread view", () => {
     expect(screen.getByText("Still checking")).toBeTruthy();
     expect(screen.getByDisplayValue("Address")).toBe(answer);
     const worker = within(screen.getByRole("region", { name: "Workers" }));
-    fireEvent.click(worker.getByRole("button", { name: "Decide later" }));
+    fireEvent.click(worker.getByRole("button", { name: "Answer later" }));
     fireEvent.click(screen.getByRole("button", { name: "Hide reviewer w2 on claude" }));
     fireEvent.click(screen.getByRole("button", { name: "Show reviewer w2 on claude" }));
     fireEvent.click(screen.getByRole("button", { name: /For later.*Which test/ }));
@@ -49,7 +49,7 @@ describe("thread view", () => {
     await act(async () => changed.mock.calls.at(-1)?.[0](SAMPLE_META.id));
     const second = screen.getAllByRole("group", { name: "Question for you" })[1]!;
     fireEvent.change(within(second).getByLabelText("Your answer"), { target: { value: "#14" } });
-    fireEvent.click(within(second).getByRole("button", { name: "Decide later" }));
+    fireEvent.click(within(second).getByRole("button", { name: "Answer later" }));
     expect(calls.answerCard).not.toHaveBeenCalled();
     calls.threadView = async () => ({ ...view, turnRunning: false, items: [{ ...card, id: "another-card", question: "Which test?" }, card, reply, { type: "turnEnded", stopReason: "end_turn" }] });
     await act(async () => changed.mock.calls.at(-1)?.[0](SAMPLE_META.id));

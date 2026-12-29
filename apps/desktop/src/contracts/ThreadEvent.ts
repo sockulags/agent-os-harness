@@ -4,6 +4,7 @@ import type { Decision } from "./Decision";
 import type { FileDiff } from "./FileDiff";
 import type { MediaFile } from "./MediaFile";
 import type { MediaGroup } from "./MediaGroup";
+import type { QuestionSet } from "./QuestionSet";
 import type { Role } from "./Role";
 import type { SettingChange } from "./SettingChange";
 import type { TaskLink } from "./TaskLink";
@@ -37,7 +38,11 @@ steps?: Array<string>,
 /**
  * Set when the card asks for a permission.
  */
-approval?: Approval, } | { "type": "cardAnswer", id: string, answer: string, 
+approval?: Approval, 
+/**
+ * Set when the card asks several questions. `question` then only sums them up.
+ */
+set?: QuestionSet, } | { "type": "cardAnswer", id: string, answer: string, 
 /**
  * Spec 71: Harness gave the recommended answer because the user did not answer in time.
  */

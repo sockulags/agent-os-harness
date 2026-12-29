@@ -37,6 +37,7 @@ fn expired_approval_leaves_the_interrupted_turn_visible_until_it_finishes() {
                 recommended: None,
                 steps: vec![],
                 approval: None,
+                set: None,
             },
         ),
     ];

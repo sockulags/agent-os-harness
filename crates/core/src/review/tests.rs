@@ -110,6 +110,7 @@ fn current_run_shows_changed_files_and_check_without_changing_the_index() {
             recommended: None,
             steps: vec![],
             approval: None,
+            set: None,
         })
         .unwrap();
     thread

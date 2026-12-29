@@ -1,4 +1,5 @@
 use super::*;
+use crate::run_gate::CardRequest;
 
 /// A worker's MCP tools.
 pub(super) struct WorkerTools {
@@ -11,7 +12,7 @@ pub(super) struct WorkerTools {
     pub(super) label: String,
 }
 
-const WORKER_LATE_ANSWER: &str = "The user has not answered yet. Make the choice you can undo, say in your report which you made and that the user has the question, and go on; for product behavior, a public interface, a new dependency or a system outside this repository, stop and report instead. The answer goes to the main agent.";
+const WORKER_LATE_ANSWER: &str = "The user has not answered yet and may answer later. Do not choose for them. Go on with the work that does not depend on the answer, then say in your report what you left undone and that the user has the question. The answer goes to the main agent.";
 
 impl ToolHandler for WorkerTools {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
@@ -29,32 +30,22 @@ impl ToolHandler for WorkerTools {
                 }
             }
             "ask_user" => match &self.asker {
-                Some(asker) => {
-                    let question = format!(
-                        "{} asks: {}",
-                        self.label,
-                        arguments["question"].as_str().unwrap_or_default()
-                    );
-                    let options = arguments["options"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect();
-                    // ask_card publishes before returning the receiver. A dropped receiver
-                    // routes the eventual answer to the coordinator as a follow-up.
-                    drop(asker.ask_card(crate::run_gate::CardRequest {
-                        question,
-                        options,
-                        ..Default::default()
-                    }));
-                    ToolOutcome::ok(WORKER_LATE_ANSWER)
-                }
+                Some(asker) => match CardRequest::asked(&arguments, Some(&self.label)) {
+                    Ok(card) => {
+                        // ask_card publishes before returning the receiver. A dropped receiver
+                        // routes the eventual answer to the coordinator as a follow-up.
+                        drop(asker.ask_card(card));
+                        ToolOutcome::ok(WORKER_LATE_ANSWER)
+                    }
+                    Err(reason) => ToolOutcome::refused(reason),
+                },
                 None => {
                     (self.record)(gate_event(
                         "worker-question",
-                        arguments["question"].as_str().unwrap_or_default(),
+                        arguments["question"]
+                            .as_str()
+                            .or_else(|| arguments["questions"][0]["question"].as_str())
+                            .unwrap_or_default(),
                         Decision::Refused,
                         NO_QUESTIONS,
                     ));

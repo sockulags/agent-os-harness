@@ -46,7 +46,7 @@ mod status;
 pub(crate) use decisions::closing;
 pub(crate) use review_scope::ReviewScope;
 
-const LATE_ANSWER: &str = "The user has not answered yet; the card stays open in the thread. End your turn now without guessing: the answer will arrive as the next message.";
+const LATE_ANSWER: &str = "The user has not answered yet and may answer later; the card stays open in the thread. Do not guess the answer. Finish the work that does not depend on it, then end your turn: the answer will arrive as a message.";
 
 /// Where the gate's rules live and how they are tuned.
 #[derive(Debug, Clone)]
@@ -322,6 +322,7 @@ impl RunGate {
 mod hub;
 
 use hub::*;
+mod asking;
 pub use hub::{AskFuture, Asker, CardRequest, PLAN_RUN, Recorder, RunHub};
 mod permission;
 pub(crate) use permission::{command_of, paths_of};

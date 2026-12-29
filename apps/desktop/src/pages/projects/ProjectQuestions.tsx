@@ -6,6 +6,7 @@ import type { ThreadRow } from "@/contracts/ThreadRow";
 import { putOff, usePutOff } from "@/lib/later";
 import { RAISED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
+import { answeredCount } from "@/lib/questionSet";
 import { cardTitle } from "../waiting";
 
 export type Answer = (thread: string, card: string, answer: string) => Promise<void>;
@@ -38,7 +39,7 @@ export function ProjectQuestions({ rows, onOpen, onAnswer, onSkip, onLater }: Pr
       ...cards.filter(({ id }) => folded(row.meta.id, id)).map((card) => (
         <Button key={`${row.meta.id} ${card.id}`} variant="outline" className="w-full max-w-3xl justify-start" onClick={() => putOff(row.meta.id, card.id, false)}>
           <span className="truncate"><span className="text-muted-foreground">For later · </span>{cardTitle({ ...card, approval: card.approval, steps: card.steps ?? [] })}</span>
-          <span className="ml-auto">Show</span>
+          <span className="ml-auto">{card.set ? `${answeredCount(card.id, card.set)} of ${card.set.questions.length} answered · Show` : "Show"}</span>
         </Button>
       )),
     ];

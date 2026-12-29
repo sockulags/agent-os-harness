@@ -404,6 +404,7 @@ mod tests {
                 recommended: None,
                 steps: vec![],
                 approval: None,
+                set: None,
             },
         }];
         let meta = serde_json::from_value(serde_json::json!({

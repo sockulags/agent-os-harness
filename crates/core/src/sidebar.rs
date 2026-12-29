@@ -145,6 +145,7 @@ mod tests {
             recommended: None,
             steps: Vec::new(),
             approval: None,
+            set: None,
         }
     }
 
@@ -251,7 +252,9 @@ mod tests {
             options,
             steps,
             approval: None,
+            set: None,
         };
+        let run = vec!["Run it".into()];
         let entries = [
             at(
                 2,
@@ -268,11 +271,7 @@ mod tests {
                 T,
                 make("access", vec!["Allow".into(), "Refuse".into()], vec![]),
             ),
-            at(
-                5,
-                T,
-                make("plan", vec!["Run it".into()], vec!["Build".into()]),
-            ),
+            at(5, T, make("plan", run, vec!["Build".into()])),
         ];
         let decisions = open_questions(&entries, 0, true);
         assert_eq!(decisions.len(), 3);

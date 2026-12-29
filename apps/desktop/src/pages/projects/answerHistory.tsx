@@ -6,6 +6,8 @@ import type { ThreadRow } from "@/contracts/ThreadRow";
 import { pressed } from "../ApprovalDetails";
 import { read, write } from "../localDraft";
 import { cardTitle } from "../waiting";
+import { AnsweredSet } from "@/components/question-set";
+import { splitAnswers } from "@/lib/questionSet";
 import { newsThreads } from "./news";
 import type { Answer } from "./ProjectQuestions";
 
@@ -59,8 +61,10 @@ function Answered({ card }: { card: ProjectAnswer }) {
   const words = answer === "Run it" ? "You approved the plan" : answer === "Reject plan" ? "You rejected the plan" : `You answered: ${pressed(answer, approval)}`;
   return (
     <div role="group" aria-label="Answered question" className="flex max-w-3xl flex-col gap-1 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm wrap-anywhere">
-      <p className="text-muted-foreground">{cardTitle({ ...card, approval })}</p>
-      <p>{words}</p>
+      {card.set && splitAnswers(card.set, answer) ? <AnsweredSet set={card.set} answer={answer} /> : <>
+        <p className="text-muted-foreground">{cardTitle({ ...card, approval })}</p>
+        <p>{words}</p>
+      </>}
     </div>
   );
 }

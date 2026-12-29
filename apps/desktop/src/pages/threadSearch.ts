@@ -87,10 +87,11 @@ function approvalText(approval: Approval) {
 }
 
 function cardText(item: Extract<ThreadItem, { type: "card" }>) {
-  const { question, approval, steps, options, answer } = item;
+  const { question, approval, steps, options, answer, set } = item;
   const plan = steps.length > 0;
   if (answer === null) return [
     ...approval ? approvalText(approval) : [plan && "Approve this plan?", question],
+    ...set?.questions.flatMap(({ question, options }) => [question, ...options]) ?? [],
     ...stepText(steps),
     ...options.map((option) => plan && option === "Run it" ? "Approve and start" : approval ? permissionAnswer(option, approval).label : option),
   ];

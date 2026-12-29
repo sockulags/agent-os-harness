@@ -250,6 +250,7 @@ fn spec_69_an_unfinished_turn_names_its_step_and_start() {
             recommended: None,
             steps: Vec::new(),
             approval: None,
+            set: None,
         },
     ));
     entries.push(entry(

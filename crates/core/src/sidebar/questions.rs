@@ -26,6 +26,7 @@ pub(super) fn open_questions(
                 recommended,
                 steps,
                 approval,
+                set,
                 ..
             } if !cancelled
                 && !answered.contains(id)
@@ -42,6 +43,7 @@ pub(super) fn open_questions(
                     approval: approval.clone(),
                     steps: (!steps.is_empty()).then(|| steps.clone()),
                     asked_at: Some(entry.at.clone()),
+                    set: set.clone(),
                 });
             }
             ThreadEvent::CardAnswer { id, .. } => {

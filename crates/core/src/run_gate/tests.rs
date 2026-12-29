@@ -140,6 +140,7 @@ fn replay_requires_matching_plan_card_and_saved_revision() {
                 recommended: None,
                 steps: vec!["Build".into()],
                 approval: None,
+                set: None,
             },
         ),
         entry(

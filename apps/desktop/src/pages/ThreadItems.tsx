@@ -27,6 +27,8 @@ import { Input } from "@/components/ui/input";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 import { CloseQuestion } from "@/components/decision-inbox";
+import { AnsweredSet, QuestionSetForm } from "@/components/question-set";
+import { answeredCount, splitAnswers } from "@/lib/questionSet";
 import { putOff, usePutOff } from "@/lib/later";
 import { hasOpenQuestion } from "./work-status";
 import { cardTitle, typedAnswer } from "./waiting";
@@ -109,8 +111,10 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
   const lasting = permission && permissionAnswer("Allow", item.approval).variant !== "default";
   if (item.answer !== null) {
     const approved = plan && item.answer === "Run it";
+    const frame = { "data-thread-entry": "answered", "data-thread-at": item.at, role: "group", className: "flex flex-col gap-1 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" };
+    if (item.set && splitAnswers(item.set, item.answer)) return <div {...frame} aria-label="Answered questions"><AnsweredSet set={item.set} answer={item.answer} /></div>;
     return (
-      <div data-thread-entry="answered" data-thread-at={item.at} className="flex flex-col gap-1 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" role="group" aria-label={plan ? "Answered plan" : "Answered question"}>
+      <div {...frame} aria-label={plan ? "Answered plan" : "Answered question"}>
         <p className="text-muted-foreground">{plan ? `Plan: ${item.question}` : item.approval ? approvalTitle(item.approval) : item.question}</p>
         {item.approval && <code className="font-mono text-xs text-muted-foreground wrap-anywhere">{item.approval.subject}</code>}
         {plan && (
@@ -148,12 +152,12 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
     return (
       <Button data-card={item.id} data-thread-entry="question" data-thread-at={item.at} variant="outline" className="w-full justify-start" onClick={() => setDeferred(false)}>
         <span className="truncate"><span className="text-muted-foreground">For later · </span>{cardTitle(item)}</span>
-        <span className="ml-auto">Show</span>
+        <span className="ml-auto">{item.set ? `${answeredCount(item.id, item.set)} of ${item.set.questions.length} answered · Show` : "Show"}</span>
       </Button>
     );
   }
   return (
-    <Card data-card={item.id} tabIndex={-1} data-thread-entry="question" data-thread-at={item.at} size="sm" className={cn("outline-none focus-visible:ring-2", "rounded-2xl ring-amber-600/80 dark:ring-amber-400/65", RAISED)} role="group" aria-label={plan ? "Plan for you" : "Question for you"}
+    <Card data-card={item.id} tabIndex={-1} data-thread-entry="question" data-thread-at={item.at} size="sm" className={cn("outline-none focus-visible:ring-2", "rounded-2xl ring-amber-600/80 dark:ring-amber-400/65", RAISED)} role="group" aria-label={plan ? "Plan for you" : item.set ? "Questions for you" : "Question for you"}
       // A second tap on the card above must not answer the one that takes its place.
       onClickCapture={(event) => { if (event.detail > 0 && performance.now() - moved < SETTLE) event.stopPropagation(); }}
       onKeyDown={(event) => {
@@ -171,7 +175,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
         }
       }}
     >
-      <CardContent className="flex flex-col gap-3">
+      {item.set ? <CardContent><QuestionSetForm card={item.id} set={item.set} onAnswer={(answer) => onAnswer(item.id, answer)} onLater={() => setDeferred(true)} /></CardContent> : <CardContent className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-1 pt-0.5">
           {item.approval ? <ApprovalDetails approval={item.approval} /> : plan ? <>
             <p className="text-[0.9375rem] font-medium">Approve this plan?</p>
@@ -229,11 +233,11 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
         <div className="-mt-1 -mb-1 -ml-2.5 flex flex-wrap gap-x-1 empty:hidden pointer-coarse:-mb-3">
           {!permission && replies.inComposer !== item.id && !writing && !text && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write an answer"}</Button>}
           {/* To finish the checks first is to decide later. */}
-          {!(permission && replies.unfinished) && <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open (Esc)" onClick={() => setDeferred(true)}>Decide later</Button>}
+          {!(permission && replies.unfinished) && <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open (Esc)" onClick={() => setDeferred(true)}>{permission || plan ? "Decide later" : "Answer later"}</Button>}
           {/* A permission is refused instead. */}
           {!permission && !plan && onDismiss && <CloseQuestion onClick={() => onDismiss(item.id)} />}
         </div>
-      </CardContent>
+      </CardContent>}
     </Card>
   );
 }
