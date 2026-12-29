@@ -9,6 +9,7 @@ mod backup;
 mod dialogs;
 mod health;
 mod media;
+mod print;
 mod project;
 mod project_git;
 mod projects;
@@ -351,6 +352,7 @@ pub fn run() {
             threads::thread_files,
             threads::thread_picture,
             threads::add_thread_media,
+            threads::save_slides_pdf,
             threads::read_thread_file,
             threads::save_thread_file,
             threads::checkpoints,

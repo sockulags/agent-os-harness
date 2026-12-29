@@ -15,6 +15,8 @@ export interface FilesApi {
   picture(id: string, path: string): Promise<string>;
   /** Puts a new file, given as base64, in the folder and answers with the path it got. */
   add(id: string, path: string, data: string): Promise<string>;
+  /** Puts the slides that are laid out for print in the folder as a PDF, where the app can. */
+  pdf?(id: string, path: string): Promise<string>;
   save(id: string, path: string, text: string, stamp: string): Promise<FileSave>;
 }
 

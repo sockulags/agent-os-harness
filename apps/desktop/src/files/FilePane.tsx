@@ -5,7 +5,8 @@ import { IconChevronDown, IconX } from "@tabler/icons-react";
 import type { Api } from "@/api";
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { message } from "@/lib/utils";
+import { cn, message } from "@/lib/utils";
+import { useExport } from "@/slides/ExportMenu";
 import { lineStart, openBuffer, type FileBuffer, type FilesApi } from "./buffer";
 import { ChangeBar, SendComments } from "./ChangeBar";
 import { FilePicker } from "./FilePicker";
@@ -60,6 +61,7 @@ export default function FilePane(props: FilePaneProps) {
   const [source, setSource] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const slides = shown && isSlides(shown.path);
+  const exported = useExport({ buffer: slides ? shown : null, thread, folder, api });
   const name = shown?.path ?? path;
   return (
     <aside aria-label="File" className="flex min-h-0 min-w-0 flex-col border-l border-foreground/8 bg-background @max-[56rem]:absolute @max-[56rem]:inset-0 @max-[56rem]:z-30 @min-[56rem]:w-[52%]">
@@ -73,9 +75,11 @@ export default function FilePane(props: FilePaneProps) {
         {shown && <Saved buffer={shown} />}
         <span className="ml-auto" />
         {slides && !source && <Button size="xs" variant="secondary" className="shrink-0 pointer-coarse:h-10" onClick={() => setPresenting(true)}>Present</Button>}
+        {slides && exported.menu}
         {slides && <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground pointer-coarse:h-10" onClick={() => setSource(!source)}>{source ? "Slides" : "HTML"}</Button>}
         <Button variant="ghost" size="sm" className="size-7 shrink-0 p-0 text-muted-foreground pointer-coarse:size-10" aria-label="Close file" title="Close" onClick={close}><IconX className="size-4" /></Button>
       </header>
+      {exported.result}
       {target && error && <ErrorText className="px-4 py-2">{error}</ErrorText>}
       {!target ? <FilePicker list={() => api.list(thread)} changed={changed} pick={(path) => open({ path })} />
         : slides && !source ? (
@@ -89,7 +93,8 @@ export default function FilePane(props: FilePaneProps) {
 
 function Saved({ buffer }: { buffer: FileBuffer }) {
   useBuffer(buffer);
-  return <span role="status" className="shrink-0 text-[13px] text-muted-foreground">{buffer.unsaved ? buffer.error ? "Not saved" : "Saving…" : buffer.state.readOnly ? "Read only" : "Saved"}</span>;
+  const calm = !buffer.unsaved && !buffer.state.readOnly;
+  return <span role="status" className={cn("shrink-0 text-[13px] text-muted-foreground", calm && "max-[30rem]:sr-only")}>{buffer.unsaved ? buffer.error ? "Not saved" : "Saving…" : calm ? "Saved" : "Read only"}</span>;
 }
 
 function Editor(props: FilePaneProps & { buffer: FileBuffer; line?: number }) {

@@ -17,7 +17,7 @@ import type { SpeechEvent } from "./contracts/SpeechEvent";
 import type { SpeechApi } from "./pages/listening";
 import type { PairingCode } from "./contracts/PairingCode";
 import type { RemoteStatus } from "./contracts/RemoteStatus";
-import { type Host, tauriHost } from "./host";
+import { type Host, inTauri, tauriHost } from "./host";
 
 import type { Automations } from "./contracts/Automations";
 import type { ScheduleDraft } from "./contracts/ScheduleDraft";
@@ -401,7 +401,7 @@ export const createApi = (
   files: {
     list: (id) => call("thread_files", { id }),
     read: (id, path) => call("read_thread_file", { id, path }),
-    picture: (id, path) => call("thread_picture", { id, path }), add: (id, path, data) => call("add_thread_media", { id, path, data }),
+    picture: (id, path) => call("thread_picture", { id, path }), add: (id, path, data) => call("add_thread_media", { id, path, data }), pdf: inTauri() ? (id, path) => call("save_slides_pdf", { id, path }) : undefined,
     save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }),
   },
   filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),

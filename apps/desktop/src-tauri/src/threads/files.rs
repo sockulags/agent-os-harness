@@ -49,21 +49,63 @@ pub async fn thread_picture(
     off_thread(move || thread_files::picture(&store, &id, &path)).await
 }
 
+/// Adds a new file and lets the user open it from the window.
+async fn add(
+    threads: &Shared<'_>,
+    allowed: &crate::media::Allowed,
+    id: String,
+    path: String,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
+    let store = threads.deps().store();
+    let (folder, added) = off_thread(move || {
+        let added = thread_files::add_media(&store, &id, &path, &bytes)?;
+        let meta = store.meta(&id).map_err(|error| error.to_string())?;
+        Ok((meta.project, added))
+    })
+    .await?;
+    if let Some(folder) = folder {
+        allowed.grant(std::path::Path::new(&folder).join(&added));
+    }
+    Ok(added)
+}
+
 /// `data` is base64. Answers with the path the file got.
 #[tauri::command]
 pub async fn add_thread_media(
     threads: Shared<'_>,
+    allowed: State<'_, crate::media::Allowed>,
     id: String,
     path: String,
     data: String,
 ) -> Result<String, String> {
     use base64::Engine;
-    let store = threads.deps().store();
-    off_thread(move || {
-        let bytes = base64::engine::general_purpose::STANDARD
+    let bytes = off_thread(move || {
+        base64::engine::general_purpose::STANDARD
             .decode(data)
-            .map_err(|error| error.to_string())?;
-        thread_files::add_media(&store, &id, &path, &bytes)
+            .map_err(|error| error.to_string())
     })
-    .await
+    .await?;
+    add(&threads, &allowed, id, path, bytes).await
+}
+
+/// Saves the slides that the window has laid out for print. Answers with the path the file got.
+#[tauri::command]
+pub async fn save_slides_pdf(
+    window: tauri::WebviewWindow,
+    threads: Shared<'_>,
+    allowed: State<'_, crate::media::Allowed>,
+    id: String,
+    path: String,
+) -> Result<String, String> {
+    let file = std::env::temp_dir().join(format!("squad-slides-{}.pdf", std::process::id()));
+    let printed = crate::print::pdf(&window, &file).await;
+    let bytes = off_thread(move || {
+        let bytes = std::fs::read(&file).map_err(|error| error.to_string());
+        let _ = std::fs::remove_file(&file);
+        bytes
+    })
+    .await;
+    printed?;
+    add(&threads, &allowed, id, path, bytes?).await
 }

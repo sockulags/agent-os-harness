@@ -1857,6 +1857,8 @@ dependencies = [
  "tauri-winrt-notification",
  "tempfile",
  "tokio",
+ "webview2-com",
+ "windows-core",
  "windows-version 0.101.0",
 ]
 

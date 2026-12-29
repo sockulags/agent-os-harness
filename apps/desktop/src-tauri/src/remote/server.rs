@@ -47,6 +47,7 @@ const COMPUTER_ONLY: &[&str] = &[
     "open_viewer",
     "open_web_link",
     "reveal_media",
+    "save_slides_pdf",
     "viewer_annotation",
     "viewer_content",
     "window_shell",

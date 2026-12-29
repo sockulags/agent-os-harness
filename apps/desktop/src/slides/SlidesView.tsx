@@ -12,9 +12,9 @@ import { ChangeBar, SendComments } from "@/files/ChangeBar";
 import type { FileComment } from "@/files/comments";
 import type { FilePaneProps } from "@/files/FilePane";
 import { reference, type About } from "@/files/message";
-import { slashes } from "@/files/paths";
 import { useSession } from "@/files/session";
 import { readDeck, slideBefore, slideEdit, touches, wholeLines, type Slide } from "./deck";
+import { beside } from "./pictures";
 import { Present } from "./Present";
 import { SlideFrame, type FrameHandle, type Picked } from "./SlideFrame";
 
@@ -23,16 +23,6 @@ interface Props extends FilePaneProps {
   line?: number;
   presenting: boolean;
   stop(): void;
-}
-
-/** A path in the deck, from the thread's folder. */
-function beside(deck: string, path: string) {
-  const parts = slashes(deck).split("/").slice(0, -1);
-  for (const part of decodeURI(path).replace(/[?#].*$/, "").split("/")) {
-    if (part === "..") parts.pop();
-    else if (part && part !== ".") parts.push(part);
-  }
-  return parts.join("/");
 }
 
 const holds = (slide: Slide, { from }: { from: number }) => from >= slide.from && from < slide.to;
