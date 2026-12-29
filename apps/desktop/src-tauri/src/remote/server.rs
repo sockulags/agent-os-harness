@@ -53,6 +53,7 @@ const COMPUTER_ONLY: &[&str] = &[
     "reveal_media",
     "tell_audience",
     "turn_audience",
+    "save_slides_pdf",
     "viewer_annotation",
     "viewer_content",
     "window_shell",

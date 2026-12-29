@@ -1,4 +1,4 @@
-import { beside } from "@/files/paths";
+import { beside } from "./media";
 import { readDeck, wholeLines } from "./deck";
 
 /** The part of a deck that a style replaces: colours, typefaces, logo and layouts, all in one `<style data-style>`. */
@@ -61,7 +61,7 @@ export async function asStyle(source: string, path: string, everywhere: boolean,
   const images = [...text.matchAll(/(<img\b[^>]*?\ssrc\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi)].filter((found) => !/^(?:[a-z][a-z\d+.-]*:|\/\/|$)/i.test(found[2] ?? found[3] ?? ""));
   for (const found of images.reverse()) {
     const old = found[2] ?? found[3]!;
-    let next = encodeURI(beside(path, old));
+    let next = encodeURI(beside(path, old)).replace(/[#?]/g, encodeURIComponent);
     if (everywhere) {
       const data = await picture(old).catch(() => "");
       next = data.length <= LARGEST ? data : "";

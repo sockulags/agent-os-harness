@@ -21,9 +21,9 @@ function plain(part: string) {
   try { return decodeURIComponent(part); } catch { return part; }
 }
 
-const SOUND = "data-squad-sound";
+export const SOUND = "data-squad-sound";
 const PLAYING = "data-squad-playing";
-const GONE = "data-squad-gone";
+export const GONE = "data-squad-gone";
 
 export const MEDIA = `:where([${SOUND}]) { display: inline-flex; width: 300px; height: 56px; vertical-align: bottom; }
 [${SOUND}] { box-sizing: border-box; align-items: center; gap: 14px; padding: 0 20px 0 8px; border-radius: 28px; background: color-mix(in srgb, currentColor 10%, transparent); overflow: hidden; }
