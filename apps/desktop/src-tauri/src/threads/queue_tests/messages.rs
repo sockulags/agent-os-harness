@@ -124,6 +124,7 @@ async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
             recommended: None,
             steps: vec!["Build".into()],
             approval: None,
+            set: None,
         })
         .unwrap();
     let entries = thread.replay().unwrap();
@@ -224,6 +225,7 @@ async fn a_thread_waiting_for_the_user_keeps_its_checkout_from_a_new_thread() {
             recommended: None,
             steps: vec![],
             approval: None,
+            set: None,
         })
         .unwrap();
     request();

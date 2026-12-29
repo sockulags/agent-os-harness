@@ -300,6 +300,7 @@ mod tests {
             recommended: None,
             steps: Vec::new(),
             approval: None,
+            set: None,
         };
         let entries = [entry(1, None, card)];
         let asks = of(&row(&entries, true), &entries).unwrap();

@@ -40,6 +40,7 @@ fn folds_tool_updates_and_joins_card_answers() {
                 recommended: None,
                 steps: Vec::new(),
                 approval: None,
+                set: None,
             },
         ),
         entry(

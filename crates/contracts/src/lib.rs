@@ -24,6 +24,7 @@ mod projects;
 mod provider;
 /// What the probe found for one provider.
 mod provider_report;
+mod questions;
 mod remote;
 mod resources;
 mod review;
@@ -58,7 +59,7 @@ pub use window::{WindowMaterial, WindowSettings, WindowShell};
 pub use {
     agent_os::*, automations::*, backup::*, checkpoints::*, composer::*, folders::*, gate::*,
     history::*, media::*, pickers::*, probe::*, project_context::*, project_git::*,
-    project_memory::*, projects::*, provider::*, remote::*, resources::*, review::*,
+    project_memory::*, projects::*, provider::*, questions::*, remote::*, resources::*, review::*,
     run_decision::*, run_record::*, settings::*, settings_change::*, sidebar::*, skills::*,
     storage::*, tasks::*, think::*, thread_item::*, thread_list::*, thread_view::*, token_use::*,
     versions::*, viewer::*, workers::*,

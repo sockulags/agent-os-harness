@@ -220,6 +220,7 @@ async fn everything_a_row_depends_on_is_checked_again() {
                 recommended: None,
                 steps: vec!["Build".into()],
                 approval: None,
+                set: None,
             };
             events.extend([plan, question]);
         }

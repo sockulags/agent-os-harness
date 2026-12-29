@@ -28,6 +28,7 @@ fn card(answer: Option<&str>) -> ThreadItem {
         steps: vec![],
         auto: false,
         approval: None,
+        set: None,
     }
 }
 

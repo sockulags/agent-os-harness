@@ -14,6 +14,7 @@ fn waiting(store: &harness_core::ledger::ThreadStore, path: &std::path::Path) ->
             recommended: None,
             steps: vec![],
             approval: None,
+            set: None,
         })
         .unwrap();
     entry.meta().id.clone()

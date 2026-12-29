@@ -47,7 +47,7 @@ fn old_streams_resume_across_progress_but_never_across_turns() {
 fn show_an_answer_once_on_the_card_when_the_coordinator_receives_it() {
     let question = "The builder (w28) asks: Which branch?";
     let answer = "Yes, temporary only";
-    let relay = crate::session::cards::relay(question, answer);
+    let relay = crate::session::cards::relay(question, false, answer);
     let mut events = vec![
         entry(
             1,
@@ -59,6 +59,7 @@ fn show_an_answer_once_on_the_card_when_the_coordinator_receives_it() {
                 steps: vec![],
                 plan_revision: None,
                 approval: None,
+                set: None,
             },
         ),
         entry(

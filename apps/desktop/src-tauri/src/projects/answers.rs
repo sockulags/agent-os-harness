@@ -43,13 +43,14 @@ fn answered(thread: &str, entries: Vec<LedgerEntry>) -> impl Iterator<Item = Pro
                 question,
                 steps,
                 approval,
+                set,
                 ..
             } => {
-                pending.insert((line.worker, id), (line.at, question, steps, approval));
+                pending.insert((line.worker, id), (line.at, question, steps, approval, set));
                 None
             }
             ThreadEvent::CardAnswer { id, answer, auto } => {
-                let (asked_at, question, steps, approval) =
+                let (asked_at, question, steps, approval, set) =
                     pending.remove(&(line.worker, id.clone()))?;
                 if auto || harness_core::session::dismissed(&answer) {
                     return None;
@@ -63,6 +64,7 @@ fn answered(thread: &str, entries: Vec<LedgerEntry>) -> impl Iterator<Item = Pro
                     answer,
                     steps,
                     approval,
+                    set,
                 })
             }
             _ => None,
@@ -93,6 +95,7 @@ mod tests {
                 steps: vec![],
                 recommended: None,
                 approval: None,
+                set: None,
             },
         )
     }

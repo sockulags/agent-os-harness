@@ -33,6 +33,7 @@ fn event(random: &mut Random) -> ThreadEvent {
             recommended: None,
             steps: vec![],
             approval: None,
+            set: None,
         },
         7 => ThreadEvent::CardAnswer {
             id,

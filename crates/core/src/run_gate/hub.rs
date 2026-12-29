@@ -21,6 +21,8 @@ pub struct CardRequest {
     pub plan_revision: Option<u64>,
     /// Harness itself asks for a permission.
     pub approval: Option<Approval>,
+    /// Several questions, answered together.
+    pub set: Option<harness_contracts::QuestionSet>,
 }
 
 /// Spec 71: the answer on a plan card that approves it.
@@ -329,30 +331,12 @@ impl ToolHandler for RunHub {
                     }
                 }
                 "ask_user" => {
-                    let question = arguments["question"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_owned();
-                    let options: Vec<String> = arguments["options"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect();
-                    // Only one of the options can be recommended.
-                    let recommended = arguments["recommended"]
-                        .as_str()
-                        .filter(|choice| options.iter().any(|option| option == choice))
-                        .map(str::to_owned);
+                    let card = match CardRequest::asked(&arguments, None) {
+                        Ok(card) => card,
+                        Err(reason) => return ToolOutcome::refused(reason),
+                    };
                     let wait =
                         Duration::from_secs(hub.lock().config.settings.question_wait_seconds);
-                    let card = CardRequest {
-                        question,
-                        options,
-                        recommended,
-                        ..Default::default()
-                    };
                     match tokio::time::timeout(wait, hub.asker.ask_card(card)).await {
                         Ok(answer) => ToolOutcome::ok(answer),
                         // The card stays open; Cards sends the late answer as the user's next message.
@@ -407,7 +391,7 @@ impl ToolHandler for RunHub {
                             recommended: Some(PLAN_RUN.to_owned()),
                             plan_revision: Some(revision),
                             steps,
-                            approval: None,
+                            ..CardRequest::default()
                         };
                         match tokio::time::timeout(wait, hub.asker.ask_card(card)).await {
                             Ok(answer)

@@ -1,11 +1,18 @@
 // A day's work in the real app with scripted agents: ask for a change, answer what the agent asks
 // for, review it in two rounds and merge it. A crash in the middle must not lose the review.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { call, create, launch, profile, project } from "./app.mjs";
+import { call, create, launch, profile, project, tool } from "./app.mjs";
 
-const work = await profile("daily", { scripts: [{ contains: "Say more here", reply: create("notes.txt", "second try") }] });
+const work = await profile("daily", { scripts: [
+  { contains: "Say more here", reply: create("notes.txt", "second try") },
+  { contains: "How many?\nTwenty", reply: "say Both answers are here" },
+] });
+// The agent's turn ends with the question open, as when the user is away.
+const settings = join(work.home, "settings.json");
+const saved = JSON.parse(await readFile(settings, "utf8"));
+await writeFile(settings, JSON.stringify({ ...saved, gate: { ...saved.gate, questionWaitSeconds: 0 } }));
 const { folder, git } = await project(work.dir);
 git("switch", "-qc", "fix");
 let app = await launch(work, "first");
@@ -57,6 +64,25 @@ try {
   await button("Refuse").press("Enter");
   await app.page.getByText("permission refused").waitFor();
   console.log("PASS allow a change and refuse a command");
+
+  // Several questions share one card. Put off, it leaves the chat free, and the answers arrive together.
+  await send(tool("ask_user", { questions: [{ question: "Where?", options: ["Here", "There"], recommended: "Here" }, { question: "How many?" }] }), "say Asked");
+  const questions = app.page.getByRole("group", { name: "Questions for you" });
+  // As above, a key right after the last card.
+  await button(/There/, questions).press("Enter");
+  await questions.getByText("2 of 2").waitFor();
+  await app.page.getByText("Asked", { exact: true }).waitFor();
+  await button("Answer later", questions).press("Enter");
+  await send("say The chat is free");
+  await app.page.getByText("The chat is free", { exact: true }).waitFor();
+  await button(/1 of 2 answered/).click();
+  await questions.getByRole("textbox", { name: "Your answer" }).fill("Twenty");
+  await shot("questions");
+  await button("Send", questions).press("Enter");
+  // The turn that asked has folded, and the answers with it.
+  await app.page.getByText("You answered 2 questions").waitFor({ state: "attached" });
+  await app.page.getByText("Both answers are here", { exact: true }).waitFor();
+  console.log("PASS answer several questions on one card later");
 
   // First round: a comment on a line, and a crash before it is sent.
   await openReview();

@@ -170,6 +170,7 @@ use tools::{SettingsAccess, ThreadTools};
 struct PendingCard {
     permission: bool,
     question: String,
+    several: bool,
     sender: Option<oneshot::Sender<String>>,
     plan_revision: Option<u64>,
 }

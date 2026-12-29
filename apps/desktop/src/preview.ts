@@ -1,4 +1,5 @@
 import { reviewPreview } from "./fixtures/sample-changes";
+import { questionsShown, SAMPLE_SET } from "./fixtures/sample-questions";
 import { projectThread, sampleProjects, sampleRows } from "./fixtures/sample-projects";
 import { sampleAutomations } from "./fixtures/sample-automations";
 import { renderExample, visualThread } from "./fixtures/sample-visual";
@@ -262,6 +263,13 @@ export const previewApi: Api = {
     };
     if (query.has("media")) return SAMPLE_MEDIA_THREAD;
     if (query.has("stream")) return { ...SAMPLE_THREAD, turnRunning: true, live: null };
+    if (questionsShown()) return {
+      ...SAMPLE_THREAD, turnRunning: false, live: null,
+      items: [
+        ...SAMPLE_THREAD.items.filter((item) => item.type !== "card"),
+        { type: "card" as const, id: "card-set", question: `4 questions, first: ${SAMPLE_SET.questions[0]?.question}`, options: [], recommended: null, set: SAMPLE_SET, answer: null, dismissed: false, auto: false, at: new Date().toISOString(), steps: [] },
+      ],
+    };
     // `?steer` previews spec 73: a message the user added while the turn ran.
     if (query.has("steer"))
       return {

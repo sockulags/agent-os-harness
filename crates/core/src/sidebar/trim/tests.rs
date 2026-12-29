@@ -117,6 +117,7 @@ impl Random {
                     recommended: None,
                     steps,
                     approval: None,
+                    set: None,
                 }
             }
             17 => ThreadEvent::CardAnswer {

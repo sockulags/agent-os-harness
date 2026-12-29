@@ -72,7 +72,8 @@ function restore(): Pick<ThinkState, "notes" | "drafts"> {
 
 export function questions(rows: ThreadRow[], state: ThinkState): Question[] {
   const all = rows.flatMap(row => (row.decisions ?? [])
-    .filter(card => !card.reviewInThread && !state.answered.includes(cardKey(row.meta.id, card.id)))
+    // Several on one card are answered there, not by voice.
+    .filter(card => !card.reviewInThread && !card.set && !state.answered.includes(cardKey(row.meta.id, card.id)))
     .map(card => ({ thread: row.meta.id, title: row.meta.title, card })));
   // Skipped questions come back last, in the order they were skipped.
   const place = (question: Question) => state.skipped.indexOf(cardKey(question.thread, question.card.id));

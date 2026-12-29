@@ -223,6 +223,7 @@ impl Fold {
                 recommended,
                 steps,
                 approval,
+                set,
                 ..
             } => ThreadItem::Card {
                 id,
@@ -235,6 +236,7 @@ impl Fold {
                 steps,
                 auto: false,
                 approval,
+                set,
             },
             ThreadEvent::CardAnswer {
                 id,
@@ -245,6 +247,7 @@ impl Fold {
                     if let ThreadItem::Card {
                         id: known,
                         question,
+                        set,
                         answer: slot,
                         dismissed,
                         auto,
@@ -256,8 +259,11 @@ impl Fold {
                         *slot = Some(answer.clone());
                         *auto = by_harness;
                         if !*dismissed && !by_harness {
-                            self.relays
-                                .push(crate::session::cards::relay(question, &answer));
+                            self.relays.push(crate::session::cards::relay(
+                                question,
+                                set.is_some(),
+                                &answer,
+                            ));
                         }
                     }
                 }
@@ -327,11 +333,16 @@ pub fn answer_previews(view: &mut ThreadView) {
             match item {
                 ThreadItem::Card {
                     question,
+                    set,
                     answer: Some(answer),
                     dismissed: false,
                     auto: false,
                     ..
-                } => answers.push(crate::session::cards::relay(question, answer)),
+                } => answers.push(crate::session::cards::relay(
+                    question,
+                    set.is_some(),
+                    answer,
+                )),
                 ThreadItem::Turn { items, .. } => collect(items, answers),
                 _ => {}
             }

@@ -161,6 +161,7 @@ fn event(dice: &mut Dice, text: String) -> ThreadEvent {
             recommended: None,
             steps: vec![],
             approval: None,
+            set: None,
         },
         6 => ThreadEvent::AgentThought { text },
         _ => ThreadEvent::Error { message: text },

@@ -35,6 +35,10 @@ pub struct ProjectAnswer {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub approval: Option<Approval>,
+    /// Set when the card asks several questions. `question` then only sums them up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub set: Option<QuestionSet>,
 }
 
 /// A chat, its threads, repositories and memory. Kept in `projects.json` in the Harness home.

@@ -119,6 +119,10 @@ pub enum ThreadEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         approval: Option<Approval>,
+        /// Set when the card asks several questions. `question` then only sums them up.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        set: Option<QuestionSet>,
     },
     CardAnswer {
         id: String,

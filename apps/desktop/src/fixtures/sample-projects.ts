@@ -1,3 +1,4 @@
+import { questionsShown, SAMPLE_WORKER_SET } from "./sample-questions";
 import type { Api } from "../api";
 import type { ProjectAway } from "../contracts/ProjectAway";
 import type { ProjectFile } from "../contracts/ProjectFile";
@@ -31,6 +32,7 @@ export const SAMPLE_PROJECT_ROWS: ThreadRow[] = [
   row("p1-codes", "Accept discount codes in the API", "shop-api", "idle"),
   row("p1-field", "Add a discount field at checkout", "shop-web", "waiting", { questions: 1, result: "The API says whether a code is wrong or has expired, but not which of them the customer should see.", decisions: [
     { id: "c9", question: "Should an expired code say when it expired?", options: ["Yes", "No, only that it is not valid"], recommended: "Yes", reviewInThread: false, askedAt: new Date(Date.now() - 26 * 60_000).toISOString() },
+    ...(questionsShown() ? [{ id: "c10", question: "The reviewer (w2) asks 2 questions, first: Where should customers pick a saved address?", options: [], recommended: null, set: SAMPLE_WORKER_SET, reviewInThread: false }] : []),
   ] }),
   row("p1-mail", "Show the discount in the receipt mail", "shop-api", "running", { now: "pnpm test receipts", turnStartedAt: new Date(Date.now() - 7 * 60_000).toISOString() }),
 ];
@@ -43,7 +45,7 @@ const asks = ({ decisions = [] }: ThreadRow): ThreadView["items"] => decisions.l
   { type: "agent", at, media: [], diffs: [], text: "The field is in place under the order lines, and the total follows the code. The API says whether a code is wrong or has expired, but not which of them the customer should see." },
   ...decisions.map((card) => ({
     type: "card" as const, id: card.id, question: card.question, options: card.options, recommended: card.recommended,
-    answer: null, dismissed: false, auto: false, at, steps: [],
+    set: card.set, answer: null, dismissed: false, auto: false, at, steps: [],
   })),
 ] : [];
 

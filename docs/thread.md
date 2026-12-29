@@ -307,16 +307,19 @@ and after session load. Probes run real turns and can consume provider usage.
 - The start page is only for starting something new. A question stands in its own thread. In a project
   you can also answer it in the project's chat. The sidebar shows who waits and what they ask.
 - While a question waits, **Stop** is in the thread's **⋯** menu.
-- With one open question in a thread, the message field answers it. A line over the field says where
+- With one open question in a thread, the message field answers it. A card with several questions has its own field, and the message field writes to the agent. A line over the field says where
   the text goes, and lets you send it to the agent as a message instead.
 - When an agent asks for leave while checks or other agents are not done, the card says so.
   **Finish the checks first** makes the agent wait for them and then ask again.
 - After a turn that changed files, ran checks or left steps undone, one line sums that up
   with the next step. An answer that changed nothing has no such line.
 - Select **Go through 3 questions** at the top of the sidebar's lists to answer the open questions one at a time,
-  permission requests included. The next one comes when you answer, and **Decide later** puts one off.
+  permission requests included. The next one comes when you answer, and **Answer later** puts one off.
   A plan shows all its steps there.
-- **Decide later** puts a question off. It then waits under **For later** in the
+- An agent can ask up to four questions on one card. Each answer brings the next question, and the last one
+  sends them all together. **Back** or a line at the top leads to an earlier question. **Let the agent choose the rest**
+  keeps your answers and sends the agent's own recommendations for the others.
+- **Answer later** puts a question off. On plans and permission requests it says **Decide later**. It then waits under **For later** in the
   sidebar and is no longer counted. **Go on without** closes it: the agent
   is told that you did not answer and leaves the work that depends on it. A question put off keeps an unfinished reply
   while the thread stays open. Select **Show** to go on typing. Switching threads or restarting clears the reply.

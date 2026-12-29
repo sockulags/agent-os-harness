@@ -141,6 +141,7 @@ async fn time_launches(width: usize, warm: bool, concurrent_workers: Option<u32>
             recommended: None,
             steps: vec![],
             approval: None,
+            set: None,
         })
         .unwrap();
     for i in 0..23 {

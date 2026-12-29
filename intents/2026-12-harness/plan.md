@@ -1366,3 +1366,10 @@ Cover spec 101. Check drag, touch, scrolling past, keys and rest positions, pict
 and Windows paths, in a folded turn and after the turn has shown them, missing pictures, invalid
 content, and picks beside other words in the draft. Measure frame times while dragging on a slowed
 phone-sized page. Look at both themes from 360 px. Map, chart and timeline come later.
+
+### U167 Several questions on one card
+
+Cover spec 102. Check one to five questions, a worker's card, going back, a question passed over,
+written answers, leaving the rest to the agent, answering later while writing to the agent, a late
+answer after a restart, a failed send, and the same card in a project's chat. Look at both themes
+from 340 px.

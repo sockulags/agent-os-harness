@@ -4,6 +4,7 @@ import type { Decision } from "./Decision";
 import type { FileDiff } from "./FileDiff";
 import type { MediaFile } from "./MediaFile";
 import type { MediaGroup } from "./MediaGroup";
+import type { QuestionSet } from "./QuestionSet";
 import type { SettingChange } from "./SettingChange";
 
 /**
@@ -58,7 +59,11 @@ auto: boolean,
 /**
  * Set when the card asks for a permission.
  */
-approval?: Approval, } | { "type": "compacted", provider: string, 
+approval?: Approval, 
+/**
+ * Set when the card asks several questions. `question` then only sums them up.
+ */
+set?: QuestionSet, } | { "type": "compacted", provider: string, 
 /**
  * Spec 73: Harness did it because the context was full.
  */

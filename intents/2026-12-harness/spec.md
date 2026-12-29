@@ -739,6 +739,11 @@ settings page, and every change can be undone.
        a target and a spring draws each frame, moving transforms and opacity alone. A finger
        that scrolls the thread moves nothing in the part. Reduced motion jumps instead.
     A block that does not hold together shows as code with the reason.
+102. `ask_user` takes one question or up to four in `questions`. Several make one card, shown one at
+    a time, in the thread, in its project's chat and for a worker, whose name it carries. One answer
+    returns them all, each under its question. The user can go back, write an answer, leave the rest
+    to the agent's recommendations, or answer later. A question put off never blocks the message
+    field. The agent is told not to guess and to finish only what does not depend on the answer.
 
 ## Later phases (outline)
 

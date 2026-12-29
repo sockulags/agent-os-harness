@@ -59,15 +59,27 @@ pub fn tools() -> Value {
         },
         {
             "name": "ask_user",
-            "description": "Ask a question in the thread. Provide short button labels in options, or omit them for free text. If the card stays unanswered, wait for the user's next message.",
+            "description": "Ask a question in the thread. Provide short button labels in options, or omit them for free text. When you need several answers, ask up to four at once in questions instead of one card after another: the user goes through them and you get all the answers together. If the card stays unanswered, do not guess. Finish what does not depend on it, then end your turn.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "question": {"type": "string", "description": "The question alone, without the choices."},
                     "options": {"type": "array", "items": {"type": "string"}, "description": "The choices, each a short label."},
                     "recommended": {"type": "string", "description": "The option you recommend, exactly as in options. A recommendation never grants permission."},
+                    "questions": {
+                        "type": "array", "maxItems": 4,
+                        "description": "Several questions at once, in place of question. Put the most important first. None may depend on the answer to another.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "question": {"type": "string"},
+                                "options": {"type": "array", "items": {"type": "string"}},
+                                "recommended": {"type": "string"},
+                            },
+                            "required": ["question"],
+                        },
+                    },
                 },
-                "required": ["question"],
             },
         },
     ])
@@ -237,7 +249,7 @@ pub fn worker_tools() -> Value {
             .cloned()
             .map(|mut tool| {
                 if tool["name"] == "ask_user" {
-                    tool["description"] = json!("Post a blocking choice to the main conversation. The coordinator receives the answer. Continue independent work and report what still depends on the decision.");
+                    tool["description"] = json!("Post a blocking choice to the main conversation, or up to four at once in questions. The coordinator receives the answer. Continue independent work and report what still depends on the decision.");
                 }
                 tool
             })
