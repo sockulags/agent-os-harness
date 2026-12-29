@@ -97,7 +97,7 @@ export function feedbackHistory(chat: string, members: ThreadRow[], items: Threa
       for (const row of news) {
         const match = row.link;
         const origin = match?.chat === chat && links.get(match.sequence);
-        if (row.state === "waits for you") continue;
+        if (row.state === "waits for you" || row.handoff) continue;
         if (!match || pending.get(row.id) === origin) pending.delete(row.id);
         if (!origin || origin.id !== row.id || !row.words) continue;
         origin.updates.push({ ...row, at: item.at });

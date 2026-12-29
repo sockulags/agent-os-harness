@@ -92,7 +92,7 @@ impl Scene {
             .unwrap();
     }
 
-    fn input(&self, id: &str, text: &str, steer: bool) {
+    pub(super) fn input(&self, id: &str, text: &str, steer: bool) {
         let text = text.to_owned();
         let attachments = Vec::new();
         self.record(

@@ -139,6 +139,13 @@ impl Threads {
                 found.entry(member.project.clone()).or_default().push(item);
             }
         }
+        let home = self.deps().home;
+        for project in store::load(&home).unwrap_or_default() {
+            let handed = store::tools::handed(&home, &project);
+            if !project.archived && !handed.is_empty() {
+                found.entry(project.id).or_default().extend(handed);
+            }
+        }
         found
     }
 

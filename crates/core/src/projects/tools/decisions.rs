@@ -325,6 +325,18 @@ pub(super) fn verify(home: &Path, project: &Project, id: &str) -> Option<String>
         .verify(&ThreadStore::new(home.join("threads")), id, project)
 }
 
+/// The user's latest messages in one of the project's threads, oldest first. Only what the app
+/// received from the user counts, never a relay, news or a brief.
+pub(super) fn own_words(home: &Path, project: &Project, id: &str, count: usize) -> Vec<String> {
+    let Ok(_guard) = CURRENT.lock() else {
+        return Vec::new();
+    };
+    History::read(home, project).map_or_else(
+        |_| Vec::new(),
+        |history| history.direct(&ThreadStore::new(home.join("threads")), id, count),
+    )
+}
+
 #[cfg(test)]
 pub(super) fn forget_current(home: &Path, project: &str) {
     CURRENT

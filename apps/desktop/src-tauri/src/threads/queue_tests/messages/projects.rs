@@ -401,3 +401,27 @@ async fn pending_promotion_never_authorizes_a_running_chat_or_steers_a_stronger_
     assert_eq!(worker.hub.trust(), Trust::Full);
     assert_eq!(worker.choice.peek().unwrap().trust, Trust::Ask);
 }
+
+#[tokio::test]
+async fn a_handoff_is_news_while_its_thread_still_works() {
+    let (home, deps, threads) = test_threads().await;
+    let made = project(&deps, "Shop");
+    let from = member(&deps, &made.id, "Settings");
+    let controls = threads.activate(&from).await.unwrap();
+    controls.scheduled.store(true, Ordering::SeqCst);
+    assert!(threads.news(std::slice::from_ref(&from)).is_empty());
+    let row = serde_json::json!({"id": "h1", "from": from, "title": "Dictation", "at": "", "to": null, "brief": "x"});
+    store::change(home.path(), &made.id, |project| {
+        project.handoffs = vec![serde_json::from_value(row).unwrap()];
+        Ok(())
+    })
+    .unwrap();
+    let news = threads.news(&[]).remove(&made.id).unwrap();
+    assert!(store::news::message(&news).contains("hands over h1: Dictation"));
+    let known = store::change(home.path(), &made.id, |project| {
+        store::news::tell(project, &news);
+        Ok(project.clone())
+    })
+    .unwrap();
+    assert!(store::news::unheard(&known, news).is_empty() && threads.news(&[]).is_empty());
+}

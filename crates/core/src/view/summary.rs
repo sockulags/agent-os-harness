@@ -23,6 +23,7 @@ fn said(tool: &str) -> Option<(&'static str, &'static str)> {
         "show_media" | "show_html" => ("showed 1 result", "showed # results"),
         "add_repository" => ("added 1 repository", "added # repositories"),
         "remove_repository" => ("removed 1 repository", "removed # repositories"),
+        "hand_off" => ("handed over work", "handed over work # times"),
         "write_project_memory" => ("saved to memory", "saved to memory # times"),
         "write_project_schedule" => ("saved 1 schedule", "saved # schedules"),
         "remove_project_schedule" => ("removed 1 schedule", "removed # schedules"),

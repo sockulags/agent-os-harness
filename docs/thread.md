@@ -300,6 +300,9 @@ A project is for work that takes many threads or several repositories. Select **
   also add one yourself: open **Repositories** beside the chat and select **+**. A repository from GitHub that is not here
   yet is cloned to `~/.harness/repositories`. The agent can only clone repositories your account can
   write to. Removing one from the list leaves its folder and threads as they are.
+- Mention something new in a thread, and its agent hands it over and goes on with its own work. The
+  chat's agent gives it to a new thread, or to the one that owns such work, with your own words. The
+  thread shows where it went. What a thread only guesses you want waits for your word in the chat.
 - When a thread finishes, stops on a problem or asks you something, the chat's agent hears of it and
   tells you what matters. It never answers a question, a plan or a permission for you. Those wait in
   the thread, in the project's chat, under **Waiting for you** and as a number by the project's name.

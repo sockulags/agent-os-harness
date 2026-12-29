@@ -5,6 +5,10 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+- Mention something new in a project's thread, and its agent hands it over instead of taking it on. The
+  project's agent gives it to a new thread, or to the one that owns such work, with your own words. The
+  thread shows where it went, and you never have to leave it or say it twice.
+
 ## 0.24.0 · 2026-12-29
 
 - Open a project file beside the conversation and edit it there. Click a file name in a reply, press `Ctrl+P` or choose **Open a file** in the thread's menu. What you write is saved in the project's own file, and nothing else in it changes.

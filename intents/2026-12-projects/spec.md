@@ -50,6 +50,8 @@ P8. The chat's agent gets these tools, besides those every thread has:
     | `remove_repository` | Takes a repository off the project. Its folder stays |
     | `write_project_schedule`, `remove_project_schedule` | P30 |
 
+    A thread that is not the chat also gets `hand_off` (P34).
+
     Each works only within its own project. The app refuses a thread or repository from elsewhere,
     whatever id the agent gives.
 P9. The chat's agent does not change code itself. It starts a thread for work and answers simple
@@ -129,8 +131,17 @@ P32. Every agent in a project is told the names of the newest files in the proje
 P33. The chat is a conversation. Its agent answers questions and ideas, and agrees with the user before
     unclear or large work. A follow-up goes to the thread that did the work, also a finished one. A
     thread is only started for new work. Large work is split over several threads that follow one plan (P32).
+P34. A thread that meets work that is not its own hands it over with a title and what the receiver
+    needs, and goes on with its own part. The chat's agent hears of it even while that thread works,
+    and gives it to the thread that owns such work or to a new one. Harness copies the user's latest
+    messages in the first thread word for word, up to five, and only those the user wrote there. They
+    grant no permissions. The first thread shows where the work went until the user writes again.
+    Work that only a thread's guess is behind waits for the user's word in the chat. A handoff counts
+    as news (P11, P13), and at most 20 wait in a project.
 
 ## Decided by us, easy to change
+
+- The chat's agent decides where handed over work goes, and not the first thread (P34). It knows all threads.
 
 - The summary is made by Harness and not by the agent (P28), so it is there at once and is free.
 - The user is away after 30 minutes without a tap or a key in the project's chat (P28).

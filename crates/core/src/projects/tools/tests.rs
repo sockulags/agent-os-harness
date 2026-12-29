@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use super::*;
 
 mod decisions;
+mod handoffs;
 
 #[derive(Default)]
 struct App {
@@ -189,7 +190,7 @@ async fn a_thread_shares_memory_but_cannot_lead() {
         let refused = scene.call(&ours, tool, json!({})).await.unwrap_err();
         assert!(refused.contains("Only the project's chat"));
     }
-    assert_eq!(schemas(false).len(), EVERYONE.len() + 1);
+    assert_eq!(schemas(false).len(), EVERYONE.len() + 2);
     assert!(schemas(false).iter().any(|schema| schema["name"] == VERIFY));
     assert_eq!(schemas(true).len(), EVERYONE.len() + CHAT.len());
     for schema in schemas(true) {

@@ -85,6 +85,10 @@ try {
   await app.kill();
   assert.deepEqual(app.problems, []);
   await work.script([
+    // The words the user writes in one thread come along to the next, so the receiver's rule stands first.
+    { contains: "Handed over from", reply: create("dark.txt", "DARK") + "\nsay The shop has a dark look" },
+    { contains: "hands over h1", reply: tool("start_thread", { repository: "shop", title: "Add a dark look", brief: "Do what the user asks", handoff: "h1" }) + "\nsay A new thread takes the dark look." },
+    { contains: "a dark look for the shop", reply: tool("hand_off", { title: "Dark look", brief: "Stay clear of the codes" }) + "\nsay The codes are as they were." },
     { contains: "Winter codes too", reply: create("winter.txt", "WINTER 10") + "\nsay Winter codes work" },
     { contains: "Winter codes work", reply: "say Winter is done." },
     { contains: NEWS, reply: "say A thread is done." },
@@ -111,6 +115,25 @@ try {
   const assigned = squad.assignments.at(-1).members;
   assert.deepEqual(assigned.map(m => [m.role.task, m.thread]), [["Builder", codes]]);
   console.log("PASS a follow-up goes on in the finished thread with its suggested role");
+
+  await button("Check discount codes", side()).click();
+  await send("The codes are fine. I also want a dark look for the shop");
+  await app.page.getByText("The codes are as they were.").waitFor();
+  await button("Open Add a dark look").click();
+  await app.page.getByText("The shop has a dark look").first().waitFor();
+  await app.page.getByText("> The codes are fine. I also want a dark look for the shop").waitFor();
+  await shot("handed-to");
+  await button("Back to Web shop").click();
+  await app.page.getByText("A new thread takes the dark look.").first().waitFor();
+  await button("Check discount codes · hands over “Dark look”").waitFor();
+  await shot("handed-chat");
+  await button("Check discount codes", side()).click();
+  await button("Open Add a dark look").waitFor();
+  await shot("handed-from");
+  const { projects: [{ handoffs: [handoff] }] } = await call(app.page, "list_projects");
+  const receiver = (await call(app.page, "list_threads")).find(({ meta }) => meta.title === "Add a dark look");
+  assert.deepEqual([handoff.from, handoff.to], [codes, receiver.meta.id]);
+  console.log("PASS a thread hands over work with the user's own words, and shows where it went");
   assert.deepEqual(app.problems, []);
   console.log("PASS a restart keeps the project, and archiving takes and returns all of it");
 } catch (error) {

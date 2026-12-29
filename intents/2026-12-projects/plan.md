@@ -64,6 +64,10 @@ Cover P29 to P31.
 
 Cover P32 and P33.
 
+### U178 Let a thread hand over work
+
+Cover P34.
+
 ## Step 4. Several repositories in one thread
 
 ### U174 One thread, several repositories

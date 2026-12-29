@@ -33,6 +33,7 @@ pub(super) async fn start(
         return Err(format!("Keep the brief within {BRIEF_CHARS} characters."));
     }
     let title = wanted(arguments, "title")?;
+    let handoff = handoffs::waiting(project, arguments, None)?;
     let role = if arguments.get("assignment").is_some() || arguments.get("role").is_some() {
         let assignment = wanted(arguments, "assignment")?;
         let role = wanted(arguments, "role")?;
@@ -59,6 +60,10 @@ pub(super) async fn start(
         ),
         None => brief.to_owned(),
     };
+    let brief = match &handoff {
+        Some(known) => brief + &handoffs::passage(home, known),
+        None => brief,
+    };
     let route = decisions::Route::take(
         home,
         project,
@@ -81,6 +86,11 @@ pub(super) async fn start(
     if let Some((_guard, assignment, role)) = &role {
         super::super::squad::bind(home, &project.id, assignment, &role.id, &id).map_err(|e| {
             format!("Started as {id} but could not save the role. Do not retry. {e}")
+        })?;
+    }
+    if let Some(known) = &handoff {
+        handoffs::arrived(home, &project.id, &known.id, &id).map_err(|e| {
+            format!("Started as {id} but could not save the handoff. Do not retry. {e}")
         })?;
     }
     host.changed();
