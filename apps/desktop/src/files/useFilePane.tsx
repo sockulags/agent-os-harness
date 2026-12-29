@@ -5,7 +5,7 @@ import type { ThreadView } from "@/contracts/ThreadView";
 import type { ProjectApi } from "@/pages/ProjectButton";
 import { FilesContext, type ThreadFiles } from "./context";
 import type { FilePaneProps } from "./FilePane";
-import { inFolder, isText } from "./paths";
+import { inFolder, opens } from "./paths";
 
 // The editor is large, and most threads never open a file.
 const FilePane = lazy(() => import("./FilePane"));
@@ -30,8 +30,8 @@ export function useFilePane({ view, api, agents, field, send, onOpen }: Options)
   const close = useCallback(() => setTarget(undefined), []);
   const names = agents?.filter(({ available }) => available).map((agent) => agent.provider).join(" ") ?? "";
   const context = useMemo<ThreadFiles | null>(() => files && project ? {
-    open: (path, line) => open({ path, line }),
-    editable: (path) => isText(path) ? inFolder(project, path) : null,
+    open: (path, line, shown) => open({ path, line, shown }),
+    editable: (path) => opens(path) ? inFolder(project, path) : null,
     list: () => files.list(thread),
     agents: names.split(" ").filter(Boolean),
   } : null, [files, project, thread, names, open]);

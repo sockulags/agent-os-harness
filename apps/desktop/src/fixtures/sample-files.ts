@@ -1,4 +1,6 @@
 import type { FilesApi } from "../files/buffer";
+import { toBase64 } from "../slides/import/baked";
+import { partnerTalk } from "./sample-pptx";
 
 const DECK = `<!doctype html>
 <html lang="en">
@@ -52,7 +54,7 @@ export const SAMPLE_FILES: Record<string, string> = {
 };
 
 /** Files in memory that behave as those on disk. `write` changes one as an agent does. */
-export function sampleFiles(changed: (id: string) => void = () => undefined, contents: Record<string, string> = { ...SAMPLE_FILES }) {
+export function sampleFiles(changed: (id: string) => void = () => undefined, contents: Record<string, string> = { ...SAMPLE_FILES, "docs/partner-talk.pptx": toBase64(partnerTalk()) }) {
   // The contents are their own stamp: equal text is the same file.
   const read = async (_id: string, path: string) => {
     const text = contents[path];
@@ -70,11 +72,16 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
     read,
     picture: async (_id, path) => {
       const data = added.get(path);
-      return data ? `data:${data.type};base64,${btoa(Array.from(new Uint8Array(await data.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(""))}` : "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+      return data ? `data:${data.type || `image/${path.endsWith("svg") ? "svg+xml" : "png"}`};base64,${btoa(Array.from(new Uint8Array(await data.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(""))}` : "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
     },
     put: async (_id, path, data) => { const name = free(path); contents[name] = ""; added.set(name, data); return name; },
     play: async (_id, path) => `/media?path=${encodeURIComponent(path)}`,
-    add: async (_id, path, data) => { contents[path] = data; return path; },
+    presentation: async (id, path) => (await read(id, path)).text,
+    createSlides: async (_id, path, text) => {
+      if (contents[path] !== undefined) throw new Error(`There is already a file named ${path}.`);
+      contents[path] = text;
+      return path;
+    },
     styles: async () => {
       const style = (path: string) => contents[path] === undefined ? null : { path, text: contents[path], stamp: contents[path] };
       return { project: style(STYLE), everywhere: style(SHARED_STYLE) };

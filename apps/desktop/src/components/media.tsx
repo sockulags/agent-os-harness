@@ -129,7 +129,7 @@ export function FileRow({ file, plain }: { file: MediaFile; plain?: boolean }) {
       <button
         type="button"
         title={plain ? `${file.path} · ${size(file.bytes)}` : file.path}
-        onClick={() => editable ? files!.open(editable) : visual(file)
+        onClick={() => editable ? files!.open(editable, undefined, file.path) : visual(file)
           ? openViewer(baseName(file.path), { type: "gallery", files: [file], start: 0, total: 1 }, () => setViewing(true))
           : kind
           ? openViewer(baseName(file.path), { type: "file", path: file.path }, () => setViewing(true))

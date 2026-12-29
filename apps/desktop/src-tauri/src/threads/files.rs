@@ -51,44 +51,45 @@ pub async fn thread_picture(
     off_thread(move || thread_files::picture(&store, &id, &path)).await
 }
 
-/// Adds a new file and lets the user open it from the window.
-async fn add(
-    threads: &Shared<'_>,
-    allowed: &crate::media::Allowed,
-    id: String,
-    path: String,
-    bytes: Vec<u8>,
-) -> Result<String, String> {
-    let store = threads.deps().store();
-    let (folder, added) = off_thread(move || {
-        let added = thread_files::add_media(&store, &id, &path, &bytes)?;
-        let meta = store.meta(&id).map_err(|error| error.to_string())?;
-        Ok((meta.project, added))
-    })
-    .await?;
+/// Adds a new file. Answers with the thread's folder and the path the file got in it.
+fn add(
+    store: &harness_core::ledger::ThreadStore,
+    id: &str,
+    path: &str,
+    bytes: &[u8],
+) -> Result<(Option<String>, String), String> {
+    let added = thread_files::add_media(store, id, path, bytes)?;
+    let meta = store.meta(id).map_err(|error| error.to_string())?;
+    Ok((meta.project, added))
+}
+
+/// Lets the user open what was added from the window.
+fn opened(allowed: &Allowed, (folder, added): (Option<String>, String)) -> String {
     if let Some(folder) = folder {
         allowed.grant(std::path::Path::new(&folder).join(&added));
     }
-    Ok(added)
+    added
 }
 
-/// `data` is base64. Answers with the path the file got.
 #[tauri::command]
-pub async fn add_thread_media(
+pub async fn thread_presentation(
     threads: Shared<'_>,
-    allowed: State<'_, crate::media::Allowed>,
     id: String,
     path: String,
-    data: String,
 ) -> Result<String, String> {
-    use base64::Engine;
-    let bytes = off_thread(move || {
-        base64::engine::general_purpose::STANDARD
-            .decode(data)
-            .map_err(|error| error.to_string())
-    })
-    .await?;
-    add(&threads, &allowed, id, path, bytes).await
+    let store = threads.deps().store();
+    off_thread(move || thread_files::presentation(&store, &id, &path)).await
+}
+
+#[tauri::command]
+pub async fn create_thread_slides(
+    threads: Shared<'_>,
+    id: String,
+    path: String,
+    text: String,
+) -> Result<String, String> {
+    let store = threads.deps().store();
+    off_thread(move || thread_files::create_slides(&store, &id, &path, &text)).await
 }
 
 /// Saves the slides that the window has laid out for print. Answers with the path the file got.
@@ -96,7 +97,7 @@ pub async fn add_thread_media(
 pub async fn save_slides_pdf(
     window: tauri::WebviewWindow,
     threads: Shared<'_>,
-    allowed: State<'_, crate::media::Allowed>,
+    allowed: State<'_, Allowed>,
     id: String,
     path: String,
 ) -> Result<String, String> {
@@ -109,15 +110,19 @@ pub async fn save_slides_pdf(
     })
     .await;
     printed?;
-    add(&threads, &allowed, id, path, bytes?).await
+    let bytes = bytes?;
+    let store = threads.deps().store();
+    let added = off_thread(move || add(&store, &id, &path, &bytes)).await?;
+    Ok(opened(&allowed, added))
 }
 
-/// The same for a file as it is: the body is the file, and the `name` header says
-/// `thread/path`, each URI-encoded.
+/// The body is the file, and the `name` header says `thread/path`, each URI-encoded. Answers
+/// with the path the file got.
 #[tauri::command(async)]
 pub fn add_thread_file(
     request: tauri::ipc::Request<'_>,
     threads: Shared<'_>,
+    allowed: State<'_, Allowed>,
 ) -> Result<String, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("The file came without its bytes.".into());
@@ -127,7 +132,8 @@ pub fn add_thread_file(
         Some((percent_decode(id)?, percent_decode(path)?))
     });
     let (id, path) = place.ok_or("The file came without its name.")?;
-    thread_files::add_media(&threads.deps().store(), &id, &path, bytes)
+    let added = add(&threads.deps().store(), &id, &path, bytes)?;
+    Ok(opened(&allowed, added))
 }
 
 /// Lets the page play one film or sound from the thread's folder, and says where it lies.

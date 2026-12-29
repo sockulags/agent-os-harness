@@ -401,8 +401,8 @@ export const createApi = (
   files: {
     list: (id) => call("thread_files", { id }),
     read: (id, path) => call("read_thread_file", { id, path }),
-    picture: (id, path) => call("thread_picture", { id, path }), add: (id, path, data) => call("add_thread_media", { id, path, data }), put, play: async (id, path) => source(await call<string>("thread_media", { id, path }), "media"),
-    pdf: inTauri() ? (id, path) => call("save_slides_pdf", { id, path }) : undefined, save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }), ...styleCalls(call),
+    picture: (id, path) => call("thread_picture", { id, path }), put, play: async (id, path) => source(await call<string>("thread_media", { id, path }), "media"), pdf: inTauri() ? (id, path) => call("save_slides_pdf", { id, path }) : undefined,
+    presentation: (id, path) => call("thread_presentation", { id, path }), createSlides: (id, path, text) => call("create_thread_slides", { id, path, text }), save: (id, path, text, stamp) => call("save_thread_file", { id, path, text, stamp }), ...styleCalls(call),
   },
   filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),
   keepSeen: (id, base, path, stamp) => call<void>("keep_seen", { id, base, path, stamp }),

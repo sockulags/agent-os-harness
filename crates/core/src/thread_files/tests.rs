@@ -182,3 +182,35 @@ fn new_media_never_writes_over_a_file_or_leaves_the_folder() {
         assert!(!folder.temp.path().join("out.png").exists());
     }
 }
+
+#[test]
+fn a_powerpoint_file_is_read_whole_and_nothing_else_is() {
+    let folder = folder();
+    fs::write(folder.root.join("talk.PPTX"), [1, 2, 3]).unwrap();
+    fs::write(folder.temp.path().join("outside.pptx"), [1]).unwrap();
+    let read = |path| presentation(&folder.store, &folder.id, path);
+    assert_eq!(read("talk.PPTX").unwrap(), "AQID");
+    assert!(read("docs/plan.md").is_err());
+    assert!(read("../outside.pptx").is_err());
+}
+
+#[test]
+fn new_slides_never_write_over_a_file_or_leave_the_folder() {
+    let folder = folder();
+    let create = |path, text| create_slides(&folder.store, &folder.id, path, text);
+    let path = "docs/new/talk.slides.html";
+    assert_eq!(create(path, "one").unwrap(), path);
+    assert!(create(path, "two").is_err());
+    assert_eq!(folder.read(path).unwrap().text, "one");
+    for path in [
+        "../talk.slides.html",
+        "/talk.slides.html",
+        ".git/talk.slides.html",
+        "docs/talk.html",
+        "C:talk.slides.html",
+    ] {
+        assert!(create(path, "").is_err(), "{path}");
+    }
+    let long = "a".repeat(MAX_BYTES as usize + 1);
+    assert!(create("long.slides.html", &long).is_err());
+}

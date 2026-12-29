@@ -14,14 +14,16 @@ export interface FilesApi {
   read(id: string, path: string): Promise<ThreadFile>;
   /** A picture in the folder, as an address that holds the picture itself. */
   picture(id: string, path: string): Promise<string>;
-  /** Puts a new file, given as base64, in the folder and answers with the path it got. */
-  add(id: string, path: string, data: string): Promise<string>;
-  /** The same for a file of any size. */
+  /** Puts a new file in the folder and answers with the path it got. */
   put(id: string, path: string, data: Blob): Promise<string>;
   /** The address of a film or sound in the folder, which is read in parts as it plays. */
   play(id: string, path: string): Promise<string>;
   /** Puts the slides that are laid out for print in the folder as a PDF, where the app can. */
   pdf?(id: string, path: string): Promise<string>;
+  /** A PowerPoint file in the folder, as base64. */
+  presentation(id: string, path: string): Promise<string>;
+  /** Puts a new slides file in the folder. Fails when one with that name is there. */
+  createSlides(id: string, path: string, text: string): Promise<string>;
   save(id: string, path: string, text: string, stamp: string): Promise<FileSave>;
   /** The decks that new slides take their look from. */
   styles(id: string): Promise<SlideStyles>;
