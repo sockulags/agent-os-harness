@@ -1,26 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import type { FilesApi } from "@/files/buffer";
+import type { FilePaneProps } from "@/files/FilePane";
 import { message } from "@/lib/utils";
 import { WIDTH, type Slide } from "./deck";
 import { around, freePlace, type Box } from "./geometry";
 import { beside } from "./media";
 import { boxOf, marginsOf, taken } from "./move";
 import { addressOf, fitting, markup, mediaFolder, ready } from "./pictures";
-import { appended, withAttribute, withStyle } from "./source";
+import { appended, shape, withAttribute, withStyle } from "./source";
 import type { FrameHandle } from "./SlideFrame";
 
-interface Options {
+interface Options extends Pick<FilePaneProps, "onThreadChanged"> {
   api: FilesApi;
   thread: string;
   path: string;
   frame: RefObject<FrameHandle | null>;
   /** Changes the slide as it is by then: files take a while to come. */
-  change(index: number, seen: Slide, make: (slide: Slide) => { source: string; mark: number }): void;
+  change(seen: Slide, make: (slide: Slide) => { source: string; mark: number }): void;
 }
 
+const QUIET = 1000;
+
 /** Pictures, film and sound: how a slide reads them, and how the user puts them there. */
-export function useMedia({ api, thread, path, frame, change }: Options) {
+export function useMedia({ api, thread, path, frame, onThreadChanged, change }: Options) {
   const known = useRef(new Map<string, Promise<string>>());
   const load = useMemo(() => {
     const from = (read: "picture" | "play") => (name: string) => {
@@ -35,6 +38,33 @@ export function useMedia({ api, thread, path, frame, change }: Options) {
     };
     return { picture: from("picture"), media: from("play") };
   }, [api, thread, path]);
+
+  // The agent may draw a picture anew under the same name.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const renew = async () => {
+      const old = [...known.current];
+      known.current.clear();
+      const images = [...frame.current?.drawn()?.node.querySelectorAll("img") ?? []];
+      for (const [inside, loading] of old) {
+        const before = await loading.catch(() => null);
+        const shown = before === null ? [] : images.filter((image) => image.getAttribute("src") === before);
+        if (!shown.length || known.current.has(inside)) continue;
+        const fresh = api.picture(thread, inside);
+        known.current.set(inside, fresh);
+        await fresh.then((address) => { if (address !== before) for (const image of shown) image.src = address; }, () => known.current.delete(inside));
+      }
+    };
+    // While the agent is at work, one thing follows another. The pictures wait until it is quiet.
+    const later = () => { clearTimeout(timer); timer = setTimeout(() => void renew(), QUIET); };
+    const stop = onThreadChanged?.((id) => { if (id === thread) later(); });
+    window.addEventListener("focus", later);
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+      window.removeEventListener("focus", later);
+    };
+  }, [api, thread, frame, onThreadChanged]);
 
   const [adding, setAdding] = useState(0);
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -52,7 +82,7 @@ export function useMedia({ api, thread, path, frame, change }: Options) {
     return { ...item, address: addressOf(path, put) };
   };
 
-  const add = (index: number, files: File[], at?: { x: number; y: number }) => {
+  const add = (files: File[], at?: { x: number; y: number }) => {
     const drawn = frame.current?.drawn();
     if (!drawn || !files.length) return;
     // Where there is room is decided while the slide is seen.
@@ -71,7 +101,7 @@ export function useMedia({ api, thread, path, frame, change }: Options) {
           parts.push(markup(kind, address, box));
         } catch (reason) { failed ??= reason; }
       }
-      if (parts.length) latest.current(index, drawn.slide, (slide) => {
+      if (parts.length) latest.current(drawn.slide, (slide) => {
         const source = parts.reduce((source, part) => appended({ ...slide, source, places: grown(slide, source) }, part), slide.source);
         // In a browser alone, the slides stand under each other, and this one must hold what is placed on it.
         return { source: loose ? withStyle(source, slide.places[0]!, { position: "relative" }) : source, mark: slide.places.length + parts.length - 1 };
@@ -81,7 +111,7 @@ export function useMedia({ api, thread, path, frame, change }: Options) {
   };
 
   /** Another file in the same place and size. */
-  const replace = (index: number, place: number, file: File) => {
+  const replace = (place: number, file: File) => {
     const drawn = frame.current?.drawn();
     const node = frame.current?.at(place);
     if (!drawn || !node) return;
@@ -90,19 +120,31 @@ export function useMedia({ api, thread, path, frame, change }: Options) {
       const item = await keep(file);
       const kind = node.tagName === "IMG" ? "picture" : node.tagName === "VIDEO" ? "video" : "sound";
       if (item.kind !== kind) throw new Error(`Choose a ${kind} to put here.`);
-      latest.current(index, drawn.slide, (slide) => {
-        const at = slide.places[place];
-        if (!at) return { source: slide.source, mark: 0 };
+      latest.current(drawn.slide, (slide) => {
+        const mark = placeNow(drawn.slide, place, slide);
+        const at = slide.places[mark];
+        if (!at) throw new Error("What you chose to replace is no longer on the slide.");
         const same = kind === "sound" || Math.abs(item.width / item.height / (width / height) - 1) < 0.01;
         // From the end of the element to its start, so that each place still holds.
         let source = withStyle(slide.source, at, { width: `${Math.round(width)}px`, height: `${Math.round(height)}px`, ...same ? {} : { "object-fit": fitting(item.name) } });
         source = withAttribute(source, tagged(source, at), "src", item.address);
         if (kind === "picture") source = withAttribute(source, tagged(source, at), "alt", "");
-        return { source, mark: place };
+        return { source, mark };
       });
     });
   };
-  return { ...load, add, replace, adding: adding > 0, trouble, calm: () => setTrouble(null) };
+  return { ...load, add, replace, adding: adding > 0, trouble, tell: setTrouble, calm: () => setTrouble(null) };
+}
+
+/** The number that an element has now, or -1 when it is no longer there. */
+function placeNow(old: Slide, place: number, now: Slide) {
+  const read = (slide: Slide, at: number) => { const { from, to } = slide.places[at]!; return slide.source.slice(from, to); };
+  const element = read(old, place);
+  if (now.places[place] && read(now, place) === element) return place;
+  const same = now.places.flatMap((_, at) => read(now, at) === element ? [at] : []);
+  if (same.length) return same.sort((a, b) => Math.abs(a - place) - Math.abs(b - place))[0]!;
+  // It may have been moved or given another size.
+  return shape(old) === shape(now) ? place : -1;
 }
 
 /** The slide's own place after things were put last in it. */

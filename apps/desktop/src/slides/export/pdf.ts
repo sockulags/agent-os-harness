@@ -48,6 +48,8 @@ export async function printDialog(name: string) {
   try {
     await new Promise<void>((resolve) => {
       window.addEventListener("afterprint", () => resolve(), { once: true });
+      // Not every phone says when its window is gone, but then the page can be touched again.
+      window.addEventListener("pointerdown", () => resolve(), { once: true });
       window.print();
     });
   } finally {

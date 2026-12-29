@@ -282,3 +282,58 @@ it("asks the agent to move slides that have a design of their own", async () => 
   await waitFor(() => expect(send).toHaveBeenCalled());
   expect(send.mock.calls[0]![0]).toContain("styles/almanac.html in the slides skill");
 });
+
+it("keeps two edits apart that end when the panel closes", async () => {
+  const { files, page, slide, unmount } = await setup();
+  const title = page(1).querySelector("h1")!;
+  const before = files.contents[PATH]!;
+  fireEvent.change(within(slide(1)).getByRole("textbox", { name: "Notes" }), { target: { value: "Say hello to everyone" } });
+  fireEvent.doubleClick(title);
+  title.firstChild!.nodeValue = "X";
+  unmount();
+  await waitFor(() => expect(files.contents[PATH]).toContain("Say hello to everyone"));
+  expect(files.contents[PATH]).toContain("<h1>X</h1>");
+  expect(files.contents[PATH]!.slice(files.contents[PATH]!.indexOf("</section>"))).toBe(before.slice(before.indexOf("</section>")));
+});
+
+it("does not put words on another slide when the agent removes the one they were for", async () => {
+  const { files, page } = await setup();
+  const title = page(1).querySelector("h1")!;
+  fireEvent.doubleClick(title);
+  title.firstChild!.nodeValue = "My own words";
+  const now = files.contents[PATH]!;
+  const without = now.slice(0, now.indexOf("<section>")) + now.slice(now.indexOf("</section>") + "</section>".length);
+  await act(async () => { files.write("t", PATH, without); });
+  await screen.findByText("1 of 2");
+  fireEvent.keyDown(title, { key: "Enter" });
+  expect(await screen.findByText(/You wrote: “My own words”/)).toBeTruthy();
+  expect(files.contents[PATH]).toBe(without);
+});
+
+it("replaces the sound that was chosen, also when something before it goes", async () => {
+  const line = "  <p>Old line</p>\n";
+  const { files, page, slide } = await setup({ [PATH]: `<body>\n<section>\n  <h1>Title</h1>\n${line}  <audio src="a.mp3" controls></audio>\n  <p>Keep me</p>\n</section>\n</body>\n` });
+  let come!: (path: string) => void;
+  files.put = () => new Promise((resolve) => { come = resolve; });
+  fireEvent.click(page(1).querySelector("[data-squad-sound]")!);
+  fireEvent.click(within(slide(1)).getByRole("button", { name: "Replace" }));
+  fireEvent.change(slide(1).querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "new.mp3", { type: "audio/mpeg" })] } });
+  await waitFor(() => expect(come).toBeTruthy());
+  await agentWrites(files, line, "");
+  await waitFor(() => expect(page(1).body.textContent).not.toContain("Old line"));
+  await act(async () => { come("docs/launch-media/new.mp3"); });
+  await waitFor(() => expect(files.contents[PATH]).toMatch(/<audio [^>]*src="launch-media\/new.mp3"/));
+  expect(files.contents[PATH]).toContain("<p>Keep me</p>");
+});
+
+it("shows a picture anew when the agent drew it again under the same name", async () => {
+  const { files, page } = await setup();
+  let drawn = "data:image/png;base64,AAAA";
+  files.picture = async () => drawn;
+  await agentWrites(files, "</h1>", '</h1><img src="shop.png">');
+  const shown = () => page(1).querySelector("img")?.getAttribute("src");
+  await waitFor(() => expect(shown()).toBe(drawn));
+  drawn = "data:image/png;base64,BBBB";
+  fireEvent.focus(window);
+  await waitFor(() => expect(shown()).toBe(drawn), { timeout: 4000 });
+});

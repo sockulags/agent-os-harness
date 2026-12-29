@@ -117,6 +117,12 @@ pub async fn open_audience(window: WebviewWindow) -> Result<bool, String> {
         return Ok(false);
     }
     let app = window.app_handle();
+    // The window's own thread answers this, and it may be waiting for the lock below.
+    let before = Before {
+        position: window.outer_position().map_err(text)?,
+        maximized: window.is_maximized().unwrap_or(false),
+        moved: false,
+    };
     let run = {
         let state = window.state::<Audience>();
         let mut show = state.show();
@@ -125,11 +131,7 @@ pub async fn open_audience(window: WebviewWindow) -> Result<bool, String> {
         }
         *show = Show {
             run: show.run + 1,
-            before: Some(Before {
-                position: window.outer_position().map_err(text)?,
-                maximized: window.is_maximized().unwrap_or(false),
-                moved: false,
-            }),
+            before: Some(before),
             ..Show::default()
         };
         show.run

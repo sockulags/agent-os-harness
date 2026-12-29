@@ -4,9 +4,14 @@ import type { Body, Box, Cell, Color, Entrance, Fill, Item, Line, Paragraph, Pic
 /** Writes what was measured as DrawingML. The order of the elements is the schema's, which PowerPoint insists on. */
 export const xml = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
-export const emu = (px: number) => Math.round(px * 9525);
+/** PowerPoint repairs a file with a number it cannot read, so none is ever written. */
+const whole = (value: number) => {
+  if (!Number.isFinite(value)) throw new Error("A size on the slide could not be read.");
+  return Math.round(value);
+};
+export const emu = (px: number) => whole(px * 9525);
 const points = (px: number) => Math.round(px * 75);
-const share = (part: number) => Math.round(part * 100_000);
+const share = (part: number) => whole(part * 100_000);
 const between = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
 export function colorXml({ r, g, b, a }: Color) {

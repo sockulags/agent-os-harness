@@ -6,6 +6,7 @@ const MAX_PARTS = 20_000;
 const MAX_XML = 24 * 1024 * 1024;
 const MAX_ALL_XML = 160 * 1024 * 1024;
 const MAX_MEDIA = 100 * 1024 * 1024;
+const MAX_ALL_MEDIA = 400 * 1024 * 1024;
 const DAMAGED = "This PowerPoint file cannot be read. It may be damaged or protected with a password.";
 
 export interface Part { path: string; root: Element; rels: Map<string, Rel> }
@@ -25,6 +26,7 @@ export interface Theme {
 /** The parts of a file someone else made. Only what is asked for is unpacked, and never without end. */
 export class Pack {
   private read = 0;
+  private kept = 0;
   private parts = new Map<string, Part | null>();
   private themes = new Map<string, Theme>();
   readonly names = new Map<string, string>();
@@ -39,6 +41,17 @@ export class Pack {
       } });
     } catch {
       throw new Error(DAMAGED);
+    }
+  }
+
+  /** Pictures, film and sound, which are kept until all slides are made. Null when there is no room for more. */
+  media(path: string): Uint8Array<ArrayBuffer> | null {
+    try {
+      const bytes = this.bytes(path, Math.min(MAX_MEDIA, MAX_ALL_MEDIA - this.kept));
+      this.kept += bytes?.length ?? 0;
+      return bytes;
+    } catch {
+      return null;
     }
   }
 

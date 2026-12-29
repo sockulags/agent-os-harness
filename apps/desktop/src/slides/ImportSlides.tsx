@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 
 import { MediaContext } from "@/components/media";
 import { ErrorText } from "@/components/page";
@@ -28,12 +28,15 @@ export default function ImportSlides({ thread, path, shown, api, done }: Props) 
     look(thread, path, api).then((next) => { if (here) setFound(next); }, (reason: unknown) => { if (here) setState({ error: message(reason) }); });
     return () => { here = false; };
   }, [thread, path, api]);
+  const here = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const make = async () => {
     if (!found) return;
     setState({ doing: "Reading the file" });
     try {
       const made = await bring(thread, found.path, api, (doing) => setState({ doing }));
-      done(made.path, made.missed);
+      // Someone who went on to something else is not taken away from it.
+      if (here.current) done(made.path, made.missed);
     } catch (reason) {
       setState({ error: message(reason) });
     }

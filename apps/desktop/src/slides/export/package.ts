@@ -60,7 +60,7 @@ function mainFont(slides: SlideModel[]) {
 
 function bytesOf(address: string): { kind: string; bytes: Uint8Array<ArrayBuffer> } {
   const [, kind = "png", rest = "", data = ""] = /^data:image\/([a-z+]+)([^,]*),(.*)$/is.exec(address) ?? [];
-  const text = /;base64/i.test(rest) ? atob(data) : null;
+  const text = /;base64/i.test(rest) ? atob(decodeURIComponent(data)) : null;
   const ending = kind.toLowerCase().replace("svg+xml", "svg").replace("jpg", "jpeg");
   return { kind: ending, bytes: text === null ? new TextEncoder().encode(decodeURIComponent(data)) : Uint8Array.from(text, (char) => char.charCodeAt(0)) };
 }

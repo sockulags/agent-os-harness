@@ -20,9 +20,11 @@ pub(crate) fn named(home: &Path, path: &str) -> Option<PathBuf> {
     (Path::new(path) == file && file.is_file()).then_some(file)
 }
 
+/// A project may come from someone else, so a link in it to a file elsewhere is no style.
 fn read(folder: &Path, name: String) -> Result<Option<ThreadFile>, String> {
     let file = folder.join(FILE);
-    file.is_file()
+    let inside = matches!((file.canonicalize(), folder.canonicalize()), (Ok(file), Ok(folder)) if file.starts_with(&folder));
+    (inside && file.is_file())
         .then(|| thread_files::open(&file, name))
         .transpose()
 }
@@ -102,6 +104,27 @@ fn without_data(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_out_of_the_project_is_not_read_as_a_style() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("shop");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(dir.path().join("private.txt"), "secret").unwrap();
+        std::os::unix::fs::symlink(dir.path().join("private.txt"), root.join(FILE)).unwrap();
+        assert!(read(&root, FILE.into()).unwrap().is_none());
+        assert!(
+            !for_agent(&dir.path().join("home"), Some(&root))
+                .unwrap()
+                .contains("secret")
+        );
+        assert_eq!(set(&root, Some("mine")).unwrap(), None);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("private.txt")).unwrap(),
+            "secret"
+        );
+    }
 
     #[test]
     fn the_projects_style_goes_before_the_one_for_all_and_can_be_taken_away() {

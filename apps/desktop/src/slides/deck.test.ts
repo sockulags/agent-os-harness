@@ -1,8 +1,9 @@
 import { Text } from "@codemirror/state";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { SAMPLE_FILES } from "../fixtures/sample-files";
-import { drawSlide, PLACE, readDeck, rewritten, slideBefore, slideEdit, touches, wholeLines, writable } from "./deck";
+import { drawSlide, PLACE, readDeck, rewritten, slideBefore, touches, wholeLines, writable } from "./deck";
+import { slideEdit, slideNow, wordsIn } from "./follow";
 
 const DECK = SAMPLE_FILES["docs/launch.slides.html"]!;
 const picture = async () => "data:image/gif;base64,AA==";
@@ -65,9 +66,9 @@ it("joins what the user wrote with what the agent changed meanwhile", () => {
   const drawn = readDeck(DECK).slides[1]!;
   const mine = drawn.source.replace("Norway goes first", "Norway first");
   const now = DECK.replace("Plan for January", "The plan").replace("19 January", "26 January");
-  const result = apply(now, slideEdit(readDeck(now).slides, 1, drawn, mine));
+  const result = apply(now, slideEdit(readDeck(now).slides, drawn, mine)!);
   expect(result).toBe(now.replace("Norway goes first", "Norway first"));
-  expect(slideEdit(readDeck(now).slides, 1, drawn, drawn.source)).toBeNull();
+  expect(slideEdit(readDeck(now).slides, drawn, drawn.source)).toEqual([]);
 });
 
 it("finds what a changed slide was before", () => {
@@ -90,4 +91,35 @@ it("takes the line with the slide, unless something else stands on it", () => {
   expect(source.slice(0, from) + source.slice(to)).toBe("a\nb");
   const tight = "<section>x</section><section>y</section>";
   expect(wholeLines(tight, readDeck(tight).slides[0]!)).toMatchObject({ from: 0, to: 20 });
+});
+
+describe("a change to a slide that is not where it was", () => {
+  const [plan, costs, team] = ["<section><h1>Our plan</h1></section>", "<section><h2>Costs this year</h2><p>Rent</p></section>", "<section><h2>Team</h2></section>"];
+  const deck = (...slides: string[]) => slides.join("\n");
+  const old = readDeck(deck(plan!, costs!, team!)).slides;
+  const at = (...slides: string[]) => slideNow(readDeck(deck(...slides)).slides, old[1]!);
+
+  it("is found when others come, go, move or change with it", () => {
+    expect(at("<section>new</section>", plan!, costs!, team!)).toBe(2);
+    expect(at(costs!, team!)).toBe(0);
+    expect(at(team!, plan!, costs!)).toBe(2);
+    expect(at(plan!, "<section>all other words</section>", team!)).toBe(1);
+    expect(at(plan!, "<section>new</section>", "<section><h2>Costs this year</h2><p>Staff</p></section>", team!)).toBe(2);
+  });
+
+  it("goes nowhere when its slide was removed, and keeps the words", () => {
+    expect(at(plan!, team!)).toBe(-1);
+    const mine = costs!.replace("Rent", "Rent and power");
+    expect(slideEdit(readDeck(deck(plan!, team!)).slides, old[1]!, mine)).toBeNull();
+    expect(wordsIn(old[1]!, mine)).toBe("Rent and power");
+  });
+
+  it("never breaks a tag where two wrote in the same words", () => {
+    for (const theirs of ["<section><h2>C</h2></section>", "<section><p>Something else</p></section>", "<section></section>"]) {
+      const now = deck(plan!, theirs, team!);
+      const changes = slideEdit(readDeck(now).slides, old[1]!, costs!.replace("Costs this year", "New costs"));
+      if (changes) expect(readDeck(apply(now, changes)).slides).toHaveLength(3);
+      if (changes) expect(apply(now, changes)).not.toMatch(/<\/h2[^>]/);
+    }
+  });
 });

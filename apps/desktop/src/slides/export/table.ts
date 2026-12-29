@@ -50,6 +50,8 @@ export async function tableOf(table: HTMLTableElement, texts: Texts, fonts: Font
   });
   if (starts.some((start) => start === null)) return null;
   const edges = [...starts as number[], area.x + area.w];
+  // Columns from right to left would come out in the wrong order.
+  if (edges.some((edge, index) => index > 0 && edge < edges[index - 1]!)) return null;
   const tops = [...rows.map((row) => rectOf(row).y), last.y + last.h];
 
   const lines = new Map<string, Line>();

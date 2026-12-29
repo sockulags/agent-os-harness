@@ -114,8 +114,10 @@ export function gradientOf(text: string, { w, h }: Pick<Rect, "w" | "h">): Fill 
   if (named && /closest|farthest-side|\d(px|%)/.test(first.replace(/at .*/, ""))) return null;
   const [, x = "50%", y = "50%"] = /at (\S+) (\S+)/.exec(first) ?? [];
   const part = (value: string, size: number) => value.endsWith("%") ? parseFloat(value) / 100 : parseFloat(value) / size;
+  if (/calc\(/.test(first) || /at \S+ \S+ \S/.test(first)) return null;
+  const [left, top] = [part(x, w), part(y, h)];
   const stops = stopsOf(args.slice(named ? 1 : 0), Math.hypot(w, h) / 2);
-  return stops && { kind: "radial", x: part(x, w), y: part(y, h), stops };
+  return stops && Number.isFinite(left) && Number.isFinite(top) ? { kind: "radial", x: left, y: top, stops } : null;
 }
 
 export function shadowOf(text: string): Shadow | null {

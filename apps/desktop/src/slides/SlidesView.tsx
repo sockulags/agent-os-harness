@@ -14,7 +14,8 @@ import type { FilePaneProps } from "@/files/FilePane";
 import { reference, type About } from "@/files/message";
 import { useSession } from "@/files/session";
 import { staleCharts } from "./chart-source";
-import { readDeck, slideBefore, slideEdit, touches, wholeLines, type Slide } from "./deck";
+import { readDeck, slideBefore, touches, wholeLines, type Slide } from "./deck";
+import { slideEdit, slideNow, wordsIn } from "./follow";
 import { Marked, type Edit, type MarkedHandle } from "./Marked";
 import { placeSigns } from "./media";
 import { ACCEPTED } from "./pictures";
@@ -66,7 +67,7 @@ export default function SlidesView(props: Props) {
   const stay = () => scroller.current?.focus({ preventScroll: true });
   const settle = (keep: boolean, chunks: typeof blocks) => { session.settle(keep, chunks); stay(); };
   const frame = useRef<FrameHandle>(null);
-  const media = useMedia({ api, thread, path: buffer.path, frame, change: (...late) => arrive(...late) });
+  const media = useMedia({ api, thread, path: buffer.path, frame, onThreadChanged: props.onThreadChanged, change: (...late) => arrive(...late) });
   const { picture } = media;
   const go = (to: number) => {
     media.calm();
@@ -82,21 +83,28 @@ export default function SlidesView(props: Props) {
     if (stale.length) buffer.dispatch({ changes: stale, userEvent: "input", annotations: Transaction.addToHistory.of(false) });
   };
   const marked = useRef<MarkedHandle>(null);
+  // Two edits can come before the slides are drawn again, and each must build on the file as it is.
+  const now = () => buffer.state.doc === doc ? slides : readDeck(buffer.state.doc.toString()).slides;
   const edit = (index: number, drawn: Slide, source: string, how: Parameters<Edit>[2] = {}) => {
-    const changes = slideEdit(slides, index, drawn, source);
+    const changes = slideEdit(now(), drawn, source);
     media.calm();
-    if (changes?.length) write(changes, how.small);
+    if (!changes) {
+      const words = wordsIn(drawn, source);
+      return media.tell(`This slide was removed or rewritten meanwhile, so your change was not saved.${words && ` You wrote: “${words}”`}`);
+    }
+    if (changes.length) write(changes, how.small);
     if (how.mark === undefined) return;
     const next = how.mark === null ? undefined : readDeck(source).slides[0];
     setPicked(next ? { slide: index, place: how.mark!, shape: shape(next) } : null);
   };
   /** A file takes a while to come, and goes on the slide as that is by then. */
-  const arrive: Parameters<typeof useMedia>[0]["change"] = (index, seen, make) => {
-    const at = slides.findIndex(({ source }) => source === seen.source);
-    const slide = slides[at < 0 ? index : at];
-    if (!slide) return;
+  const arrive: Parameters<typeof useMedia>[0]["change"] = (seen, make) => {
+    const slides = now();
+    const at = slideNow(slides, seen);
+    const slide = slides[at];
+    if (!slide) throw new Error("The slide was removed meanwhile, so the file was not put on it.");
     const { source, mark } = make(slide);
-    edit(at < 0 ? index : at, slide, source, at < 0 || at === shown ? { mark } : {});
+    edit(at, slide, source, at === shown ? { mark } : {});
   };
   const style = useStyles({ ...props, source: doc, slides: slides.length, at: shown, go, picture, write });
 
@@ -174,13 +182,13 @@ export default function SlidesView(props: Props) {
         const files = [...event.clipboardData.files];
         if (!canWrite || !files.length || event.target instanceof HTMLTextAreaElement) return;
         event.preventDefault();
-        media.add(shown, files);
+        media.add(files);
       }}
       onDragOver={(event) => { if (canWrite && event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => {
         if (!canWrite || !event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
-        media.add(shown, [...event.dataTransfer.files]);
+        media.add([...event.dataTransfer.files]);
       }}
       onClick={(event) => { if (event.target === event.currentTarget) setPicked(null); }}>
       {style.notice}
@@ -212,8 +220,8 @@ export default function SlidesView(props: Props) {
               picked={here} pick={(next) => { setPicked(next === null ? null : { place: next, slide: index, shape: shape(slide) }); }}
               edit={canWrite ? (drawn, source, how) => edit(index, drawn, source, how) : undefined}
               frame={frame} marked={marked} stay={stay} adding={media.adding}
-              add={canWrite ? (files, at) => media.add(index, files, at) : undefined}
-              replace={(place, file) => media.replace(index, place, file)}
+              add={canWrite ? (files, at) => media.add(files, at) : undefined}
+              replace={(place, file) => media.replace(place, file)}
               onKey={onKey}
               comment={() => { if (at) begin(at.from, at.to); setPicked(null); }}
               attach={() => { if (at) attach(`${reference(buffer.path, doc, at)} (slide ${index + 1})`); setPicked(null); }}

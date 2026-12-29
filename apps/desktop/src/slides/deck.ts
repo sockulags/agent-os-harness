@@ -1,7 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as Tree } from "parse5";
-import { Text } from "@codemirror/state";
 
-import { difference, incoming, type Block } from "@/files/merge";
+import type { Block } from "@/files/merge";
 import { MEDIA, mediaSource, readyMedia } from "./media";
 import { isNotes, readNotes, type Notes } from "./notes";
 import { drawCharts } from "./chart-view";
@@ -67,10 +66,15 @@ function readSlide(section: Tree.Element, source: string, marks: [number, string
   return { from, to, source: source.slice(from, to), title: first ? words(first.value).slice(0, 80) : "", places, notes: aside ? readNotes(aside, from) : null };
 }
 
+const decks = new WeakMap<Slide, Slide[]>();
+/** All the slides that were read together with this one. */
+export const besides = (slide: Slide) => decks.get(slide) ?? [slide];
+
 /** Every top `<section>` is a slide. The file itself stays as it is: only the drawn copy gets marks. */
 export function readDeck(source: string): Deck {
   const marks: [number, string][] = [];
   const slides = sections(parse(source, { sourceCodeLocationInfo: true })).map((section) => readSlide(section, source, marks));
+  for (const slide of slides) decks.set(slide, slides);
   let drawn = "";
   let last = 0;
   for (const [at, text] of marks.sort(([a], [b]) => a - b)) {
@@ -203,18 +207,6 @@ export function rewritten(slide: Slide, place: Place, node: Element): string {
   const copy = node.cloneNode(true) as Element;
   for (const child of copy.querySelectorAll("*")) for (const { name } of [...child.attributes]) if (name.startsWith("data-squad-")) child.removeAttribute(name);
   return source.slice(0, place.inner[0]) + clean(copy.innerHTML.replaceAll("&nbsp;", "\u00a0"), source) + source.slice(place.inner[1]);
-}
-
-/** What the user wrote on a drawn slide, as changes to the file as it is now. */
-export function slideEdit(slides: Slide[], index: number, drawn: Slide, edited: string) {
-  const slide = slides[index]?.source === drawn.source ? slides[index]! : slides.find(({ source }) => source === drawn.source) ?? slides[index];
-  if (!slide || edited === drawn.source) return null;
-  const lines = (text: string) => Text.of(text.split("\n"));
-  const base = lines(drawn.source);
-  const changes: { from: number; to: number; insert: Text }[] = [];
-  incoming(base, difference(base, lines(slide.source)), lines(edited))
-    .iterChanges((from, to, _fromB, _toB, insert) => changes.push({ from: slide.from + from, to: slide.from + to, insert }));
-  return changes;
 }
 
 /** The slide with its own lines, so that none is left empty when it goes. */

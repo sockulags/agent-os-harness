@@ -156,8 +156,10 @@ export function Marked({ frame, place, drawing, pick, edit, replace, numbers, co
     const last = drag.current;
     drag.current = null;
     last?.stop();
-    last?.hold?.cancel();
-  }, []);
+    if (!last?.hold) return;
+    last.hold.cancel();
+    frame.current?.hold(false);
+  }, [frame]);
 
   /** Follows one finger or the mouse, in the slide's own page or around it. */
   const start = (event: PointerEvent, target: Element, scale: number, step: Drag["step"], begin: Drag["begin"]) => {

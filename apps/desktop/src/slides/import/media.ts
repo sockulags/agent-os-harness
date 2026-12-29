@@ -67,7 +67,7 @@ export class Media {
     if (!rel || !PLAYED.has(ending)) return null;
     const known = this.known.get(rel.target);
     if (known !== undefined) return known;
-    const bytes = this.pack.bytes(rel.target);
+    const bytes = this.take(rel.target);
     const name = `media${this.files.length + 1}.${ending}`;
     if (bytes) this.files.push({ name, bytes, convert: false, film: true });
     const address = bytes && `${encodeURI(this.folder)}/${name}`;
@@ -75,11 +75,17 @@ export class Media {
     return address;
   }
 
+  private take(path: string) {
+    const bytes = this.pack.media(path);
+    if (!bytes) this.missed.add("Pictures, film or sound that are missing, damaged or too large");
+    return bytes;
+  }
+
   private add(path: string, treatment: Treatment) {
     const key = `${path}\n${treatmentKey(treatment)}`;
     const known = this.known.get(key);
     if (known !== undefined) return known;
-    const own = this.pack.bytes(path);
+    const own = this.take(path);
     const kind = own && kindOf(own);
     const baked = own && kind && (treatment.duo || treatment.tile) && !kind.convert && kind.kind !== "svg" ? bake(own, kind.kind, treatment) : null;
     let address: string | null = null;
