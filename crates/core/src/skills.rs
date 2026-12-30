@@ -20,7 +20,7 @@ const BASE: [(&str, &str); 2] = [
 /// Every skill that comes with Squad, also those of add-ons that are off.
 fn built_in() -> impl Iterator<Item = (&'static str, &'static str)> {
     BASE.into_iter()
-        .chain(addons::ALL.iter().map(|addon| addon.skill))
+        .chain(addons::ALL.iter().filter_map(|addon| addon.skill))
 }
 
 const LIMIT: usize = 64 * 1024;
@@ -209,7 +209,7 @@ impl Catalog {
         let lib = Library::load(&self.home)?;
         let mut entries = Vec::new();
         let off = addons::off(&self.home);
-        let hidden = |name: &str| off.iter().any(|addon| addon.skill.0 == name);
+        let hidden = |name: &str| off.iter().any(|addon| addon.named(name));
         let mut add = |id: String,
                        source: &str,
                        markdown: String,
@@ -345,7 +345,7 @@ impl Catalog {
     fn resource(&self, skill: &str, file: &str) -> Result<String, String> {
         addons::ALL
             .iter()
-            .find(|addon| addon.skill.0 == skill)
+            .find(|addon| addon.named(skill))
             .and_then(|addon| (addon.resource)(&self.home, file))
             .unwrap_or_else(|| Err("This skill has no such file.".into()))
     }

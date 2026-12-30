@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { IconX } from "@tabler/icons-react";
 
+import { useAddons } from "@/addons/useAddons";
 import type { ThreadRow } from "../contracts/ThreadRow";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, useDialogMount } from "./ui/dialog";
@@ -11,8 +12,6 @@ const KEYS: { group: string; rows: [keys: string, does: string][] }[] = [
     ["Ctrl+N", "New thread"],
     ["Ctrl+K", "Search threads"],
     ["Ctrl+B", "Show or hide the thread list"],
-    ["Ctrl+J", "Think aloud"],
-    ["Ctrl+Shift+J", "Turn the microphone on or off"],
     ["Ctrl+,", "Settings"],
     ["Ctrl+/", "This list"],
   ] },
@@ -38,13 +37,11 @@ interface Options {
   current: string | null;
   sidebarVisible: boolean;
   toggleSidebar(): void;
-  think?(): void;
-  listen?(): void;
   open(page: { kind: "new" } | { kind: "settings" } | { kind: "thread"; id: string }): void;
 }
 
 /** The keys that work wherever the focus is. */
-export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, think, listen, open }: Options) {
+export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, open }: Options) {
   const [listed, setListed] = useState(false);
   const [searching, setSearching] = useState(0);
   // The field is not there until a hidden thread list has come back.
@@ -60,9 +57,6 @@ export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, thi
       event.preventDefault();
       if (listed) setListed(false);
       else if (!dialog) setListed(true);
-    } else if (command && event.shiftKey && key === "j" && listen && !dialog) {
-      event.preventDefault();
-      listen();
     } else if (event.shiftKey) return;
     else if (command && key === "n") {
       event.preventDefault();
@@ -76,9 +70,6 @@ export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, thi
     else if (command && key === "b") {
       event.preventDefault();
       toggleSidebar();
-    } else if (command && key === "j" && think) {
-      event.preventDefault();
-      think();
     } else if (command && key === "k") {
       event.preventDefault();
       if (!sidebarVisible) toggleSidebar();
@@ -102,7 +93,9 @@ export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, thi
 }
 
 export function ShortcutList({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
+  const { on } = useAddons();
   if (!useDialogMount(open)) return null;
+  const more = on.flatMap(({ panel }) => panel?.keys ?? []);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[90vh] w-[min(34rem,94vw)] flex-col overflow-y-auto rounded-2xl border bg-popover p-5 text-popover-foreground shadow-xl">
@@ -114,7 +107,7 @@ export function ShortcutList({ open, onOpenChange }: { open: boolean; onOpenChan
           <section key={group} aria-label={group} className="border-t py-3 first-of-type:border-t-0">
             <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">{group}</h3>
             <dl className="grid grid-cols-[8.5rem_1fr] items-baseline gap-x-4 gap-y-1.5 text-sm">
-              {rows.map(([keys, does]) => (
+              {(group === "Anywhere" ? [...rows, ...more] : rows).map(([keys, does]) => (
                 <div key={keys} className="contents">
                   <dt><kbd className="rounded-md border bg-muted/60 px-1.5 py-0.5 font-sans text-xs">{keys}</kbd></dt>
                   <dd>{does}</dd>

@@ -2,7 +2,7 @@
 import type { ThinkThread } from "./ThinkThread";
 
 /**
- * What Think aloud knows about the app when the user says something.
+ * What Hands-free knows about the app when the user says something.
  */
 export type ThinkContext = { threads: Array<ThinkThread>, 
 /**
@@ -13,6 +13,10 @@ open: string | null,
  * Thread ids of the latest search, in the order shown.
  */
 found: Array<string>, 
+/**
+ * Project folders of earlier threads, newest first.
+ */
+folders: Array<string>, 
 /**
  * Notes already collected. A new conversation starts from them.
  */

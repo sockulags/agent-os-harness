@@ -1,3 +1,4 @@
+import { sampleHandsFree } from "./sample-hands-free";
 import type { SlidesCalls } from "../addons/slides/calls";
 import type { FilesApi } from "../files/buffer";
 import { toBase64 } from "../addons/slides/import/baked";
@@ -96,7 +97,7 @@ export function sampleFiles(changed: (id: string) => void = () => undefined, con
     },
   };
   const files: FilesApi = {
-    addons: { slides },
+    addons: { slides, handsFree: sampleHandsFree },
     list: async () => Object.keys(contents).filter((path) => !path.startsWith(STYLES)).sort(),
     read,
     picture: async (_id, path) => {

@@ -18,7 +18,7 @@ export function FilePicker({ list, changed, pick }: { list(): Promise<string[]>;
   const rows = useRef<HTMLDivElement>(null);
   const sources = useRef({ list, changed });
   const { on } = useAddons();
-  const kept = useRef((path: string) => isText(path) || on.some((addon) => addon.opens(path)));
+  const kept = useRef((path: string) => isText(path) || on.some((addon) => addon.opener?.opens(path)));
   useEffect(() => {
     let here = true;
     sources.current.list().then((all) => { if (here) setFiles(all.filter(kept.current)); }, (reason: unknown) => { if (here) setError(message(reason)); });

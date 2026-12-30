@@ -3,7 +3,7 @@
 // drive the same page and the same app through a browser, the way a paired phone does.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { once } from "node:events";
 import { closeSync, existsSync, openSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -25,17 +25,23 @@ const secret = text => createHash("sha256").update(text).digest("hex");
 export const create = (name, text) => `Create a file named ${name} containing exactly the text: ${text}`;
 export const tool = (name, args) => `Quietly: Call the tool ${name} of the MCP server named harness with arguments ${JSON.stringify(args)}`;
 
+/** A port for an app that starts later. It is below those the system hands out by itself, or another
+ * check's app could be given the same one in between. */
 export async function freePort() {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const { port } = probe.address();
-  await new Promise(done => probe.close(done));
-  return port;
+  for (;;) {
+    const port = randomInt(20000, 32000);
+    const probe = createServer().listen(port, "127.0.0.1");
+    const free = await once(probe, "listening").then(() => true, () => false);
+    if (!free) continue;
+    await new Promise(done => probe.close(done));
+    return port;
+  }
 }
 
 /** A folder for one check: its home, its scripted agents and its answers from GitHub.
- * `scripts` says what an agent does when a message contains something. */
-export async function profile(name, { agents = ["claude", "codex"], scripts = [], env: own = {}, remote, settings = {} } = {}) {
+ * `scripts` says what an agent does when a message contains something, and `hears` what the model
+ * in Hands-free makes of what is said (see fake-claude.rs). */
+export async function profile(name, { agents = ["claude", "codex"], scripts = [], env: own = {}, remote, settings = {}, hears } = {}) {
   const output = resolve(process.argv[2] ?? join(root, "target/evidence"));
   await mkdir(output, { recursive: true });
   const dir = await mkdtemp(join(output, name + "-"));
@@ -49,6 +55,11 @@ export async function profile(name, { agents = ["claude", "codex"], scripts = []
   await writeFile(answers, "[]");
   const path = Object.keys(process.env).find(key => key.toUpperCase() === "PATH") ?? "PATH";
   const env = { ...process.env, HARNESS_HOME: home, FAKE_GH: answers, [path]: programs + delimiter + process.env[path] };
+  if (hears) {
+    await copyFile(bin("harness-fake-claude"), join(programs, "claude" + exe));
+    env.FAKE_CLAUDE = join(dir, "hears.json");
+    await writeFile(env.FAKE_CLAUDE, JSON.stringify(hears));
+  }
   const providers = join(home, "providers.json");
   const script = rules => writeFile(providers, JSON.stringify(agents.map(id => ({
     id, command: bin("harness-fake-agent"), env: { FAKE_ACP_STATE: join(dir, id), FAKE_ACP_SCRIPTS: JSON.stringify(rules), ...own[id] },

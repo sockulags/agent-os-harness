@@ -6,6 +6,7 @@ fn context() -> ThinkContext {
         id: id.into(),
         title: title.into(),
         status,
+        folder: Some("C:\\code\\squad".into()),
     };
     ThinkContext {
         threads: vec![
@@ -20,6 +21,7 @@ fn context() -> ThinkContext {
             thread("order", "Sidebar keyboard order", ThreadStatus::Waiting),
         ],
         open: Some("search".into()),
+        folders: vec!["C:\\code\\squad".into(), "/home/me/shop/".into()],
         ..Default::default()
     }
 }
@@ -51,10 +53,12 @@ fn only_known_actions_on_listed_threads_pass() {
             },
             ThinkAction::Draft {
                 thread: Some("search".into()),
+                folder: None,
                 text: "Measure it".into()
             },
             ThinkAction::Draft {
                 thread: None,
+                folder: None,
                 text: "New".into()
             },
         ]
@@ -151,6 +155,46 @@ async fn threads_are_sent_again_only_when_they_change() {
     assert_eq!(sent, [true, false, true]);
 }
 
+/// A home where Hands-free is on.
+fn home() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = r#"{"addons":{"handsFree":true}}"#;
+    std::fs::write(dir.path().join("settings.json"), settings).unwrap();
+    dir
+}
+
+#[tokio::test]
+async fn nothing_is_heard_while_it_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let conversation = Conversation::default();
+    let heard = conversation.hear(dir.path(), "Hello", &context()).await;
+    assert!(heard.unwrap_err().contains("off"));
+}
+
+#[tokio::test]
+async fn a_new_thread_gets_the_folder_that_was_meant() {
+    let draft = |folder: &str| {
+        format!(r#"{{"actions":[{{"do":"draft","thread":null,"folder":{folder},"text":"Go"}}]}}"#)
+    };
+    let answers = [draft("\"f2\""), draft("\"f9\""), draft("null")];
+    let (mut listener, told) = scripted(&answers.each_ref().map(String::as_str)).await;
+    let mut folders = Vec::new();
+    for _ in 0..3 {
+        let reply = listener.hear("Go", &context()).await.unwrap();
+        let ThinkAction::Draft { folder, .. } = &reply.actions[0] else {
+            panic!("{reply:?}");
+        };
+        folders.push(folder.clone());
+    }
+    assert_eq!(folders, [Some("/home/me/shop/".into()), None, None]);
+    listener.forget();
+    let first = BufReader::new(told).lines().next_line().await.unwrap();
+    let sent: Value = serde_json::from_str(&first.unwrap()).unwrap();
+    let sent: Value = serde_json::from_str(sent["message"]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(sent["folders"], json!([["f1", "squad"], ["f2", "shop"]]));
+    assert_eq!(sent["threads"][0][3], "f1");
+}
+
 #[tokio::test]
 async fn starting_over_stops_a_turn_that_still_runs() {
     let (_silent, stdout) = tokio::io::duplex(64);
@@ -158,9 +202,10 @@ async fn starting_over_stops_a_turn_that_still_runs() {
     let talk = Talk::new(None, Box::new(stdin), Box::new(stdout));
     let conversation = std::sync::Arc::new(Conversation::default());
     conversation.listener.lock().await.talk = Some(talk);
+    let home = home();
     let running = tokio::spawn({
         let conversation = conversation.clone();
-        async move { conversation.hear("Hello", &context()).await }
+        async move { conversation.hear(home.path(), "Hello", &context()).await }
     });
     let mut lines = BufReader::new(told).lines();
     assert!(lines.next_line().await.unwrap().is_some());
@@ -172,9 +217,9 @@ async fn starting_over_stops_a_turn_that_still_runs() {
 #[tokio::test]
 async fn starting_over_also_refuses_a_turn_still_in_line() {
     let conversation = Conversation::default();
-    let context = context();
+    let (home, context) = (home(), context());
     let held = conversation.listener.lock().await;
-    let mut waiting = Box::pin(conversation.hear("Old", &context));
+    let mut waiting = Box::pin(conversation.hear(home.path(), "Old", &context));
     let mut forgetting = Box::pin(conversation.forget());
     // Both have begun, in this order, and wait for the turn that holds the conversation.
     assert!(
@@ -193,7 +238,7 @@ async fn starting_over_also_refuses_a_turn_still_in_line() {
 }
 
 /// Uses the signed-in Claude account. Run it after changing the prompt or the model:
-/// `cargo test -p harness-core think::tests::live -- --ignored --nocapture`
+/// `cargo test -p harness-core hands_free::tests::live -- --ignored --nocapture`
 #[tokio::test]
 #[ignore = "calls the model"]
 async fn live_speech_is_sorted() {

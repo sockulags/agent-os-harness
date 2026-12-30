@@ -9,8 +9,6 @@ export const slides: Addon = {
   name: "Slides",
   about: "Make presentations with an agent, edit and present them beside the conversation, and open and export PowerPoint files.",
   Icon: IconPresentation,
-  shows: (path) => /\.slides\.html?$/i.test(path),
-  File: lazy(() => import("./SlidesFile")),
-  opens: (path) => /\.pptx$/i.test(path),
-  Open: lazy(() => import("./ImportSlides")),
+  file: { shows: (path) => /\.slides\.html?$/i.test(path), File: lazy(() => import("./SlidesFile")) },
+  opener: { opens: (path) => /\.pptx$/i.test(path), Open: lazy(() => import("./ImportSlides")) },
 };

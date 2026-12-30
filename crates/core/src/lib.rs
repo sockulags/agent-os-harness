@@ -37,7 +37,6 @@ pub mod sidebar;
 pub mod skills;
 pub mod speech;
 pub mod storage;
-pub mod think;
 pub mod thread_files;
 pub mod thread_list;
 pub mod tokens;

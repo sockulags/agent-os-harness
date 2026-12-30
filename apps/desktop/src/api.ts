@@ -42,8 +42,6 @@ import type { MediaFile } from "./contracts/MediaFile";
 import type { Resources } from "./contracts/Resources";
 import type { SettingField } from "./contracts/SettingField";
 import type { SettingsPage } from "./contracts/SettingsPage";
-import type { ThinkContext } from "./contracts/ThinkContext";
-import type { ThinkReply } from "./contracts/ThinkReply";
 import type { ThreadHit } from "./contracts/ThreadHit";
 import type { ThreadRow } from "./contracts/ThreadRow";
 import type { ThreadLive } from "./contracts/ThreadLive";
@@ -101,8 +99,6 @@ export interface Api {
   searchThreads?(words: string): Promise<ThreadHit[]>;
   deleteThread?(id: string): Promise<void>;
   /** Sorts what the user says into notes, actions and a reply. Sends nothing to an agent. */
-  thinkAloud?(text: string, context: ThinkContext): Promise<ThinkReply>;
-  forgetThoughts?(): Promise<void>;
   /** Live speech to text, where Referat's engine is installed. */
   speech?: SpeechApi;
   storage?(): Promise<StorageUse>;
@@ -327,8 +323,6 @@ export const createApi = (
   searchThreads: (words) => call<ThreadHit[]>("search_threads", { words }),
   restoreThread: (id) => call<void>("restore_thread", { id }),
   deleteThread: (id) => call<void>("delete_thread", { id }),
-  thinkAloud: (text, context) => call<ThinkReply>("think_aloud", { text, context }),
-  forgetThoughts: () => call<void>("forget_thoughts"),
   automations: () => call<Automations>("automations"),
   listProjects: () => call<ProjectList>("list_projects"),
   createProject: (draft) => call<Project>("create_project", { draft }),

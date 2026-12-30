@@ -77,6 +77,8 @@ impl Default for AgentsSettings {
 pub struct AddonsSettings {
     /// Presentations: the `slides` skill, slides beside the thread, and PowerPoint in and out.
     pub slides: bool,
+    /// A panel that listens while the user thinks aloud, takes notes and passes on what they ask for.
+    pub hands_free: bool,
 }
 
 /// The `updates` settings section.

@@ -24,7 +24,7 @@ import { sampleBackup } from "./fixtures/sample-backup";
 import { sampleStorage } from "./fixtures/sample-storage";
 import { sampleUsage } from "./fixtures/sample-usage";
 import { sampleTokens } from "./fixtures/sample-tokens";
-import { sampleThink } from "./fixtures/sample-think";
+import { sampleSpeech } from "./fixtures/sample-speech";
 
 const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
 const previewMemory = new Map<string, ProjectMemory>();
@@ -35,7 +35,8 @@ const holdUpdates = new Set<(id: string) => void>();
 import { previewSkills } from "./fixtures/previewSkills";
 let previewThread = SAMPLE_META.id;
 // Someone who starts Squad the first time has none.
-let previewAddons = { slides: !new URLSearchParams(location.search).has("empty") };
+const hasAddons = !new URLSearchParams(location.search).has("empty");
+let previewAddons = { slides: hasAddons, handsFree: hasAddons };
 let previewRows = sampleRows();
 const previewAnswers = new Map<string, string>();
 const checkoutCards = SAMPLE_ROWS.find(({ meta }) => meta.id === CHECKOUT_THREAD)?.decisions ?? [];
@@ -97,7 +98,7 @@ export const previewApi: Api = {
   ...sampleBackup,
   ...sampleAutomations,
   ...sampleProjects,
-  ...sampleThink,
+  speech: sampleSpeech,
   appHealth: async () => ({
     problems: new URLSearchParams(window.location.search).has("broken") ? ["Threads are unavailable: could not start the MCP server: the address is in use"] : [],
     diagnostics: "Squad preview",
@@ -397,7 +398,7 @@ export const previewApi: Api = {
   savePreferences: async () => undefined,
   addons: async () => previewAddons,
   changeSetting: async (key, value) => {
-    if (key === "addons.slides") previewAddons = { slides: value === "true" };
+    if (key.startsWith("addons.")) previewAddons = { ...previewAddons, [key.slice(7)]: value === "true" };
     if (!key.startsWith("gate.permissions.")) return;
     previewPermissions = previewPermissions.map(row =>
       key === "gate.permissions." + row.category

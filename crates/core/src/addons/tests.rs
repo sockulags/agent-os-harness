@@ -82,7 +82,7 @@ fn who_already_used_squad_keeps_slides_and_a_new_user_starts_with_the_base() {
     fs::create_dir_all(home.join("threads/one")).unwrap();
     write(&home, r#"{"threads":{"notify":false}}"#);
     settle(&home).unwrap();
-    assert!(chosen(&home).slides);
+    assert!(chosen(&home).slides && chosen(&home).hands_free);
     let settings = crate::settings::load_from(&home.join("settings.json")).unwrap();
     assert!(!settings.threads.notify);
 

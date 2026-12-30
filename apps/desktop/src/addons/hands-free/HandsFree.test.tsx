@@ -1,18 +1,21 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { Api } from "./api";
-import { App } from "./App";
-import type { ThinkReply } from "./contracts/ThinkReply";
-import type { ThreadRow } from "./contracts/ThreadRow";
-import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
-import type { SpeechApi } from "./pages/listening";
-import { ThinkAloud, useListening, useThinkStore } from "./pages/ThinkAloud";
-import type { ThinkDeps } from "./pages/thinkStore";
-import { previewApi } from "./preview";
+import type { Api } from "@/api";
+import { App } from "@/App";
+import type { ThinkReply } from "@/contracts/ThinkReply";
+import type { ThreadRow } from "@/contracts/ThreadRow";
+import { SAMPLE_ROWS } from "@/fixtures/sample-sidebar";
+import type { SpeechApi } from "@/pages/listening";
+import { previewApi } from "@/preview";
+import HandsFreeAddon, { useThinkStore } from "./HandsFree";
+import { Panel as HandsFree, useListening } from "./Panel";
+import type { ThinkDeps } from "./store";
 
 const nothing: ThinkReply = { notes: [], actions: [], reply: "" };
-const base = SAMPLE_ROWS.map(row => ({ ...row, decisions: undefined }));
+/** Threads where the user says yes to everything. */
+const base = SAMPLE_ROWS.map(row => ({ ...row, meta: { ...row.meta, trust: "ask" as const }, decisions: undefined }));
+const trusted = (row: ThreadRow): ThreadRow => ({ ...row, meta: { ...row.meta, trust: "standard" } });
 const asks = (row: ThreadRow, id: string, reviewInThread = false): ThreadRow => ({ ...row, status: "waiting",
   decisions: [{ id, question: `Question ${id}?`, options: ["At checkout", "In settings"], recommended: null, reviewInThread }] });
 
@@ -21,11 +24,11 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 function deps(changes: Partial<ThinkDeps> = {}): ThinkDeps {
   return { rows: base, openId: null, ask: vi.fn(async () => nothing), forget: vi.fn(async () => undefined), search: vi.fn(async () => []),
-    open: vi.fn(), compose: vi.fn(() => true), send: vi.fn(async () => undefined), answer: vi.fn(async () => undefined), ...changes };
+    open: vi.fn(), compose: vi.fn(async () => true), folders: ["/work/shop"], newTrust: () => "ask", start: vi.fn(async () => "t-new"), send: vi.fn(async () => undefined), answer: vi.fn(async () => undefined), ...changes };
 }
 function Panel({ value }: { value: ThinkDeps }) {
   const store = useThinkStore(value);
-  return <ThinkAloud store={store} rows={value.rows} compact={false} inset={false} onClose={() => undefined} />;
+  return <HandsFree store={store} rows={value.rows} compact={false} inset={false} onClose={() => undefined} />;
 }
 const field = () => screen.getByRole("textbox", { name: "Think, ask or say what to do" });
 async function say(text: string) {
@@ -65,12 +68,18 @@ it("keeps the question on screen in place when another arrives before it", async
   expect(screen.getByText("Question c1?")).toBeTruthy();
 });
 
-it("leaves permission and plan reviews in their thread", async () => {
-  const value = deps({ rows: [asks(base[0]!, "c1", true)] });
+it("never gives leave by voice, also in a thread that needs no yes, but shows what is asked", async () => {
+  const row = trusted(asks(base[0]!, "c1", true));
+  row.decisions![0]!.options = ["Allow", "Refuse"];
+  row.decisions![0]!.approval = { action: "command", subject: "git push --force", effects: ["forcePush"], why: { type: "category", category: "forcePush" }, purpose: "update the branch" };
+  const value = deps({ rows: [row] });
   render(<Panel value={value} />);
-  await say("ett, kör");
-  expect(screen.queryByText("Question c1?")).toBeNull();
+  for (const words of ["ett, kör", "Allow", "ja", "svara Allow"]) await say(words);
   expect(value.answer).not.toHaveBeenCalled();
+  expect(value.ask).not.toHaveBeenCalled();
+  expect(screen.getByText(/^Click your answer/)).toBeTruthy();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /force/i })); });
+  expect(value.answer).toHaveBeenCalledExactlyOnceWith(row.meta.id, "c1", "Allow");
 });
 
 it("brings a question back when its answer fails", async () => {
@@ -83,7 +92,7 @@ it("brings a question back when its answer fails", async () => {
 
 it("sends a draft on the word alone, once, and asks which when there are two", async () => {
   const id = base[0]!.meta.id;
-  const ask = vi.fn(async (text: string): Promise<ThinkReply> => ({ ...nothing, actions: [{ do: "draft", thread: id, text }] }));
+  const ask = vi.fn(async (text: string): Promise<ThinkReply> => ({ ...nothing, actions: [{ do: "draft", thread: id, folder: null, text }] }));
   const value = deps({ ask });
   render(<Panel value={value} />);
   await say("Mät tiden");
@@ -99,7 +108,7 @@ it("sends a draft on the word alone, once, and asks which when there are two", a
 
 it("keeps a draft that could not be sent and speech that could not be heard", async () => {
   const id = base[0]!.meta.id;
-  const ask = vi.fn(async (): Promise<ThinkReply> => ({ ...nothing, actions: [{ do: "draft", thread: id, text: "Measure" }] }));
+  const ask = vi.fn(async (): Promise<ThinkReply> => ({ ...nothing, actions: [{ do: "draft", thread: id, folder: null, text: "Measure" }] }));
   const value = deps({ ask, send: vi.fn(async () => { throw new Error("Offline"); }) });
   render(<Panel value={value} />);
   await say("Be den mäta");
@@ -129,7 +138,7 @@ it("hears dictation after a pause and typing on Enter", async () => {
   expect(value.ask).toHaveBeenCalledTimes(1);
 });
 
-const drafting = (id: string) => vi.fn(async (text: string): Promise<ThinkReply> => ({ ...nothing, actions: [{ do: "draft", thread: id, text }] }));
+const drafting = (id: string) => vi.fn(async (text: string): Promise<ThinkReply> => ({ ...nothing, actions: [{ do: "draft", thread: id, folder: null, text }] }));
 
 it("does not offer one question's picked answer to the next", async () => {
   const value = deps({ rows: [asks(base[0]!, "c1"), asks(base[1]!, "c2")] });
@@ -176,9 +185,11 @@ it("sends the draft asked for just before, not the older one", async () => {
   ask.mockImplementationOnce(() => new Promise(ok => { done = ok; }));
   await say("New");
   await say("Skicka");
-  await act(async () => done({ ...nothing, actions: [{ do: "draft", thread: id, text: "New" }] }));
+  await act(async () => done({ ...nothing, actions: [{ do: "draft", thread: id, folder: null, text: "New" }] }));
   expect(value.send).toHaveBeenCalledExactlyOnceWith(id, "New");
 });
+
+const heard = (hear: () => Promise<ThinkReply>): Api["files"] => ({ ...previewApi.files!, addons: { ...previewApi.files!.addons, handsFree: { hear, forget: async () => undefined } } });
 
 /** Dictation is heard after a pause, and things change meanwhile. */
 async function dictate(text: string, meanwhile: () => unknown) {
@@ -263,16 +274,16 @@ it("keeps a spoken answer that could not be sent", async () => {
   // Another thought in between does not lose it.
   await say("En tanke");
   expect(screen.getByText(/Not sent: “Bara på mobilen”/)).toBeTruthy();
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Use it" })); });
-  expect(screen.getByText("Answer “Bara på mobilen”?")).toBeTruthy();
+  await act(async () => { fireEvent.click(within(screen.getByRole("region", { name: "Question" })).getByRole("button", { name: "Try again" })); });
+  expect(value.answer).toHaveBeenLastCalledWith(base[0]!.meta.id, "c1", "Bara på mobilen");
 });
 
 it("does not bring a starting message back with a draft", async () => {
   let started: (id: string) => void = () => undefined;
   const api: Api = { ...previewApi, startThread: () => new Promise(done => { started = done; }),
-    thinkAloud: async () => ({ ...nothing, actions: [{ do: "draft", thread: null, text: "Look into the glass" }] }) };
+    files: heard(async () => ({ ...nothing, actions: [{ do: "draft", thread: null, folder: null, text: "Look into the glass" }] })) };
   render(<App api={api} restore />);
-  const button = await screen.findByRole("button", { name: "Think aloud" });
+  const button = await screen.findByRole("button", { name: "Hands-free" });
   const form = () => document.querySelector<HTMLTextAreaElement>("main textarea:not([aria-label='Follow-up draft'])")!;
   await waitFor(() => expect(form()).toBeTruthy());
   fireEvent.change(form(), { target: { value: "Fix the form" } });
@@ -291,9 +302,9 @@ it("does not bring a starting message back with a draft", async () => {
 
 it("opens with Ctrl+J and puts a new thread's draft in the form without sending it", async () => {
   const startThread = vi.fn(async () => "t-new");
-  const api: Api = { ...previewApi, startThread, thinkAloud: async () => ({ notes: ["Glass is slow"], actions: [{ do: "draft", thread: null, text: "Look into the glass" }], reply: "" }) };
+  const api: Api = { ...previewApi, startThread, files: heard(async () => ({ notes: ["Glass is slow"], actions: [{ do: "draft", thread: null, folder: null, text: "Look into the glass" }], reply: "" })) };
   render(<App api={api} restore />);
-  await screen.findByRole("button", { name: "Think aloud" });
+  await screen.findByRole("button", { name: "Hands-free" });
   fireEvent.keyDown(window, { key: "j", ctrlKey: true });
   await waitFor(() => expect(document.activeElement).toBe(field()));
   await say("Kör på det i en ny tråd");
@@ -303,7 +314,7 @@ it("opens with Ctrl+J and puts a new thread's draft in the form without sending 
   expect(startThread).not.toHaveBeenCalled();
   await waitFor(() => expect(document.activeElement).toBe(field()));
   fireEvent.keyDown(window, { key: "j", ctrlKey: true });
-  expect(screen.queryByRole("complementary", { name: "Think aloud" })).toBeNull();
+  expect(screen.queryByRole("complementary", { name: "Hands-free" })).toBeNull();
 });
 
 it("turns the microphone off when the window is closed to the tray", async () => {
@@ -314,7 +325,7 @@ it("turns the microphone off when the window is closed to the tray", async () =>
   const open = async () => close;
   function WithMicrophone({ value }: { value: ThinkDeps }) {
     const store = useThinkStore(value);
-    return <ThinkAloud store={store} microphone={useListening(store, speech, [], open)} rows={value.rows} compact={false} inset={false} onClose={() => undefined} />;
+    return <HandsFree store={store} microphone={useListening(store, speech, [], open)} rows={value.rows} compact={false} inset={false} onClose={() => undefined} />;
   }
   render(<WithMicrophone value={deps()} />);
   const button = await screen.findByRole("button", { name: "Microphone" });
@@ -326,4 +337,129 @@ it("turns the microphone off when the window is closed to the tray", async () =>
   await act(async () => hide());
   expect(close).toHaveBeenCalledOnce();
   expect(button.getAttribute("aria-pressed")).toBe("false");
+});
+const grace = () => act(() => vi.advanceTimersByTimeAsync(4100));
+
+it("sends what the user asked for by itself where the thread needs no yes", async () => {
+  vi.useFakeTimers();
+  const value = deps({ rows: [trusted(base[0]!), base[1]!], ask: drafting(base[0]!.meta.id) });
+  const { rerender } = render(<Panel value={value} />);
+  await say("Mät tiden");
+  expect(screen.getByText(/^Sending · /)).toBeTruthy();
+  expect(value.send).not.toHaveBeenCalled();
+  await grace();
+  expect(value.send).toHaveBeenCalledExactlyOnceWith(base[0]!.meta.id, "Mät tiden");
+  expect(screen.queryByRole("region", { name: /^Draft/ })).toBeNull();
+
+  // The same words to a thread that asks for everything wait for a yes.
+  const careful = { ...value, ask: drafting(base[1]!.meta.id) };
+  rerender(<Panel value={careful} />);
+  await say("Mät igen");
+  await grace();
+  expect(value.send).toHaveBeenCalledTimes(1);
+  expect(screen.getByDisplayValue("Mät igen")).toBeTruthy();
+});
+
+it.each([
+  ["the word", () => say("Vänta!")],
+  ["a sentence that begins with it", () => say("Nej, vi mäter något annat")],
+  ["the button", async () => { await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Wait" })); }); }],
+  ["an edit", async () => { await act(async () => { fireEvent.change(screen.getByRole("textbox", { name: "Draft text 1" }), { target: { value: "Mät tiden två gånger" } }); }); }],
+])("keeps a draft that was about to go on %s", async (_name, stop) => {
+  vi.useFakeTimers();
+  const value = deps({ rows: [trusted(base[0]!)], ask: vi.fn(async (text: string): Promise<ThinkReply> => text === "Mät tiden" ? drafting(base[0]!.meta.id)(text) : nothing) });
+  render(<Panel value={value} />);
+  await say("Mät tiden");
+  await stop();
+  await grace();
+  expect(value.send).not.toHaveBeenCalled();
+  expect(screen.getByRole("region", { name: "Draft 1" })).toBeTruthy();
+  await say("Skicka");
+  expect(value.send).toHaveBeenCalledOnce();
+});
+
+it("stays when the thread is set to Ask me before the draft has gone", async () => {
+  vi.useFakeTimers();
+  const value = deps({ rows: [trusted(base[0]!)], ask: drafting(base[0]!.meta.id) });
+  const { rerender } = render(<Panel value={value} />);
+  await say("Mät tiden");
+  rerender(<Panel value={{ ...value, rows: [base[0]!] }} />);
+  await grace();
+  expect(value.send).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+});
+
+it("answers a question without a yes in such a thread, and “ångra” takes it back", async () => {
+  vi.useFakeTimers();
+  const value = deps({ rows: [trusted(asks(base[0]!, "c1")), trusted(asks(base[1]!, "c2"))] });
+  render(<Panel value={value} />);
+  await say("två");
+  await say("ångra");
+  await grace();
+  expect(value.answer).not.toHaveBeenCalled();
+  await say("ett");
+  await grace();
+  expect(value.answer).toHaveBeenCalledExactlyOnceWith(base[0]!.meta.id, "c1", "At checkout");
+});
+
+it("lets an answer go when the user talks on about something else", async () => {
+  const value = deps({ rows: [trusted(asks(base[0]!, "c1"))] });
+  render(<Panel value={value} />);
+  await say("två");
+  await say("Vi borde städa i testerna också");
+  expect(value.answer).toHaveBeenCalledExactlyOnceWith(base[0]!.meta.id, "c1", "In settings");
+  expect(value.ask).toHaveBeenCalledOnce();
+});
+
+it("answers on a click, whatever the thread's permissions are", async () => {
+  const value = deps({ rows: [asks(base[0]!, "c1")] });
+  render(<Panel value={value} />);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /In settings/ })); });
+  expect(value.answer).toHaveBeenCalledExactlyOnceWith(base[0]!.meta.id, "c1", "In settings");
+});
+
+const fresh = (folder: string | null) => vi.fn(async (text: string): Promise<ThinkReply> => ({ ...nothing, actions: [{ do: "draft", thread: null, folder, text }] }));
+
+it("starts a thread in the folder that was meant, and leaves the rest to the form", async () => {
+  vi.useFakeTimers();
+  const value = deps({ ask: fresh("/work/shop"), newTrust: () => "standard" });
+  const { rerender } = render(<Panel value={value} />);
+  await say("Fixa rabattkoden i shop");
+  expect(screen.getByText("Sending · New thread in shop")).toBeTruthy();
+  await grace();
+  expect(value.start).toHaveBeenCalledExactlyOnceWith("/work/shop", "Fixa rabattkoden i shop");
+
+  // Without a folder there is something to choose.
+  rerender(<Panel value={{ ...value, ask: fresh(null) }} />);
+  await say("Fixa något");
+  await grace();
+  expect(value.start).toHaveBeenCalledOnce();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Choose folder" })); });
+  expect(value.compose).toHaveBeenLastCalledWith("Fixa något", null);
+
+  // The last set-up is gone, so the form asks, with the folder filled in.
+  rerender(<Panel value={{ ...value, ask: fresh("/work/shop"), start: async () => null }} />);
+  await say("Fixa en sak till");
+  await grace();
+  expect(value.compose).toHaveBeenLastCalledWith("Fixa en sak till", "/work/shop");
+});
+
+it("needs one yes to start a thread when new threads are set to Ask me", async () => {
+  vi.useFakeTimers();
+  const value = deps({ ask: fresh("/work/shop") });
+  render(<Panel value={value} />);
+  await say("Fixa rabattkoden i shop");
+  await grace();
+  expect(value.start).not.toHaveBeenCalled();
+  await say("Skicka");
+  expect(value.start).toHaveBeenCalledOnce();
+  expect(value.compose).not.toHaveBeenCalled();
+});
+
+it("opens on a press that came before its code had loaded", async () => {
+  const onCalled = vi.fn();
+  render(<HandsFreeAddon called onCalled={onCalled} api={previewApi} rows={base} openId={null} folders={[]} names={[]} defaultTrust="standard" restore={false} compact={false} inset={false}
+    open={vi.fn()} compose={async () => true} changed={async () => undefined} send={async () => undefined} answer={async () => undefined} onShow={vi.fn()} />);
+  expect(await screen.findByRole("complementary", { name: "Hands-free" })).toBeTruthy();
+  expect(onCalled).toHaveBeenCalledOnce();
 });

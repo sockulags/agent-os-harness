@@ -8,4 +8,8 @@ export type AddonsSettings = {
 /**
  * Presentations: the `slides` skill, slides beside the thread, and PowerPoint in and out.
  */
-slides: boolean, };
+slides: boolean, 
+/**
+ * A panel that listens while the user thinks aloud, takes notes and passes on what they ask for.
+ */
+handsFree: boolean, };

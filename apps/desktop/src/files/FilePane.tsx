@@ -37,7 +37,7 @@ export default function FilePane(props: FilePaneProps) {
   const [buffer, setBuffer] = useState<FileBuffer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { on } = useAddons();
-  const opener = target && on.find((addon) => addon.opens(target.path));
+  const opener = target && on.find((addon) => addon.opener?.opens(target.path))?.opener;
   const [note, setNote] = useState<{ path: string; say(close: () => void): ReactNode } | null>(null);
   const [tools, setTools] = useState<HTMLElement | null>(null);
   const path = opener ? undefined : target?.path;
@@ -60,7 +60,7 @@ export default function FilePane(props: FilePaneProps) {
     return () => { here = false; };
   }, [path, folder, thread, api]);
   const shown = target && !opener ? buffer : null;
-  const viewer = shown && on.find((addon) => addon.shows(shown.path));
+  const viewer = shown && on.find((addon) => addon.file?.shows(shown.path))?.file;
   const text = shown && <Editor key={shown.path} {...props} buffer={shown} line={target?.line} />;
   const name = shown?.path ?? target?.path;
   return (

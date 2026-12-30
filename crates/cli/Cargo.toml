@@ -25,6 +25,13 @@ path = "../acp/src/bin/fake-gh.rs"
 test = false
 doc = false
 
+# Test support only: the model that listens in Hands-free.
+[[bin]]
+name = "harness-fake-claude"
+path = "../acp/src/bin/fake-claude.rs"
+test = false
+doc = false
+
 [dependencies]
 harness-contracts = { path = "../contracts" }
 harness-core = { path = "../core" }

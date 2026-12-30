@@ -1,6 +1,6 @@
 use super::*;
 
-/// What Think aloud knows about the app when the user says something.
+/// What Hands-free knows about the app when the user says something.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -10,6 +10,9 @@ pub struct ThinkContext {
     pub open: Option<String>,
     /// Thread ids of the latest search, in the order shown.
     pub found: Vec<String>,
+    /// Project folders of earlier threads, newest first.
+    #[serde(default)]
+    pub folders: Vec<String>,
     /// Notes already collected. A new conversation starts from them.
     pub notes: Vec<String>,
 }
@@ -21,9 +24,12 @@ pub struct ThinkThread {
     pub id: String,
     pub title: String,
     pub status: ThreadStatus,
+    #[serde(default)]
+    pub folder: Option<String>,
 }
 
-/// Something Think aloud may do. Nothing here reaches an agent without the user.
+/// Something Hands-free may do. The window sends a draft by itself only where the user's
+/// permissions allow it, and shows it first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase", tag = "do")]
@@ -34,9 +40,11 @@ pub enum ThinkAction {
     Open {
         thread: String,
     },
-    /// A message for the user to send. Without a thread it is for a new one.
+    /// A message to an agent. Without a thread it is for a new one, in `folder`.
     Draft {
         thread: Option<String>,
+        #[serde(default)]
+        folder: Option<String>,
         text: String,
     },
     /// Show the threads that wait for the user.

@@ -8,6 +8,7 @@ mod automations;
 mod background;
 mod backup;
 mod dialogs;
+mod hands_free;
 mod health;
 mod media;
 mod project;
@@ -17,7 +18,7 @@ mod remote;
 mod render;
 mod settings_page;
 mod slides;
-mod think;
+mod speech;
 mod threads;
 mod updates;
 mod viewer;
@@ -260,7 +261,7 @@ pub fn run() {
         .manage(health)
         .manage(viewer::Viewers::default())
         .manage(audience::Audience::default())
-        .manage(harness_core::think::Conversation::default())
+        .manage(harness_core::addons::hands_free::Conversation::default())
         .manage(harness_core::speech::Speech::default())
         .on_window_event(viewer::cleanup)
         .on_window_event(audience::cleanup)
@@ -278,12 +279,12 @@ pub fn run() {
             audience::tell_audience,
             audience::audience_follow,
             audience::audience_say,
-            think::think_aloud,
-            think::forget_thoughts,
-            think::speech_available,
-            think::listen_start,
-            think::listen_audio,
-            think::listen_stop,
+            hands_free::think_aloud,
+            hands_free::forget_thoughts,
+            speech::speech_available,
+            speech::listen_start,
+            speech::listen_audio,
+            speech::listen_stop,
             project_git::git_project,
             project_git::open::folder_pulls,
             project_git::open::project_pulls,

@@ -262,6 +262,7 @@ html.glass body {
     opacity: 0;
   }
 }
+@keyframes leave { to { transform: scaleX(0); } }
 @keyframes meter {
   0%,
   100% {
