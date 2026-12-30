@@ -65,6 +65,21 @@ it("turns an add-on on and off", async () => {
   await waitFor(async () => expect((await toggle()).getAttribute("aria-checked")).toBe("false"));
 });
 
+it("leaves the keyboard in the settings when slides show behind them", async () => {
+  const view: typeof SAMPLE_THREAD = { ...SAMPLE_THREAD, turnRunning: false, queued: [], items: [{ type: "agent", text: `See \`${DECK}\`.`, at: "", media: [], diffs: [] }] };
+  render(<App initial={{ kind: "thread", id: SAMPLE_THREAD.meta.id }} api={api(view, { files: sampleFiles(), ...settings(false) })} />);
+  fireEvent.click(await screen.findByRole("button", { name: DECK }));
+  await screen.findByRole("complementary", { name: "File" });
+  fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Add-ons" }));
+  const slidesSwitch = await toggle();
+  await waitFor(() => expect(slidesSwitch.hasAttribute("disabled")).toBe(false));
+  slidesSwitch.focus();
+  fireEvent.click(slidesSwitch);
+  await screen.findByRole("region", { name: "Slide 1", hidden: true });
+  expect(document.activeElement).toBe(slidesSwitch);
+});
+
 it("says why an add-on could not be turned on, and stays off", async () => {
   const kept = { ...settings(false), changeSetting: async () => { throw new Error("The settings file is locked."); } };
   render(<AddonsProvider api={api(SAMPLE_THREAD, kept)}><AddonsPage /></AddonsProvider>);

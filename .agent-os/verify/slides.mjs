@@ -79,8 +79,8 @@ try {
   await turned(true);
   await shot("add-ons");
   await page.keyboard.press("Escape");
-  // The keyboard belongs to the settings until they have closed.
-  await page.getByRole("dialog").waitFor({ state: "detached" });
+  // The closed window hands the keyboard back to its button.
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Open settings");
   await button("Present", pane).waitFor();
   console.log("PASS Slides is an add-on: nothing of it shows until it is turned on");
   await drawn(1).getByText("Plan for January").dblclick();
