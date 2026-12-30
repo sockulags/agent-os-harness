@@ -11,6 +11,7 @@ mod automations;
 mod backup;
 mod checkpoints;
 mod composer;
+mod dictation;
 mod events;
 mod folders;
 mod gate;
@@ -52,6 +53,7 @@ mod viewer;
 mod window;
 mod workers;
 
+pub use dictation::{DictationLanguage, DictationSettings};
 pub use events::{Decision, LedgerEntry, ThreadEvent};
 pub use provider_report::{CapabilityMatrix, ProviderReport};
 pub use roles::{Role, RoleSetting, RolesSettings};

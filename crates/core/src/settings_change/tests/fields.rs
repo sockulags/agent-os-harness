@@ -92,6 +92,8 @@ fn known_values_come_from_the_types_and_the_providers() {
         options(control(&all, "window.material")),
         ["mica", "acrylic"]
     );
+    assert_eq!(options(control(&all, "dictation.language")), ["sv", "en"]);
+    assert_eq!(control(&all, "dictation.enabled"), SettingControl::Switch);
     for key in ["roles.builder.provider", "roles.allowedProviders"] {
         assert_eq!(options(control(&all, key)), ["claude", "codex", "gemini"]);
     }

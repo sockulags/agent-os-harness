@@ -3,6 +3,7 @@ import { threadSelection } from "./threadSelection";
 import { refreshQueue, reuseRows } from "./threadRefresh";
 import { ProjectGit } from "./pages/ProjectGit";
 import { clearNew, recoverNew, saveNew } from "./pages/composeState";
+import { DictationSource, namesToSpell, useDictationSource } from "./pages/Dictation";
 import { ThinkAloud, useListening, useThinkStore } from "./pages/ThinkAloud";
 import { useWorkspace } from "./pages/useWorkspace";
 import { useThreadMedia } from "./useThreadMedia";
@@ -231,10 +232,9 @@ function Workspace({ api, initial = { kind: "new" }, restore = false }: Props) {
       if (reload.current?.id === id) reload.current.load();
     }),
   });
-  const microphone = useListening(think, api.speech ?? null, [
-    "Squad", ...recentFolders.map(folder => folder.split(/[\\/]/).pop() ?? ""), ...playbooks.map(skill => skill.name),
-    ...threads.slice(0, 10).map(row => row.meta.title),
-  ]);
+  const names = namesToSpell(recentFolders, playbooks, threads);
+  const microphone = useListening(think, api.speech ?? null, names);
+  const dictation = useDictationSource(api, names, dialog === null);
   const listen = () => {
     showThinking(true);
     microphone?.toggle();
@@ -402,7 +402,7 @@ function Workspace({ api, initial = { kind: "new" }, restore = false }: Props) {
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
           <HealthNotice api={api} />
-      <div className="flex min-h-0 flex-1">
+      <DictationSource value={dictation}><div className="flex min-h-0 flex-1">
       <main
         className={cn("flex min-h-0 min-w-0 flex-1 flex-col", page.kind === "thread" ? "overflow-hidden" : "overflow-y-auto")}
         inert={pendingId !== null && page.kind !== "new"}
@@ -460,7 +460,7 @@ function Workspace({ api, initial = { kind: "new" }, restore = false }: Props) {
         {failed && failed.id === openId && <NotOpened title={openRow?.meta.title} why={failed.why} onRetry={() => reload.current?.load()} />}
       </main>
       {thinking && canThink && <ThinkAloud store={think} microphone={microphone} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}
-      </div>
+      </div></DictationSource>
         </div>
       </div>
       {tool && (

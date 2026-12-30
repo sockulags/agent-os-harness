@@ -18,6 +18,7 @@ import { unpack } from "./projects/feedback";
 import { fromChat, isNews, OpenThread } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
 import { MessageField } from "./MessageField";
+import { DictateButton, useDictation } from "./Dictation";
 import { SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
 import { GitView } from "./GitView";
@@ -217,6 +218,7 @@ export function ThreadPage({
     setEditing(null);
     toBottom();
   };
+  const dictation = useDictation(draft, setDraft, composerRef, send);
   const showWorker = (worker: string) => { pin(null); setDetails(true); setAsked({ worker }); };
   const clearReply = feedback.clear;
   const edit = useCallback((text: string) => {
@@ -412,7 +414,7 @@ export function ThreadPage({
                   thread={threadId} setDraft={setDraft} attach={attach} pasteLimit={view.pasteAsFileLines}
                   conversation={!activeWork && !answering.waits && !feedback.reply && editing === null && !recovery && !block &&
                     !view.uncertain && !pending.length && !saving && !attachError && !view.queued.length ? view.items : undefined}
-                  picker={skills} field={composerRef}
+                  picker={skills} field={composerRef} dictation={dictation}
                   autoFocus={focusComposer} autoComplete="off"
                   onSelect={event => rememberSelection(event.currentTarget)} onFocus={() => setOpened(true)}
                   className={cn("message-field max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent", small && "max-sm:min-h-12 max-sm:py-3 max-sm:pr-14")}
@@ -428,7 +430,7 @@ export function ThreadPage({
                     }
                     if (sends(event)) {
                       event.preventDefault();
-                      send(!touch() && (event.ctrlKey || event.metaKey));
+                      dictation.send(!touch() && (event.ctrlKey || event.metaKey));
                     }
                   }}
                 />
@@ -450,7 +452,8 @@ export function ThreadPage({
                         <IconPlayerStopFilled />
                       </Button>
                     )}
-                    <button type="button" className={cn(buttonVariants({ size: "icon-sm" }), "rounded-full")} data-slot="button" aria-label="Send" onClick={() => send()} disabled={!ready}>
+                    <DictateButton dictation={dictation} />
+                    <button type="button" className={cn(buttonVariants({ size: "icon-sm" }), "rounded-full")} data-slot="button" aria-label="Send" onClick={() => dictation.send()} disabled={!ready}>
                         <IconArrowUp />
                       </button>
                   </div>

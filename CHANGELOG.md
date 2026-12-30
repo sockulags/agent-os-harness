@@ -8,6 +8,7 @@ What changed for the person using Squad, newest first. The app shows this file u
 - Mention something new in a project's thread, and its agent hands it over instead of taking it on. The
   project's agent gives it to a new thread, or to the one that owns such work, with your own words. The
   thread shows where it went, and you never have to leave it or say it twice.
+- Dictate a message. Turn it on in **Settings → General → Dictation**, then press the microphone in the message field or `Ctrl+D` and talk. The words appear in the field while you speak, where the caret is, and you can go on typing. The sound stays on your computer. It needs Referat's dictation component.
 - Choose what Squad is for you under **Settings → Add-ons**. Work with code is always there. Slides is the first add-on, and when it is off neither you nor your agents see anything of it. Your files stay.
 - If you already use Squad, Slides stays on. When you start Squad for the first time, you choose.
 
