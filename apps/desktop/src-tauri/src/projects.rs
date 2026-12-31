@@ -102,6 +102,10 @@ impl tools::Host for Agents {
 
     fn changed(&self) {
         let _ = self.app.emit(CHANGED, ());
+        // A thread that hands over work goes on working, so nothing else may say so.
+        if let Some(desk) = self.app.try_state::<Arc<Desk>>() {
+            desk.add([]);
+        }
     }
 }
 
@@ -185,8 +189,7 @@ async fn tell_chat(
         .await;
     if told.is_err() {
         store::change(&home, project, |project| {
-            project.told.clone_from(&known.told);
-            project.own_turns = known.own_turns;
+            news::untell(project, &known, &items);
             Ok(())
         })?;
     }

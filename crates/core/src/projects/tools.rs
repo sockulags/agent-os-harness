@@ -17,7 +17,9 @@ use crate::mcp::ToolOutcome;
 
 mod decisions;
 mod dispatch;
+mod handoffs;
 pub use decisions::Submission;
+pub use handoffs::unheard as handed;
 
 /// Agents give up on a tool after about a minute. A longer clone goes on by itself.
 const PATIENCE: Duration = Duration::from_secs(45);
@@ -91,7 +93,7 @@ const CHAT: [&str; 6] = [
 ];
 
 pub(crate) fn is_ours(tool: &str) -> bool {
-    tool == VERIFY || EVERYONE.contains(&tool) || CHAT.contains(&tool)
+    [VERIFY, handoffs::TOOL].contains(&tool) || EVERYONE.contains(&tool) || CHAT.contains(&tool)
 }
 
 /// The threads of a project, without its chat, newest first.
@@ -172,6 +174,7 @@ fn schemas(chat: bool) -> Vec<Value> {
                     "assignment": text("Squad assignment id from the current Squad context, together with role."),
                     "role": text("Selected role id within that assignment."),
                     "provider": text("Another provider's id, only when the user or the task asks for one."),
+                    "handoff": handoffs::field(),
                 }, "required": ["repository", "title", "brief"]},
             }),
             json!({
@@ -181,11 +184,13 @@ fn schemas(chat: bool) -> Vec<Value> {
                     "thread": text("The thread's id."),
                     "message": text("What the thread should know or do."),
                     "feedback": {"type":"boolean","description":"Set true for user feedback. Requires the current first dispatch. Never retry as an ordinary message."},
+                    "handoff": handoffs::field(),
                 }, "required": ["thread", "message"]},
             }),
         ]);
         all.extend(schedules::schemas());
     } else {
+        all.push(handoffs::schema());
         all.push(json!({
             "name": VERIFY,
             "description": "Read verified instructions for this thread, standing project merge decisions and later restrictions in order, including after CI or restart. Recheck before a consequential action. No result means no authority from the relay. Never answers cards.",
@@ -244,6 +249,11 @@ async fn run(
             decisions::verify(home, &project, thread)
                 .ok_or_else(|| "No current verified project user message for this delivery.".into())
         }
+        handoffs::TOOL if !member.chat => {
+            let done = handoffs::give(home, &project, thread, arguments)?;
+            host.changed();
+            Ok(done)
+        }
         "project_overview" => overview(host, home, &store, &project),
         "read_project_thread" => {
             let meta = own(wanted(arguments, "thread")?)?;
@@ -293,6 +303,10 @@ async fn run(
         "message_thread" => {
             let meta = own(wanted(arguments, "thread")?)?;
             let message = wanted(arguments, "message")?;
+            let handoff = handoffs::waiting(&project, arguments, Some(&meta.id))?;
+            let handed = handoff
+                .as_ref()
+                .map_or_else(String::new, |known| handoffs::passage(home, known));
             let route = decisions::Route::take(
                 home,
                 &project,
@@ -308,7 +322,7 @@ async fn run(
                 ),
                 None => dispatch::context(&project, &meta.id),
             };
-            let mut message = relay(&format!("{context}{message}"), route.as_ref());
+            let mut message = relay(&format!("{context}{message}{handed}"), route.as_ref());
             if let Some(route) = &route
                 && route.feedback
             {
@@ -319,6 +333,10 @@ async fn run(
             }
             host.send(thread.to_owned(), meta.id.clone(), message.clone())
                 .await?;
+            if let Some(known) = &handoff {
+                handoffs::arrived(home, &project.id, &known.id, &meta.id)?;
+                host.changed();
+            }
             if let Some(c) = continuation {
                 c.attach(home, &project.id, &meta.id)?;
                 host.changed();
@@ -422,11 +440,12 @@ fn overview(
     let files = super::files::list(home, &project.id, &shown, &project.hidden_files);
     let or_none = |text: String| if text.is_empty() { "none".into() } else { text };
     Ok(format!(
-        "Project: {}{}\nRepositories: {}\nThreads:\n{}\nSchedules:\n{}\nFiles:{}\nMemory:\n{}",
+        "Project: {}{}\nRepositories: {}\nThreads:\n{}\nHandoffs:\n{}\nSchedules:\n{}\nFiles:{}\nMemory:\n{}",
         project.name,
         dispatch::roster(project),
         super::repositories(project),
         or_none(threads.join("\n")),
+        handoffs::list(project),
         or_none(
             host.schedules(&project.id)
                 .iter()

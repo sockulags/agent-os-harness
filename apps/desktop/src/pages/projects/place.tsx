@@ -10,6 +10,7 @@ import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadView } from "@/contracts/ThreadView";
 import { GLOW } from "@/lib/glass";
 import { cn } from "@/lib/utils";
+import { HandedOver } from "./HandedOver";
 import { ProjectAway } from "./ProjectAway";
 import { ProjectQuestions, type Answer } from "./ProjectQuestions";
 import { ProjectPanel } from "./ProjectPanel";
@@ -41,6 +42,7 @@ export function projectPlace(api: Api, list: ProjectList | null, view: ThreadVie
   const project = list?.projects.find(({ id }) => id === member.project);
   if (!list || !project) return undefined;
   if (!member.chat) return {
+    questions: () => <HandedOver project={project} view={view} rows={rows} onOpen={actions.open} />,
     home: project.name,
     back: (
       <Button size="xs" variant="ghost" className="h-7 max-w-40 min-w-0 shrink-0 rounded-lg px-1.5 text-muted-foreground pointer-coarse:h-10" title={`Back to ${project.name}`} aria-label={`Back to ${project.name}`} onClick={() => actions.open(project.chat)}>

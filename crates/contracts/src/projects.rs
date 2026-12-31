@@ -96,6 +96,36 @@ pub struct Project {
     #[serde(default)]
     #[ts(skip)]
     pub told: BTreeMap<String, String>,
+    /// Work its threads handed over, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<ProjectHandoff>>")]
+    pub handoffs: Vec<ProjectHandoff>,
+}
+
+/// Work that a thread found and that another thread should do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectHandoff {
+    /// Unique in the project.
+    pub id: String,
+    pub from: String,
+    pub title: String,
+    pub at: String,
+    /// The thread that has the work now. None while it waits for the project's chat.
+    pub to: Option<String>,
+    /// What the thread adds. Kept until the work has reached a thread.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(skip)]
+    pub brief: String,
+    /// What the user wrote about it, word for word.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(skip)]
+    pub words: Vec<String>,
+    /// Whether the project's chat has heard of it.
+    #[serde(default)]
+    #[ts(skip)]
+    pub told: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

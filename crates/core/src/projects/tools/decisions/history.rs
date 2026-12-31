@@ -143,6 +143,22 @@ impl History {
         Ok(())
     }
 
+    pub(super) fn direct(&self, store: &ThreadStore, id: &str, count: usize) -> Vec<String> {
+        let start = *self.start.get(id).unwrap_or(&0);
+        let mut found: Vec<_> = self
+            .records
+            .iter()
+            .skip(start)
+            .rev()
+            .filter(|record| record.direct && record.addressed.as_deref() == Some(id))
+            .filter_map(|record| record.source.resolve(store, id))
+            .map(|(_, _, text)| text)
+            .take(count)
+            .collect();
+        found.reverse();
+        found
+    }
+
     pub(super) fn verify(
         &self,
         store: &ThreadStore,

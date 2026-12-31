@@ -24,8 +24,8 @@ export function NewsItem({ text, at }: { text: string; at?: string }) {
   if (all.length && !threads.length) return null;
   if (threads.length) return (
     <ul className="flex max-w-3xl flex-col text-xs text-muted-foreground" data-kind="news" data-thread-entry="tool" data-thread-at={at} aria-label="News from the threads">
-      {threads.filter(({ state }) => state !== "waits for you").map(({ id, title, state, words }) => (
-        <li key={id} className="flex items-center" {...swipe(words || title, at ?? "", id)}>
+      {threads.filter(({ state }) => state !== "waits for you").map(({ id, title, state, words, handoff }) => (
+        <li key={id + (handoff ?? "")} className="flex items-center" {...swipe(words || title, at ?? "", id)}>
           <button type="button" disabled={!open} title={words || undefined} className="group/news flex max-w-full items-center gap-1 py-0.5 text-left enabled:hover:text-foreground pointer-coarse:min-h-10" onClick={() => open?.(id)}>
             <span className="min-w-0 truncate">{title}</span><span className="shrink-0">· {state}</span>
             <IconChevronRight className="size-3.5 shrink-0" aria-hidden />
