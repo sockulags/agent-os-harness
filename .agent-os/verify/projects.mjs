@@ -117,6 +117,8 @@ try {
   console.log("PASS a follow-up goes on in the finished thread with its suggested role");
 
   await button("Check discount codes", side()).click();
+  // The chat and its message field stay until the thread has loaded.
+  await app.page.getByRole("heading", { name: "Check discount codes", level: 1 }).waitFor();
   await send("The codes are fine. I also want a dark look for the shop");
   await app.page.getByText("The codes are as they were.").waitFor();
   await button("Open Add a dark look").click();
