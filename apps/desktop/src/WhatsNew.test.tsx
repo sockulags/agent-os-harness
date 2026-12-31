@@ -16,6 +16,11 @@ it("reads released versions and leaves unreleased notes and the closing line out
   ]);
 });
 
+it("lists numbered betas alongside stable versions", () => {
+  const text = "## 1.1.0-beta.2 · 2026-12-03\n\n- Beta.\n\n## 1.0.0 · 2026-12-01\n\n- Stable.";
+  expect(releases(text).map(entry => entry.version)).toEqual(["1.1.0-beta.2", "1.0.0"]);
+});
+
 it("has notes for this version first", () => {
   expect(releases(changelog)[0]?.version).toBe(packageJson.version);
 });
