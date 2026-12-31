@@ -45,7 +45,7 @@ tokio = { version = "1", features = ["io-util", "macros", "net", "process", "syn
 tauri = { version = "2", features = ["tray-icon"] }
 keepawake = "0.6"
 rfd = { version = "0.18", default-features = false }
-tauri-winrt-notification = "0.8"
+tauri-winrt-notification = "0.9"
 windows-version = "0.101"
 
 [dev-dependencies]
