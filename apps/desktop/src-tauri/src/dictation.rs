@@ -19,23 +19,27 @@ impl Microphone {
     }
 }
 
-// Only the model loader can request a download. It supplies one of four
-// pinned URLs, verifies SHA-256 and caches the result outside the project.
-fn fetch(url: &str, limit: u64) -> Result<Vec<u8>, String> {
+/// For the speech files, which come from fixed addresses.
+pub fn client() -> reqwest::Result<reqwest::Client> {
     #[expect(deprecated)]
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
+    reqwest::Client::builder()
+        // GitHub sends a release file from another address.
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::limited(3))
+        // A large model may take long, as long as something arrives.
+        .connect_timeout(Duration::from_secs(20))
+        .read_timeout(Duration::from_secs(30))
+        .build()
+}
+
+// Only the model loader can request a download. It supplies one of four
+// pinned URLs, verifies SHA-256 and caches the result outside the project.
+fn fetch(url: &str, limit: u64) -> Result<Vec<u8>, String> {
     tauri::async_runtime::block_on(async {
-        let client = reqwest::Client::builder()
-            // GitHub sends a release file from another address.
-            .https_only(true)
-            .redirect(reqwest::redirect::Policy::limited(3))
-            // A large model may take long, as long as something arrives.
-            .connect_timeout(Duration::from_secs(20))
-            .read_timeout(Duration::from_secs(30))
-            .build()?;
-        let mut response = client.get(url).send().await?.error_for_status()?;
+        let mut response = client()?.get(url).send().await?.error_for_status()?;
         let mut bytes = vec![];
         while let Some(chunk) = response.chunk().await? {
             if (bytes.len() + chunk.len()) as u64 > limit {

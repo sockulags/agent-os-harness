@@ -228,8 +228,10 @@ TinyASR writes both languages. KB-Whisper is larger and gets more Swedish words 
 
 - **KB-Whisper small** downloads 145 MB the first time and runs on the processor. TinyASR shows the
   words as you talk, and KB-Whisper writes the final text after each pause.
-- **KB-Whisper from Referat** uses the engine Referat has installed, on the graphics card where it
-  can. Without it, TinyASR writes Swedish.
+- **KB-Whisper large** makes the fewest mistakes and needs an Nvidia graphics card. Press **Install**
+  under the setting to download the engine (655 MB) and the model (3.1 GB). Squad and Referat use the
+  same files, so if you have installed it in one of them, the other finds it. Until it is installed,
+  TinyASR writes Swedish. The words appear after a short delay.
 
 If the microphone or the engine is lost, the words on screen stay.
 
@@ -278,14 +280,15 @@ tools. **Start over** clears the notes and the conversation.
 ### Talk with the microphone (experimental)
 
 Dictation with the microphone is experimental and may change. It needs the dictation
-component of Referat, a separate app. Typing and pasting work without it.
+component of Referat, a separate app, or **KB-Whisper large** from Squad's settings. Typing and pasting work without it.
 
 Press `Ctrl+Shift+J`, or the microphone in the panel, and talk. The words appear while
 you speak, and each thought is heard when you pause. If you keep talking, it is heard in
 parts, so Harness can search and take notes meanwhile. Words that may still change only
 show on screen. Fixed phrases always wait for a pause, so `ja, men vänta` is not a yes.
 
-The microphone button appears when Referat's dictation component is installed. Harness
+The microphone button appears when Referat's dictation component is installed, by Referat or as
+**KB-Whisper large** in Squad. Harness
 runs its own copy of that engine, which takes about 2.3 GB of graphics memory and is
 released ten minutes after you stop. The sound stays on your computer. The text goes to
 Claude Haiku as described above. Choose Swedish or English with **SV** or **EN** while the

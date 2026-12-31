@@ -13,7 +13,8 @@ import type { ProjectGit } from "./contracts/ProjectGit";
 import type { ProjectIssue } from "./contracts/ProjectIssue";
 import type { ReviewedPull } from "./contracts/ReviewedPull";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { tinySpeech } from "./dictation/speech";
+import type { LargeSpeechApi } from "./dictation/large";
+import { installedSpeech, tinySpeech } from "./dictation/speech";
 import type { SpeechEvent } from "./contracts/SpeechEvent";
 import type { SpeechApi } from "./pages/listening"; import { addonCalls } from "./addons/calls";
 import type { PairingCode } from "./contracts/PairingCode";
@@ -99,10 +100,11 @@ export interface Api {
   /** Threads whose messages contain the words. */
   searchThreads?(words: string): Promise<ThreadHit[]>;
   deleteThread?(id: string): Promise<void>;
-  /** Sorts what the user says into notes, actions and a reply. Sends nothing to an agent. */
-  /** Live speech to text, where Referat's engine is installed. */
+  /** Live speech to text, where the engine Referat and Squad share is installed. */
   speech?: SpeechApi;
   dictation?: SpeechApi;
+  /** KB-Whisper large, which Squad and Referat share. */
+  largeSpeech?: LargeSpeechApi;
   storage?(): Promise<StorageUse>;
   /** Removes everything in the Harness home that can be made again. */
   freeSpace?(): Promise<void>;
@@ -483,6 +485,7 @@ export const tauriApi: Api = {
   ...createApi(tauriHost),
   // The sound goes through the app window, so a phone has no microphone here.
   dictation: tinySpeech(listener => tauriHost.listenTo("window-hidden", listener)),
+  largeSpeech: installedSpeech,
   speech: {
     available: () => tauriHost.call<boolean>("speech_available"),
     start: (language, words, listener) => {

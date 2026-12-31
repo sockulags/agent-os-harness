@@ -96,7 +96,7 @@ fn known_values_come_from_the_types_and_the_providers() {
     assert_eq!(control(&all, "dictation.enabled"), SettingControl::Switch);
     assert_eq!(
         options(control(&all, "dictation.swedish")),
-        ["tinyAsr", "kbWhisperSmall", "referat"]
+        ["tinyAsr", "kbWhisperSmall", "kbWhisperLarge"]
     );
     for key in ["roles.builder.provider", "roles.allowedProviders"] {
         assert_eq!(options(control(&all, key)), ["claude", "codex", "gemini"]);

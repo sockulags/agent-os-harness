@@ -91,7 +91,7 @@ export const SAMPLE_FIELDS: SettingField[] = [
   { key: "checks.commands.test", control: { kind: "text", optional: true } },
   { key: "dictation.enabled", control: { kind: "switch" } },
   { key: "dictation.language", control: { kind: "choice", options: named("sv", "en"), optional: false } },
-  { key: "dictation.swedish", control: { kind: "choice", options: [{ value: "tinyAsr", name: "TinyASR" }, { value: "kbWhisperSmall", name: "KB-Whisper small" }, { value: "referat", name: "KB-Whisper from Referat" }], optional: false } },
+  { key: "dictation.swedish", control: { kind: "choice", options: [{ value: "tinyAsr", name: "TinyASR" }, { value: "kbWhisperSmall", name: "KB-Whisper small" }, { value: "kbWhisperLarge", name: "KB-Whisper large" }], optional: false } },
   { key: "gate.confirmPatterns", control: { kind: "lines" } },
   { key: "gate.planFirst", control: { kind: "switch" } },
   { key: "mcpServers", control: { kind: "json" } },

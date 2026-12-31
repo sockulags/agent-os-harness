@@ -1,6 +1,9 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { LargeSpeech } from "@/contracts/LargeSpeech";
+import type { LargeSpeechStep } from "@/contracts/LargeSpeechStep";
 import type { SpeechEvent } from "@/contracts/SpeechEvent";
 import type { SpeechApi } from "@/pages/listening";
+import { largeSpeech } from "./large";
 
 /** One microphone. A late stop or packet must never reach the next recording. */
 export function tinySpeech(onHidden: SpeechApi["onHidden"]): SpeechApi {
@@ -45,3 +48,9 @@ export function tinySpeech(onHidden: SpeechApi["onHidden"]): SpeechApi {
     },
   };
 }
+
+export const installedSpeech = largeSpeech(() => invoke<LargeSpeech>("large_speech"), listener => {
+  const onStep = new Channel<LargeSpeechStep>();
+  onStep.onmessage = listener;
+  return invoke<void>("install_large_speech", { onStep });
+});

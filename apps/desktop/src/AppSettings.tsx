@@ -114,6 +114,7 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
         }} />}
         {onSettings && (
           <SettingsPage onShortcuts={onShortcuts} permissions={section === "permissions"}
+            largeSpeech={api.largeSpeech}
             preferences={<PreferencesPage loaded={preferences} save={api.savePreferences} />}
             page={section === "permissions" || preferences ? settings : null}
             fields={fields}

@@ -13,8 +13,8 @@ const engine = (streaming: boolean, installed = true) => ({
 
 it("sends Swedish to the chosen engine, and English to TinyASR", async () => {
   const [tiny, whisper] = [engine(true), engine(false)];
-  let chosen: SwedishEngine = "referat";
-  const speech = chatSpeech(tiny, whisper, () => chosen, () => ["my-store"]);
+  let chosen: SwedishEngine = "kbWhisperLarge";
+  const speech = chatSpeech(tiny, whisper, { check: async () => "installed" }, () => chosen, () => ["my-store"]);
   const tell = vi.fn();
   await speech.start("sv", ["GitHub"], tell);
   expect(whisper.start).toHaveBeenCalledExactlyOnceWith("sv", ["GitHub", "my-store"], tell);
@@ -28,8 +28,9 @@ it("sends Swedish to the chosen engine, and English to TinyASR", async () => {
   await speech.start("sv", [], tell);
   expect(tiny.start).toHaveBeenLastCalledWith("sv", [], tell, "kbWhisperSmall");
   expect(whisper.start).toHaveBeenCalledOnce();
-  await chatSpeech(tiny, engine(false, false), () => "referat", () => []).start("sv", ["A"], tell);
-  expect(tiny.start).toHaveBeenLastCalledWith("sv", ["A"], tell, "tinyAsr");
+  for (const [here, state] of [[false, "unsupported"], [true, "missing"]] as const)
+    await chatSpeech(tiny, engine(false, here), { check: async () => state }, () => "kbWhisperLarge", () => []).start("sv", ["A"], tell);
+  expect(tiny.start.mock.calls.slice(-2)).toEqual([1, 2].map(() => ["sv", ["A"], tell, "tinyAsr"]));
 });
 
 async function dictating(streaming: boolean) {

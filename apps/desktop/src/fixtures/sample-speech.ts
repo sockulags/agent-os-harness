@@ -1,3 +1,4 @@
+import { largeSpeech } from "../dictation/large";
 import type { SpeechApi } from "../pages/listening";
 import type { SpeechEvent } from "../contracts/SpeechEvent";
 
@@ -44,3 +45,13 @@ export const sampleSpeech: SpeechApi = {
   },
   onHidden: () => () => undefined,
 };
+
+let installed = false;
+
+export const sampleLargeSpeech = largeSpeech(async () => installed ? "installed" : "missing", async tell => {
+  for (let percent = 0; percent < 100; percent += 4) {
+    tell(percent < 48 ? { kind: "engine", percent: percent * 2 } : percent < 52 ? { kind: "unpacking" } : { kind: "model", percent: (percent - 50) * 2 });
+    await new Promise(done => setTimeout(done, 400));
+  }
+  installed = true;
+});

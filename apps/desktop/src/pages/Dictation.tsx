@@ -34,8 +34,8 @@ export function useDictationSource(api: Api, names: string[], settled: boolean):
   const latest = useRef(names);
   useLayoutEffect(() => { latest.current = names; });
   const swedish = useRef<SwedishEngine>("tinyAsr");
-  const { dictation: tiny, speech: whisper } = api;
-  const speech = useMemo(() => tiny && chatSpeech(tiny, whisper, () => swedish.current, () => latest.current), [tiny, whisper]);
+  const { dictation: tiny, speech: whisper, largeSpeech: large } = api;
+  const speech = useMemo(() => tiny && chatSpeech(tiny, whisper, large, () => swedish.current, () => latest.current), [tiny, whisper, large]);
   useEffect(() => {
     if (!speech || !settled) return;
     let current = true;
@@ -60,7 +60,7 @@ export function useDictationSource(api: Api, names: string[], settled: boolean):
 }
 
 /** The setting comes as JSON. */
-const SWEDISH: Record<string, SwedishEngine> = { '"kbWhisperSmall"': "kbWhisperSmall", '"referat"': "referat" };
+const SWEDISH: Record<string, SwedishEngine> = { '"kbWhisperSmall"': "kbWhisperSmall", '"kbWhisperLarge"': "kbWhisperLarge" };
 
 const OFF = { on: false, phase: "off", error: "" } as const;
 const none = () => () => undefined;

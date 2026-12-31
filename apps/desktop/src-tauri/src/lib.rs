@@ -264,6 +264,7 @@ pub fn run() {
         .manage(audience::Audience::default())
         .manage(harness_core::addons::hands_free::Conversation::default())
         .manage(harness_core::speech::Speech::default())
+        .manage(speech::Installing::default())
         .manage(dictation::Microphone::default())
         .on_window_event(viewer::cleanup)
         .on_window_event(audience::cleanup)
@@ -284,6 +285,8 @@ pub fn run() {
             hands_free::think_aloud,
             hands_free::forget_thoughts,
             speech::speech_available,
+            speech::large_speech,
+            speech::install_large_speech,
             speech::listen_start,
             speech::listen_audio,
             speech::listen_stop,

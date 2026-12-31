@@ -748,8 +748,9 @@ settings page, and every change can be undone.
     `dictation.enabled` is on, as it is by default. The first use asks for Swedish or English
     unless `dictation.language` is set, and explains how to change it in Settings. TinyASR runs
     locally. `dictation.swedish` chooses what writes Swedish: TinyASR, KB-Whisper small, which
-    Squad downloads and which rewrites each phrase TinyASR has shown, or the engine Referat
-    installs. Words on screen stay if the microphone or engine is lost. It can use names and
+    Squad downloads and which rewrites each phrase TinyASR has shown, or KB-Whisper
+    large on an Nvidia graphics card. Large is Referat's engine and model in the folder Referat uses.
+    Either app installs them for both, and TinyASR writes Swedish until all of it is there. Words on screen stay if the microphone or engine is lost. It can use names and
     corrections saved for the active project. Words appear at the caret as the user talks, with
     unfinished words in italics. The user can type meanwhile and a change to unfinished words wins
     over the rest of them. Sending waits for the last words, except at a second press or after a

@@ -44,14 +44,35 @@ pub enum SwedishEngine {
     TinyAsr,
     /// Squad downloads the model. TinyASR shows the words until a phrase is over.
     KbWhisperSmall,
-    /// The engine Referat installs, which uses the graphics card where it can.
-    Referat,
+    /// Referat's engine on an Nvidia graphics card, installed by either app for both.
+    KbWhisperLarge,
 }
 
 impl SwedishEngine {
     pub const ALL: [(SwedishEngine, &'static str); 3] = [
         (SwedishEngine::TinyAsr, "TinyASR"),
         (SwedishEngine::KbWhisperSmall, "KB-Whisper small"),
-        (SwedishEngine::Referat, "KB-Whisper from Referat"),
+        (SwedishEngine::KbWhisperLarge, "KB-Whisper large"),
     ];
+}
+
+/// Whether KB-Whisper large, the engine and the model, is on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum LargeSpeech {
+    Installed,
+    Missing,
+    /// There is no Nvidia graphics card, or its driver is missing.
+    Unsupported,
+}
+
+/// How far the installation of KB-Whisper large has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum LargeSpeechStep {
+    Engine { percent: u8 },
+    Unpacking,
+    Model { percent: u8 },
 }
