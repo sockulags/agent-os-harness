@@ -1,0 +1,49 @@
+name: Speech model
+
+# Publishes the KB-Whisper small file that crates/dictation/src/assets.rs downloads, made from the
+# original so that anyone can repeat it. Run it by hand, once. It is a pre-release and never Latest,
+# because the updater and the release workflow read Latest as Squad's own version.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MODEL: 3564d61a42fc210ceaa55a22a96dd64478959c78
+      WHISPER_CPP: c331e9ca30b539cb5104150cabd654b6d6cd011c
+      FILE: kb-whisper-small-q4_k.bin
+      SHA256: 4524a75fcade468d863b0e78d79d9c79c5054369f0a73af3d8a9ad16c891f0b9
+    steps:
+      - name: Build the whisper.cpp quantizer
+        run: |
+          git init -q whisper.cpp
+          git -C whisper.cpp fetch -q --depth 1 https://github.com/ggml-org/whisper.cpp "$WHISPER_CPP"
+          git -C whisper.cpp checkout -q FETCH_HEAD
+          cmake -S whisper.cpp -B build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
+          cmake --build build -j "$(nproc)" --target whisper-quantize
+      - name: Compress the model and compare it with the file Squad expects
+        run: |
+          curl -fsSL --retry 3 -o ggml-model.bin "https://huggingface.co/KBLab/kb-whisper-small/resolve/$MODEL/ggml-model.bin"
+          build/bin/whisper-quantize ggml-model.bin "$FILE" q4_k
+          echo "$SHA256  $FILE" | sha256sum --check
+      - name: Publish the model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<NOTES
+          KB-Whisper small for Squad's Swedish dictation. Squad downloads this file when you choose **KB-Whisper small**, so there is nothing to install by hand.
+
+          Made from [KBLab/kb-whisper-small](https://huggingface.co/KBLab/kb-whisper-small) (revision $MODEL) by the National Library of Sweden, licensed under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). The change is compression to 4 bits with whisper.cpp $WHISPER_CPP.
+
+          SHA-256: $SHA256
+          NOTES
+          gh release create kb-whisper-small-q4k-1 "$FILE" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "KB-Whisper small for dictation" --notes-file notes.md \
+            --prerelease --latest=false
