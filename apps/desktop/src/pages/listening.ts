@@ -1,4 +1,5 @@
 import { message } from "@/lib/utils";
+import { MICROPHONE_TAKEN, microphoneTaken } from "./microphoneLock";
 import type { SpeechEvent } from "@/contracts/SpeechEvent";
 
 export interface SpeechApi {
@@ -27,6 +28,8 @@ const INVENTED = /^(?:undertext(?:er|ning)?\b.*|textning\b.*|svensktextning\.nu|
 
 /** Where the words go. A mark is what was on screen as someone began to speak. */
 export interface Ear<Mark> {
+  /** Words on screen stay when the microphone or the engine is lost. */
+  keepsUnfinished?: boolean;
   begin(): Mark;
   /** False when the words from then are no longer wanted. */
   isCurrent(mark: Mark): boolean;
@@ -88,6 +91,8 @@ export class Listening<Mark> {
       this.set({ phase: "restarting", error: "" });
     }
     if (this.again) return;
+    // Starting the shared engine would end the session that has the microphone.
+    if (microphoneTaken()) return this.set({ error: MICROPHONE_TAKEN });
     this.reset();
     this.discarded = false;
     const session = ++this.session;
@@ -155,12 +160,22 @@ export class Listening<Mark> {
   private over(whole: boolean, error: string) {
     this.release();
     this.flush(true, whole);
+    if (!whole) this.keep();
     this.reset();
     this.session++;
     this.set({ on: false, phase: "off", error: error || this.state.error });
     const again = this.again;
     this.again = null;
     again?.();
+  }
+
+  private keep() {
+    const began = this.speech.streaming ? this.began : this.begun.at(-1)?.began;
+    if (!this.store.keepsUnfinished || !this.tail || began == null || !this.store.isCurrent(began)) return;
+    const text = this.tail;
+    this.tail = "";
+    this.store.hearing("");
+    this.store.hear(text, began, true);
   }
 
   private reset() {
@@ -209,6 +224,7 @@ export class Listening<Mark> {
         this.lastVoice = Date.now();
         this.began ??= this.store.begin();
         const current = this.store.isCurrent(this.began);
+        this.tail = event.kind === "partial" ? event.text : "";
         if (event.kind === "partial") {
           if (current) this.store.hearing(event.text);
         } else {

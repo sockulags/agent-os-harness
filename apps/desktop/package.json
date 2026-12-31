@@ -1,6 +1,6 @@
 {
   "name": "harness-desktop",
-  "version": "0.26.0-beta.1",
+  "version": "0.25.0",
   "private": true,
   "license": "MIT",
   "type": "module",

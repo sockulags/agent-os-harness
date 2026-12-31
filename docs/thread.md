@@ -223,9 +223,13 @@ write `GitHub = git hub, gitt hab`. The words after the equals sign are replaced
 words in dictated text. Names and corrections work in both languages and stay on this device.
 The project's threads share a list. A standalone folder has its own list, also used by its worktrees.
 
+Swedish goes to KB-Whisper if Referat has installed its dictation component, since it hears Swedish
+better. Turn on **Always use TinyASR** in the settings to use the smaller model anyway. English
+always goes to TinyASR. If the microphone or the engine is lost, the words on screen stay.
+
 TinyASR downloads the selected language model and voice detector from GitHub on first use
 (about 35–41 MB). Once cached, they work offline. Audio stays on the computer. This works
-independently of Hands-free and does not require Referat. Only one mode listens at a time.
+without Referat. Only one mode listens at a time.
 On a phone, use the keyboard's own dictation.
 
 ## Hands-free

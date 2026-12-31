@@ -7,6 +7,10 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 use tinyasr::{Event, Models, Options, Session, Word};
 
+/// The window may still be asking for permission to use the microphone.
+const FIRST_SOUND: Duration = Duration::from_secs(120);
+const NEXT_SOUND: Duration = Duration::from_secs(15);
+
 type Fetch = dyn Fn(&str) -> Result<Vec<u8>, String> + Send;
 type Report = Arc<dyn Fn(SpeechEvent) + Send + Sync>;
 
@@ -188,9 +192,11 @@ fn transcribe(
     }
     (request.report)(SpeechEvent::Ready);
     let mut samples = [0.0f32; 640];
+    let mut patience = FIRST_SOUND;
     loop {
-        match request.audio.recv_timeout(Duration::from_secs(15)) {
+        match request.audio.recv_timeout(patience) {
             Ok(pcm) => {
+                patience = NEXT_SOUND;
                 for (out, bytes) in samples.iter_mut().zip(pcm.chunks_exact(2)) {
                     *out = f32::from(i16::from_le_bytes([bytes[0], bytes[1]])) / 32768.0;
                 }

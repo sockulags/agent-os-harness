@@ -31,7 +31,7 @@ export function LanguagePicker({ choose, cancel }: { choose(language: DictationL
         <Button type="button" size="lg" variant="outline" disabled={saving} onClick={() => void pick("sv")}>Svenska</Button>
         <Button type="button" size="lg" variant="outline" disabled={saving} onClick={() => void pick("en")}>English</Button>
       </div>
-      <p className="text-xs text-muted-foreground">Squad downloads about 35–41 MB the first time you use a language. TinyASR runs on your computer. Your audio stays here.</p>
+      <p className="text-xs text-muted-foreground">Your audio stays on this computer. TinyASR downloads about 35–41 MB the first time you use a language. Swedish uses KB-Whisper if Referat has installed it.</p>
       {error && <p role="alert" className="mt-2 text-destructive">{error}</p>}
     </DialogContent>
   </Dialog>;

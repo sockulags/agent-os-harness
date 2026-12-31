@@ -1,13 +1,12 @@
-// Only one mode should receive the user's voice at a time.
-let taken = false;
+import { takeMicrophone } from "./microphoneLock";
+
 export async function openMicrophone(onSound: (pcm: ArrayBuffer) => void, onLost: () => void, packetSize = 1600) {
-  if (taken) throw new Error("Another part of Squad is listening. Stop it before using the microphone here.");
-  taken = true;
+  const free = takeMicrophone();
   try {
     const close = await capture(onSound, onLost, packetSize);
-    return () => { taken = false; close(); };
+    return () => { free(); close(); };
   } catch (failure) {
-    taken = false;
+    free();
     throw failure;
   }
 }

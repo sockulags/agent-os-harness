@@ -207,7 +207,7 @@ function Workspace({ api, initial = { kind: "new" }, restore = false }: Props) {
   const { on: addons } = useAddons();
   const [called, setCalled] = useState<string | null>(null);
   const names = namesToSpell(recentFolders, playbooks, threads);
-  const dictation = useDictationSource(api, dialog === null);
+  const dictation = useDictationSource(api, names, dialog === null);
   const { listed, setListed } = useShortcuts({ rows: threads, current: openId, sidebarVisible, toggleSidebar, open });
 
   const rowsRef = useRef(threads);

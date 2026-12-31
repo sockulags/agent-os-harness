@@ -12,4 +12,8 @@ enabled: boolean,
 /**
  * The language the user speaks. The model hears the wrong words when it has to guess.
  */
-language: DictationLanguage, };
+language: DictationLanguage, 
+/**
+ * Swedish goes to TinyASR too. Otherwise Referat's KB-Whisper reads it where it is installed.
+ */
+alwaysTinyAsr: boolean, };

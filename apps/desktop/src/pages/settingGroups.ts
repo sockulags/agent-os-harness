@@ -5,8 +5,9 @@ export const GROUPS = {
   dictation: {
     title: "Dictation",
     keys: {
-      "dictation.enabled": ["Microphone in the message field", "Press Ctrl+D to dictate locally with TinyASR. The first use downloads about 35–41 MB per language. Use the book next to the microphone to add project words."],
+      "dictation.enabled": ["Microphone in the message field", "Press Ctrl+D to dictate. The sound stays on your computer. TinyASR downloads about 35–41 MB the first time you use a language. Use the book next to the microphone to add project words."],
       "dictation.language": ["Language you speak", ""],
+      "dictation.alwaysTinyAsr": ["Always use TinyASR", "When off, KB-Whisper writes Swedish if Referat has installed it. It hears more words right but needs more memory."],
     },
   },
   threads: {
