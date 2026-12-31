@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/contracts", "crates/core", "crates/acp", "crates/cli", "apps/desktop/src-tauri"]
+members = ["crates/contracts", "crates/dictation", "crates/core", "crates/acp", "crates/cli", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.25.0"
@@ -13,3 +13,16 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# Keep streaming inference ahead of the microphone even in a development build.
+[profile.dev.package.tinyasr]
+opt-level = 3
+
+[profile.release.package.tinyasr]
+opt-level = 3
+
+[profile.dev.package.whisper-rs-sys]
+opt-level = 3
+
+[profile.release.package.whisper-rs-sys]
+opt-level = 3

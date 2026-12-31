@@ -1,9 +1,13 @@
 import { message } from "@/lib/utils";
+import { MICROPHONE_TAKEN, microphoneTaken } from "./microphoneLock";
+import type { SwedishEngine } from "@/contracts/SwedishEngine";
 import type { SpeechEvent } from "@/contracts/SpeechEvent";
 
 export interface SpeechApi {
+  /** Streaming engines are ready before capture and finalize their own sentences. */
+  streaming?: boolean;
   available(): Promise<boolean>;
-  start(language: string, words: string[], onEvent: (event: SpeechEvent) => void): Promise<void>;
+  start(language: string, words: string[], onEvent: (event: SpeechEvent) => void, engine?: SwedishEngine): Promise<void>;
   audio(pcm: ArrayBuffer): Promise<void>;
   stop(): Promise<void>;
   /** The window was closed to the tray. */
@@ -25,6 +29,8 @@ const INVENTED = /^(?:undertext(?:er|ning)?\b.*|textning\b.*|svensktextning\.nu|
 
 /** Where the words go. A mark is what was on screen as someone began to speak. */
 export interface Ear<Mark> {
+  /** Words on screen stay when the microphone or the engine is lost. */
+  keepsUnfinished?: boolean;
   begin(): Mark;
   /** False when the words from then are no longer wanted. */
   isCurrent(mark: Mark): boolean;
@@ -55,6 +61,7 @@ export class Listening<Mark> {
   private line: Promise<unknown> = Promise.resolve();
   private tail = "";
   private pending = 0;
+  private discarded = false;
 
   constructor(private store: Ear<Mark>, private speech: SpeechApi, private open: OpenMicrophone) {}
 
@@ -69,7 +76,10 @@ export class Listening<Mark> {
   }
 
   /** Whether something said has not been heard yet. */
-  expecting = () => this.state.phase !== "off" && (this.speaking || this.begun.length > 0 || this.sentences.length > 0);
+  expecting = () => this.state.phase !== "off" && (this.speech.streaming || this.speaking || this.begun.length > 0 || this.sentences.length > 0);
+
+  /** A second Send already took the draft including its provisional text. */
+  discard = () => { this.discarded = true; };
 
   dismiss = () => this.set({ error: "" });
 
@@ -82,22 +92,39 @@ export class Listening<Mark> {
       this.set({ phase: "restarting", error: "" });
     }
     if (this.again) return;
+    // Starting the shared engine would end the session that has the microphone.
+    if (microphoneTaken()) return this.set({ error: MICROPHONE_TAKEN });
     this.reset();
+    this.discarded = false;
     const session = ++this.session;
     const mine = () => session === this.session;
     this.lastVoice = Date.now();
     this.set({ on: true, phase: "loading", error: "" });
     try {
       await this.inOrder(() => this.speech.start(language, words, event => { if (mine()) this.event(event); }));
-      if (!mine() || !this.state.on) return;
-      const close = await this.open(pcm => { if (mine()) this.sound(pcm); }, () => { if (mine()) this.fail("The microphone was disconnected."); });
-      // Turned off while the permission question was open.
+    } catch (failure) {
+      if (mine()) {
+        if (this.speech.streaming) this.over(false, message(failure));
+        else this.fail(message(failure));
+      }
+      return;
+    }
+    if (!this.speech.streaming) await this.capture(session);
+  };
+
+  private async capture(session: number) {
+    const mine = () => session === this.session;
+    if (!mine() || !this.state.on) return;
+    try {
+      const close = await this.open(pcm => { if (mine() && this.state.on) this.sound(pcm); }, () => { if (mine()) this.fail("The microphone was disconnected."); });
       if (!mine() || !this.state.on) return close();
       this.close = close;
+      this.lastVoice = Date.now();
+      if (this.speech.streaming) this.set({ phase: "listening" });
     } catch (failure) {
       if (mine()) this.fail(message(failure));
     }
-  };
+  }
 
   /** The last words still arrive, and then the engine reports that it has stopped. */
   stop = () => {
@@ -134,12 +161,22 @@ export class Listening<Mark> {
   private over(whole: boolean, error: string) {
     this.release();
     this.flush(true, whole);
+    if (!whole) this.keep();
     this.reset();
     this.session++;
     this.set({ on: false, phase: "off", error: error || this.state.error });
     const again = this.again;
     this.again = null;
     again?.();
+  }
+
+  private keep() {
+    const began = this.speech.streaming ? this.began : this.begun.at(-1)?.began;
+    if (!this.store.keepsUnfinished || !this.tail || began == null || !this.store.isCurrent(began)) return;
+    const text = this.tail;
+    this.tail = "";
+    this.store.hearing("");
+    this.store.hear(text, began, true);
   }
 
   private reset() {
@@ -181,6 +218,26 @@ export class Listening<Mark> {
   }
 
   private event(event: SpeechEvent) {
+    if (this.speech.streaming) {
+      if (event.kind === "ready") return void this.capture(this.session);
+      if (event.kind === "partial" || event.kind === "sentence") {
+        if (this.discarded) return;
+        this.lastVoice = Date.now();
+        this.began ??= this.store.begin();
+        const current = this.store.isCurrent(this.began);
+        this.tail = event.kind === "partial" ? event.text : "";
+        if (event.kind === "partial") {
+          if (current) this.store.hearing(event.text);
+        } else {
+          if (current) {
+            this.store.hearing("");
+            this.store.hear(event.text, this.began);
+          }
+          this.began = null;
+        }
+        return;
+      }
+    }
     this.forget();
     switch (event.kind) {
       case "loading": if (this.state.on) this.set({ phase: "loading" }); return;

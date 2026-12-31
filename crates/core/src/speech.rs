@@ -17,6 +17,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, mpsc};
 use tokio::task::JoinHandle;
 
+pub mod install;
 mod pauses;
 use pauses::{Cut, Cutter};
 
@@ -92,6 +93,11 @@ impl Speech {
         let sent = started.send(order).await;
         *engine = Some(started);
         sent.map_err(|_| "The speech engine stopped.".into())
+    }
+
+    /// Lets go of the running engine, so the next start takes the one installed since.
+    pub async fn renew(&self) {
+        *self.0.lock().await = None;
     }
 
     /// 16 kHz mono 16-bit little endian.

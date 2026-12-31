@@ -745,11 +745,16 @@ settings page, and every change can be undone.
     to the agent's recommendations, or answer later. A question put off never blocks the message
     field. The agent is told not to guess and to finish only what does not depend on the answer.
 103. The message field takes dictation, in threads, projects and new threads, when
-    `dictation.enabled` is on. It is off from the start. `dictation.language` says what the user speaks.
-    Words appear at the caret while the user talks, and those that may still change look different.
-    The user can type meanwhile, and a change to unfinished words wins over the rest of them. Sending
-    waits for the last words, except at a second press or after a failure. The engine is the one Think
-    aloud uses, one at a time, and the sound stays on the computer. Think aloud is unchanged.
+    `dictation.enabled` is on, as it is by default. The first use asks for Swedish or English
+    unless `dictation.language` is set, and explains how to change it in Settings. TinyASR runs
+    locally. `dictation.swedish` chooses what writes Swedish: TinyASR, KB-Whisper small, which
+    Squad downloads and which rewrites each phrase TinyASR has shown, or KB-Whisper
+    large on an Nvidia graphics card. Large is Referat's engine and model in the folder Referat uses.
+    Either app installs them for both, and TinyASR writes Swedish until all of it is there. Words on screen stay if the microphone or engine is lost. It can use names and
+    corrections saved for the active project. Words appear at the caret as the user talks, with
+    unfinished words in italics. The user can type meanwhile and a change to unfinished words wins
+    over the rest of them. Sending waits for the last words, except at a second press or after a
+    failure. The microphone has only one listener at a time. Hands-free retains its own engine.
 
 ## Later phases (outline)
 

@@ -206,17 +206,39 @@ check the thread before sending again.
 
 ## Dictate a message
 
-Turn on **Settings → General → Dictation** and choose Swedish or English. A microphone then stands
-beside **Send**, in threads, projects and new threads. Press it or `Ctrl+D` and talk. The words appear
-at the caret. Those that may still change are grey. You can type meanwhile. If you change a grey word,
-your change stays and the rest of that sentence is left out.
+Press the microphone beside **Send** or press `Ctrl+D` in a thread, project or new thread.
+The first time, choose **Svenska** or **English**. Change the language or hide the microphone in
+**Settings → General → Dictation**. Wait for **Listening** before you talk. Press the microphone
+again to stop and review the draft.
 
+Words appear at the caret. Words in italics can change as Squad hears more. You can type meanwhile.
+If you edit an unfinished phrase, your edit wins and the rest of that phrase is left out.
 `Enter` waits for the last words, sends the message and turns the microphone off. Press it again
 to send what is on screen at once. The microphone also turns off when you leave the thread, when
 you close the window to the tray and after five quiet minutes.
 
-It uses the same engine as Hands-free, from Referat's dictation component, and the sound stays on your
-computer. Only one of them listens at a time. On a phone, use the keyboard's own dictation.
+Open the book beside the microphone to add **Project words**. Enter up to 30 names, one per line.
+`GitHub` helps the model recognize the name and keeps that spelling. To correct a recurring mistake,
+write `GitHub = git hub, gitt hab`. The words after the equals sign are replaced only as whole
+words in dictated text. Names and corrections work in both languages and stay on this device.
+The project's threads share a list. A standalone folder has its own list, also used by its worktrees.
+
+TinyASR writes both languages. KB-Whisper is larger and gets more Swedish words right. Choose it under
+**Engine for Swedish** in the settings:
+
+- **KB-Whisper small** downloads 145 MB the first time and runs on the processor. TinyASR shows the
+  words as you talk, and KB-Whisper writes the final text after each pause.
+- **KB-Whisper large** makes the fewest mistakes and needs an Nvidia graphics card. Press **Install**
+  under the setting to download the engine (655 MB) and the model (3.1 GB). Squad and Referat use the
+  same files, so if you have installed it in one of them, the other finds it. Until it is installed,
+  TinyASR writes Swedish. The words appear after a short delay.
+
+If the microphone or the engine is lost, the words on screen stay.
+
+TinyASR downloads the selected language model and voice detector from GitHub on first use
+(about 35–41 MB). Once cached, they work offline. Audio stays on the computer. This works
+without Referat. Only one mode listens at a time.
+On a phone, use the keyboard's own dictation.
 
 ## Hands-free
 
@@ -258,14 +280,15 @@ tools. **Start over** clears the notes and the conversation.
 ### Talk with the microphone (experimental)
 
 Dictation with the microphone is experimental and may change. It needs the dictation
-component of Referat, a separate app. Typing and pasting work without it.
+component of Referat, a separate app, or **KB-Whisper large** from Squad's settings. Typing and pasting work without it.
 
 Press `Ctrl+Shift+J`, or the microphone in the panel, and talk. The words appear while
 you speak, and each thought is heard when you pause. If you keep talking, it is heard in
 parts, so Harness can search and take notes meanwhile. Words that may still change only
 show on screen. Fixed phrases always wait for a pause, so `ja, men vänta` is not a yes.
 
-The microphone button appears when Referat's dictation component is installed. Harness
+The microphone button appears when Referat's dictation component is installed, by Referat or as
+**KB-Whisper large** in Squad. Harness
 runs its own copy of that engine, which takes about 2.3 GB of graphics memory and is
 released ten minutes after you stop. The sound stays on your computer. The text goes to
 Claude Haiku as described above. Choose Swedish or English with **SV** or **EN** while the

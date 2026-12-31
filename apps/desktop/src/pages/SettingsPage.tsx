@@ -10,6 +10,8 @@ import type { SettingValue } from "../contracts/SettingValue";
 import type { SettingsPage as SettingsData } from "../contracts/SettingsPage";
 import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import type { LargeSpeechApi } from "@/dictation/large";
+import { LargeSpeechInstall } from "@/dictation/LargeSpeechInstall";
 import { SettingRow } from "./SettingRow";
 import { GROUPS, place, type GroupId } from "./settingGroups";
 import { settingLabel, shown } from "./settingText";
@@ -18,6 +20,7 @@ interface Props {
   onShortcuts?(): void;
   permissions?: boolean;
   preferences?: ReactNode;
+  largeSpeech?: LargeSpeechApi;
   version: string | null;
   update: string | null;
   updateNotes?(): Promise<string | null>;
@@ -59,7 +62,7 @@ function who(line: LoggedChange): string {
 }
 
 /** Spec 53 and 67: settings in groups by section, edited in place, and the history folded away. */
-export function SettingsPage({ onShortcuts, permissions, preferences, version, update, updateNotes, updateCheck, updateError, onCheck, onRestart, page, fields, error, onChange, onUndo }: Props) {
+export function SettingsPage({ onShortcuts, permissions, preferences, largeSpeech, version, update, updateNotes, updateCheck, updateError, onCheck, onRestart, page, fields, error, onChange, onUndo }: Props) {
   if (!page) {
     return error ? (
       <Page>
@@ -79,12 +82,13 @@ export function SettingsPage({ onShortcuts, permissions, preferences, version, u
   const notify = page.values.find((setting) => setting.key === NOTIFY && !setting.locked);
   const shownValues = page.values.filter((setting) => !setting.locked && setting.key !== NOTIFY && !ELSEWHERE.some((prefix) => setting.key.startsWith(prefix)));
   const dictates = page.values.some(({ key, value }) => key === "dictation.enabled" && value === "true");
+  const wantsLarge = page.values.some(({ key, value }) => key === "dictation.swedish" && value === '"kbWhisperLarge"');
   const inGroup = (id: GroupId) => shownValues.filter(({ key }) => dictates || key !== "dictation.language").map((setting) => ({ setting, at: place(setting.key) }))
     // A key nobody has sorted yet stays in sight.
     .filter(({ setting, at }) => id === "technical" ? !at || (at.id === id && setting.inFile) : at?.id === id)
     .sort((a, b) => (a.at?.at ?? 0) - (b.at?.at ?? 0))
     .map(({ setting }) => setting);
-  const group = (id: GroupId, note?: string) => {
+  const group = (id: GroupId, note?: string, more?: ReactNode) => {
     const settings = inGroup(id);
     const { title } = GROUPS[id];
     return settings.length > 0 && (
@@ -93,6 +97,7 @@ export function SettingsPage({ onShortcuts, permissions, preferences, version, u
           <h3 className="font-heading text-base font-semibold">{title}</h3>
           {note && <p className="max-w-prose text-xs text-muted-foreground">{note}</p>}
           {rows(settings)}
+          {more}
         </Panel>
       </section>
     );
@@ -103,7 +108,7 @@ export function SettingsPage({ onShortcuts, permissions, preferences, version, u
     <Page title="General">
       <Appearance onShortcuts={onShortcuts} notify={notify} onChange={change} />
       {preferences}
-      {group("dictation")}
+      {group("dictation", undefined, wantsLarge && largeSpeech && <LargeSpeechInstall large={largeSpeech} />)}
       <section aria-label="Squad updates">
         <Panel className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-3">

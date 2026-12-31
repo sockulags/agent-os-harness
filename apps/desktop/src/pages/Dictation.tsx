@@ -1,6 +1,11 @@
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { IconMicrophone, IconX } from "@tabler/icons-react";
 
+import type { SwedishEngine } from "@/contracts/SwedishEngine";
+import type { DictationLanguage } from "@/contracts/DictationLanguage";
+import { LanguagePicker, ProjectWords } from "@/dictation/Options";
+import { chatSpeech } from "@/dictation/engines";
+import { vocabulary, type WordScope } from "@/dictation/words";
 import type { Api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -8,7 +13,11 @@ import { DictatedText, type Spoken } from "./dictatedText";
 import { Listening, type SpeechApi } from "./listening";
 import { openMicrophone } from "./microphone";
 
-interface Source { speech: SpeechApi; language: string; words(): string[] }
+interface Source {
+  speech: SpeechApi;
+  language: DictationLanguage | "ask";
+  choose(language: DictationLanguage): Promise<void>;
+}
 
 /** The speech engine for the message fields, or null while dictation is off in Settings. */
 export const DictationSource = createContext<Source | null>(null);
@@ -20,22 +29,38 @@ export const namesToSpell = (folders: string[], skills: { name: string }[], thre
 ];
 
 /** Reads the setting at the start, and again when `settled` says that the settings dialog has closed. */
-export function useDictationSource(api: Api, words: string[], settled: boolean): Source | null {
-  const [language, setLanguage] = useState<string | null>(null);
-  const latest = useRef(words);
-  useLayoutEffect(() => { latest.current = words; });
-  const { speech } = api;
+export function useDictationSource(api: Api, names: string[], settled: boolean): Source | null {
+  const [language, setLanguage] = useState<Source["language"] | null>(null);
+  const latest = useRef(names);
+  useLayoutEffect(() => { latest.current = names; });
+  const swedish = useRef<SwedishEngine>("tinyAsr");
+  const { dictation: tiny, speech: whisper, largeSpeech: large } = api;
+  const speech = useMemo(() => tiny && chatSpeech(tiny, whisper, large, () => swedish.current, () => latest.current), [tiny, whisper, large]);
   useEffect(() => {
     if (!speech || !settled) return;
     let current = true;
     api.settingsPage().then(({ values }) => {
-      const value = (key: string) => values.find(setting => setting.key === key)?.value;
-      if (current) setLanguage(value("dictation.enabled") === "true" ? value("dictation.language") === '"en"' ? "en" : "sv" : null);
+      if (!current) return;
+      swedish.current = SWEDISH[values.find(setting => setting.key === "dictation.swedish")?.value ?? ""] ?? "tinyAsr";
+      const enabled = values.find(setting => setting.key === "dictation.enabled");
+      const choice = values.find(setting => setting.key === "dictation.language");
+      if (enabled?.value !== "true") setLanguage(null);
+      else if (!choice?.inFile && !choice?.locked) setLanguage("ask");
+      else setLanguage(choice.value === '"en"' ? "en" : "sv");
     }, () => undefined);
     return () => { current = false; };
   }, [api, speech, settled]);
-  return useMemo(() => speech && language ? { speech, language, words: () => latest.current } : null, [speech, language]);
+  return useMemo(() => speech && language ? {
+    speech, language,
+    async choose(next: DictationLanguage) {
+      await api.changeSetting("dictation.language", JSON.stringify(next), "Chose a language for chat dictation.");
+      setLanguage(next);
+    },
+  } : null, [api, speech, language]);
 }
+
+/** The setting comes as JSON. */
+const SWEDISH: Record<string, SwedishEngine> = { '"kbWhisperSmall"': "kbWhisperSmall", '"kbWhisperLarge"': "kbWhisperLarge" };
 
 const OFF = { on: false, phase: "off", error: "" } as const;
 const none = () => () => undefined;
@@ -49,8 +74,11 @@ function loudness(pcm: ArrayBuffer) {
 }
 
 /** Speech into a message field. `send` waits for the words that are still on their way. */
-export function useDictation<Args extends unknown[]>(value: string, setValue: (text: string) => void, field: RefObject<HTMLTextAreaElement | null>, send: (...args: Args) => void) {
+export function useDictation<Args extends unknown[]>(value: string, setValue: (text: string) => void, field: RefObject<HTMLTextAreaElement | null>, send: (...args: Args) => void, scope: WordScope | null) {
   const source = useContext(DictationSource);
+  const [asking, ask] = useState(false);
+  const active = useRef<Listening<number> | null>(null);
+  const spell = useRef((text: string) => text);
   const button = useRef<HTMLButtonElement>(null);
   /** Where the caret goes when the new text is in the field. */
   const caret = useRef<number | null>(null);
@@ -74,19 +102,33 @@ export function useDictation<Args extends unknown[]>(value: string, setValue: (t
   const speech = source?.speech;
   useEffect(() => {
     if (!speech) return;
-    const made = new Listening<number>(text, speech, (onSound, onLost) => openMicrophone(pcm => {
+    let current = true;
+    const made = new Listening<number>({
+      keepsUnfinished: true, begin: text.begin, isCurrent: text.isCurrent, isCommand: text.isCommand,
+      hearing: words => { if (current) text.hearing(spell.current(words)); },
+      hear: (words, round) => { if (current) text.hear(spell.current(words), round); },
+    }, speech, (onSound, onLost) => openMicrophone(pcm => {
       button.current?.style.setProperty("--level", loudness(pcm).toFixed(2));
       onSound(pcm);
-    }, onLost));
+    }, onLost, speech.streaming ? 640 : 1600));
     setMic(made);
-    const unhide = speech.onHidden(made.stop);
+    const unhide = speech.onHidden(() => {
+      active.current = null;
+      ask(false);
+      made.stop();
+    });
     return () => {
+      current = false;
+      active.current = null;
+      waiting.current = null;
       unhide();
       text.drop();
       made.stop();
+      setSpoken(null);
+      ask(false);
       setMic(null);
     };
-  }, [speech, text]);
+  }, [speech, text, scope?.key]);
   const state = useSyncExternalStore(mic?.subscribe ?? none, mic?.snapshot ?? (() => OFF));
 
   // A write that leaves the text as it was still moves the caret, so `spoken` is here too.
@@ -117,15 +159,32 @@ export function useDictation<Args extends unknown[]>(value: string, setValue: (t
     if (!state.error) send(...args);
   });
 
+  const start = (language: DictationLanguage) => {
+    const words = vocabulary(scope);
+    spell.current = words.spell;
+    field.current?.focus();
+    void mic?.start(language, words.terms);
+  };
   const toggle = () => {
     if (!mic || !source) return;
+    waiting.current = null;
+    if (mic.snapshot().on || mic.snapshot().phase === "restarting") return mic.stop();
     const input = field.current;
-    if (!mic.snapshot().on && input && document.activeElement !== input) {
+    if (input && document.activeElement !== input) {
       input.focus();
       input.setSelectionRange(value.length, value.length);
     }
-    waiting.current = null;
-    void mic.toggle(source.language, source.words());
+    if (source.language === "ask") {
+      active.current = mic;
+      ask(true);
+    } else start(source.language);
+  };
+  const choose = async (language: DictationLanguage) => {
+    if (!source || !mic) return;
+    await source.choose(language);
+    if (active.current !== mic) return;
+    ask(false);
+    start(language);
   };
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "d" || event.repeat) return;
@@ -142,10 +201,11 @@ export function useDictation<Args extends unknown[]>(value: string, setValue: (t
   }, [usable]);
 
   return {
-    usable, button, toggle, ...state,
+    usable, button, toggle, ...state, scope, early: !speech?.streaming,
+    picker: asking ? <LanguagePicker choose={choose} cancel={() => { ask(false); field.current?.focus(); }} /> : null,
     dismiss: () => mic?.dismiss(),
     spoken: spoken?.value === value ? spoken : null,
-    hint: state.phase === "loading" ? "Loading the speech model. You can start talking." : state.phase === "listening" ? "Listening…" : undefined,
+    hint: state.phase === "loading" ? speech?.streaming ? "Preparing dictation…" : "Loading the speech model. You can start talking." : state.phase === "listening" ? "Listening…" : undefined,
     /** The user typed. */
     edited: (next: string) => {
       waiting.current = null;
@@ -160,25 +220,37 @@ export function useDictation<Args extends unknown[]>(value: string, setValue: (t
         mic.stop();
         return;
       }
+      if (waiting.current) {
+        // Leave the worker to finish, but never put late words in the next draft.
+        mic?.discard();
+        text.drop();
+        setSpoken(null);
+      }
       waiting.current = null;
       send(...args);
     },
   };
 }
-export type Dictation = Pick<ReturnType<typeof useDictation>, "usable" | "button" | "toggle" | "on" | "phase" | "error" | "dismiss" | "spoken" | "hint" | "edited">;
+export type Dictation = Pick<ReturnType<typeof useDictation>, "usable" | "button" | "toggle" | "on" | "phase" | "error" | "dismiss" | "spoken" | "hint" | "edited" | "early" | "scope" | "picker">;
 
 export function DictateButton({ dictation }: { dictation: Dictation }) {
   const { usable, button, toggle, on, phase, error, dismiss } = dictation;
   if (!usable) return null;
   const busy = phase === "loading" || phase === "finishing" || phase === "restarting";
+  const { scope, picker, early } = dictation;
   return <>
+    {picker}
+    {phase === "listening" && <span role="status" className="text-xs text-primary @max-[36rem]/composer:sr-only">Listening</span>}
+    {scope && <ProjectWords key={scope.key} scope={scope} busy={phase !== "off"} />}
     <Button ref={button} type="button" size="icon-sm" variant="ghost" aria-label="Dictate" aria-pressed={on} title={(on ? "Stop dictating" : "Dictate") + " (Ctrl+D)"}
       // The caret stays where the words should go.
       onMouseDown={event => event.preventDefault()} onClick={toggle}
       className={cn("relative rounded-full pointer-coarse:size-10", on ? "text-primary before:absolute before:inset-0 before:scale-[calc(0.8+var(--level,0)*0.55)] before:rounded-full before:bg-primary/20 before:transition-transform before:duration-150" : "text-muted-foreground")}>
       <IconMicrophone className={cn("relative", busy && "motion-safe:animate-pulse")} />
     </Button>
-    <span role="status" className="sr-only">{phase === "loading" ? "Loading the speech model" : phase === "listening" ? "Listening" : phase === "finishing" ? "Writing the last words" : ""}</span>
+    {busy && <span role="status" className="pointer-events-none absolute right-0 bottom-full z-20 mb-2 rounded-xl bg-popover px-3 py-2 text-xs text-popover-foreground shadow-sm ring-1 ring-foreground/10">
+      {phase === "loading" ? early ? "Loading KB-Whisper… You can start talking." : "Preparing dictation… The first time it downloads a speech model." : "Writing the last words…"}
+    </span>}
     {error && (
       <div role="alert" className="absolute right-0 bottom-full z-20 mb-2 flex max-w-full items-start gap-2 rounded-xl bg-popover py-2 pr-2 pl-3 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10">
         <span className="min-w-0 wrap-anywhere">{error}</span>
@@ -188,21 +260,9 @@ export function DictateButton({ dictation }: { dictation: Dictation }) {
   </>;
 }
 
-/** New words come in one after the other over this long. The engine sends the next ones about then. */
-const SPREAD = 600;
-const STEP = 90;
-
-/** The dictated words, painted under the field, since a textarea cannot fade in a word. */
+/** Paint only the provisional portion in italics. */
 export function SpokenWords({ text, heard }: { text: string; heard: number }) {
-  const words = [...text.matchAll(/\S+\s*/g)];
-  const [seen, see] = useState({ count: 0, before: 0 });
-  if (words.length !== seen.count) see({ count: words.length, before: Math.min(seen.count, words.length) });
-  const step = Math.min(STEP, SPREAD / Math.max(1, words.length - seen.before));
-  return words.map((word, index) => <Word key={index} text={word[0]} open={word.index >= heard} delay={Math.max(0, index - seen.before) * step} />);
-}
-
-function Word({ text, open, delay }: { text: string; open: boolean; delay: number }) {
-  // A new delay would start the word over.
-  const [first] = useState(delay);
-  return <span className={cn("spoken-word", open && "text-muted-foreground")} style={{ animationDelay: `${first}ms` }}>{text}</span>;
+  return [...text.matchAll(/\S+\s*/g)].map((word, index) => (
+    <span key={index} className={cn("spoken-word", word.index >= heard && "text-muted-foreground italic")}>{word[0]}</span>
+  ));
 }

@@ -5,6 +5,8 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+- Dictate directly in chat with the microphone or `Ctrl+D`. Choose Swedish or English the first time and change it later under **Settings → General → Dictation**. Text in italics updates as you speak. Open the book beside the microphone to teach Squad project names and correct common mishearings. TinyASR runs locally after a one-time download per language. For better Swedish, choose KB-Whisper under **Engine for Swedish**. Squad downloads the small model (145 MB) at first use. The large one needs an Nvidia graphics card and is installed from the same place (3.7 GB). Squad and Referat share it, so it is downloaded only once.
+
 ## 0.25.0 · 2026-12-31
 
 - Mention something new in a project's thread, and its agent hands it over instead of taking it on. The

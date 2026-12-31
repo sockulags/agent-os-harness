@@ -1,4 +1,6 @@
 [env]
+# whisper.cpp would otherwise use whatever the building computer's processor has.
+GGML_NATIVE = "OFF"
 # ts-rs writes the UI's types from crates/contracts here when the contracts tests run.
 TS_RS_EXPORT_DIR = { value = "apps/desktop/src/contracts", relative = true }
 

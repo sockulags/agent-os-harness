@@ -24,7 +24,7 @@ import { sampleBackup } from "./fixtures/sample-backup";
 import { sampleStorage } from "./fixtures/sample-storage";
 import { sampleUsage } from "./fixtures/sample-usage";
 import { sampleTokens } from "./fixtures/sample-tokens";
-import { sampleSpeech } from "./fixtures/sample-speech";
+import { sampleLargeSpeech, sampleSpeech } from "./fixtures/sample-speech";
 
 const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
 const previewMemory = new Map<string, ProjectMemory>();
@@ -53,6 +53,7 @@ const STREAM_REPLY = Array.from({ length: 12 }, (_, index) => [
 ].join("\n\n")).join("\n\n");
 
 /** Used by `pnpm dev` in a plain browser, where there is no Rust core. */
+let previewValues = SAMPLE_SETTINGS.values;
 let previewPermissions = SAMPLE_SETTINGS.commandPermissions;
 
 /** Codex works here, as in the sample threads that use it, but stops late. */
@@ -99,6 +100,8 @@ export const previewApi: Api = {
   ...sampleAutomations,
   ...sampleProjects,
   speech: sampleSpeech,
+  dictation: sampleSpeech,
+  largeSpeech: sampleLargeSpeech,
   appHealth: async () => ({
     problems: new URLSearchParams(window.location.search).has("broken") ? ["Threads are unavailable: could not start the MCP server: the address is in use"] : [],
     diagnostics: "Squad preview",
@@ -392,12 +395,13 @@ export const previewApi: Api = {
     });
     holdUpdates.forEach(refresh => refresh(id));
   },
-  settingsPage: async () => ({ ...SAMPLE_SETTINGS, commandPermissions: previewPermissions }),
+  settingsPage: async () => ({ ...SAMPLE_SETTINGS, values: previewValues, commandPermissions: previewPermissions }),
   settingFields: async () => SAMPLE_FIELDS,
   preferences: async () => "UI and sketches to Claude, backend to Codex.\nAlways review on another provider than the builder.",
   savePreferences: async () => undefined,
   addons: async () => previewAddons,
   changeSetting: async (key, value) => {
+    if (key.startsWith("dictation.")) previewValues = previewValues.map(row => row.key === key ? { ...row, value, inFile: true } : row);
     if (key.startsWith("addons.")) previewAddons = { ...previewAddons, [key.slice(7)]: value === "true" };
     if (!key.startsWith("gate.permissions.")) return;
     previewPermissions = previewPermissions.map(row =>

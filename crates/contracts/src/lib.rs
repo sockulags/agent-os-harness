@@ -53,7 +53,9 @@ mod viewer;
 mod window;
 mod workers;
 
-pub use dictation::{DictationLanguage, DictationSettings};
+pub use dictation::{
+    DictationLanguage, DictationSettings, LargeSpeech, LargeSpeechStep, SwedishEngine,
+};
 pub use events::{Decision, LedgerEntry, ThreadEvent};
 pub use provider_report::{CapabilityMatrix, ProviderReport};
 pub use roles::{Role, RoleSetting, RolesSettings};

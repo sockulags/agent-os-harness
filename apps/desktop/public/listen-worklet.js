@@ -1,9 +1,9 @@
 /* global AudioWorkletProcessor, registerProcessor */
-// Packets of a tenth of a second: 1600 samples at 16 kHz.
+// At 16 kHz, 640 samples give TinyASR one 40 ms frame at a time.
 class Listen extends AudioWorkletProcessor {
-  constructor() {
+  constructor({ processorOptions }) {
     super();
-    this.block = new Int16Array(1600);
+    this.block = new Int16Array(processorOptions?.packetSize ?? 1600);
     this.used = 0;
   }
 

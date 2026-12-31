@@ -1,7 +1,18 @@
-import type { OpenMicrophone } from "./listening";
+import { takeMicrophone } from "./microphoneLock";
 
-/** The browser converts to 16 kHz, and removes echo and noise before the samples come here. */
-export const openMicrophone: OpenMicrophone = async (onSound, onLost) => {
+export async function openMicrophone(onSound: (pcm: ArrayBuffer) => void, onLost: () => void, packetSize = 1600) {
+  const free = takeMicrophone();
+  try {
+    const close = await capture(onSound, onLost, packetSize);
+    return () => { free(); close(); };
+  } catch (failure) {
+    free();
+    throw failure;
+  }
+}
+
+/** The browser converts to 16 kHz and removes echo and noise before sending samples. */
+async function capture(onSound: (pcm: ArrayBuffer) => void, onLost: () => void, packetSize: number) {
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -16,7 +27,7 @@ export const openMicrophone: OpenMicrophone = async (onSound, onLost) => {
   try {
     context = new AudioContext({ sampleRate: 16_000 });
     await context.audioWorklet.addModule("/listen-worklet.js");
-    const node = new AudioWorkletNode(context, "listen", { numberOfOutputs: 0 });
+    const node = new AudioWorkletNode(context, "listen", { numberOfOutputs: 0, processorOptions: { packetSize } });
     node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => onSound(event.data);
     context.createMediaStreamSource(stream).connect(node);
     await context.resume();
@@ -32,4 +43,4 @@ export const openMicrophone: OpenMicrophone = async (onSound, onLost) => {
     void context?.close();
     throw failure;
   }
-};
+}
