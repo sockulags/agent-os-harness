@@ -1,7 +1,19 @@
-import type { OpenMicrophone } from "./listening";
+// Only one mode should receive the user's voice at a time.
+let taken = false;
+export async function openMicrophone(onSound: (pcm: ArrayBuffer) => void, onLost: () => void, packetSize = 1600) {
+  if (taken) throw new Error("Another part of Squad is listening. Stop it before using the microphone here.");
+  taken = true;
+  try {
+    const close = await capture(onSound, onLost, packetSize);
+    return () => { taken = false; close(); };
+  } catch (failure) {
+    taken = false;
+    throw failure;
+  }
+}
 
-/** The browser converts to 16 kHz, and removes echo and noise before the samples come here. */
-export const openMicrophone: OpenMicrophone = async (onSound, onLost) => {
+/** The browser converts to 16 kHz and removes echo and noise before sending samples. */
+async function capture(onSound: (pcm: ArrayBuffer) => void, onLost: () => void, packetSize: number) {
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -16,7 +28,7 @@ export const openMicrophone: OpenMicrophone = async (onSound, onLost) => {
   try {
     context = new AudioContext({ sampleRate: 16_000 });
     await context.audioWorklet.addModule("/listen-worklet.js");
-    const node = new AudioWorkletNode(context, "listen", { numberOfOutputs: 0 });
+    const node = new AudioWorkletNode(context, "listen", { numberOfOutputs: 0, processorOptions: { packetSize } });
     node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => onSound(event.data);
     context.createMediaStreamSource(stream).connect(node);
     await context.resume();
@@ -32,4 +44,4 @@ export const openMicrophone: OpenMicrophone = async (onSound, onLost) => {
     void context?.close();
     throw failure;
   }
-};
+}

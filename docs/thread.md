@@ -206,17 +206,27 @@ check the thread before sending again.
 
 ## Dictate a message
 
-Turn on **Settings → General → Dictation** and choose Swedish or English. A microphone then stands
-beside **Send**, in threads, projects and new threads. Press it or `Ctrl+D` and talk. The words appear
-at the caret. Those that may still change are grey. You can type meanwhile. If you change a grey word,
-your change stays and the rest of that sentence is left out.
+Press the microphone beside **Send** or press `Ctrl+D` in a thread, project or new thread.
+The first time, choose **Svenska** or **English**. Change the language or hide the microphone in
+**Settings → General → Dictation**. Wait for **Listening** before you talk. Press the microphone
+again to stop and review the draft.
 
+Words appear at the caret. Words in italics can change as Squad hears more. You can type meanwhile.
+If you edit an unfinished phrase, your edit wins and the rest of that phrase is left out.
 `Enter` waits for the last words, sends the message and turns the microphone off. Press it again
 to send what is on screen at once. The microphone also turns off when you leave the thread, when
 you close the window to the tray and after five quiet minutes.
 
-It uses the same engine as Hands-free, from Referat's dictation component, and the sound stays on your
-computer. Only one of them listens at a time. On a phone, use the keyboard's own dictation.
+Open the book beside the microphone to add **Project words**. Enter up to 30 names, one per line.
+`GitHub` helps the model recognize the name and keeps that spelling. To correct a recurring mistake,
+write `GitHub = git hub, gitt hab`. The words after the equals sign are replaced only as whole
+words in dictated text. Names and corrections work in both languages and stay on this device.
+The project's threads share a list. A standalone folder has its own list, also used by its worktrees.
+
+TinyASR downloads the selected language model and voice detector from GitHub on first use
+(about 35–41 MB). Once cached, they work offline. Audio stays on the computer. This works
+independently of Hands-free and does not require Referat. Only one mode listens at a time.
+On a phone, use the keyboard's own dictation.
 
 ## Hands-free
 

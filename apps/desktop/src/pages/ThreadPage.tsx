@@ -18,6 +18,7 @@ import { unpack } from "./projects/feedback";
 import { fromChat, isNews, OpenThread } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
 import { MessageField } from "./MessageField";
+import { wordScope } from "@/dictation/words";
 import { DictateButton, useDictation } from "./Dictation";
 import { SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
@@ -218,7 +219,7 @@ export function ThreadPage({
     setEditing(null);
     toBottom();
   };
-  const dictation = useDictation(draft, setDraft, composerRef, send);
+  const dictation = useDictation(draft, setDraft, composerRef, send, wordScope(origin ?? view.meta.project, view.meta.member?.project, place?.squad?.name ?? place?.home));
   const showWorker = (worker: string) => { pin(null); setDetails(true); setAsked({ worker }); };
   const clearReply = feedback.clear;
   const edit = useCallback((text: string) => {

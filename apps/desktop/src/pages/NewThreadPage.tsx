@@ -1,4 +1,5 @@
 import squad from "@/assets/squad.svg";
+import { wordScope } from "@/dictation/words";
 import { DictateButton, useDictation } from "./Dictation";
 import { ComposerLine } from "./ComposerLine";
 import { QuotaNotice } from "./QuotaNotice";
@@ -155,7 +156,7 @@ export function NewThreadPage({ connection, skills = NO_SKILLS, onScope, restore
         trust: level,
       }, pending.map(({ file }) => file), at);
   };
-  const dictation = useDictation(message, setMessage, composer, start);
+  const dictation = useDictation(message, setMessage, composer, start, wordScope(path));
   return (
     <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-5 px-5 pb-6 sm:px-8", first ? "pt-[4vh] sm:pt-[8vh]" : "pt-[10vh] sm:pt-[25vh]")}>
       <img src={squad} alt="Squad" className="h-12 w-auto self-start sm:h-16 [@media(max-height:600px)]:hidden" />

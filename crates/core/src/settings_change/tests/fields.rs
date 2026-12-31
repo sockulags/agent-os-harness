@@ -145,3 +145,30 @@ fn a_role_offers_its_providers_models_once_they_are_known() {
     let offered = options(control(&fields(&files, Some(&probe)), model));
     assert_eq!(offered, ["large"]);
 }
+
+#[test]
+fn the_first_language_choice_is_remembered_even_when_it_is_the_default() {
+    let home = tempfile::tempdir().unwrap();
+    let files = SettingsFiles::new(home.path());
+    let setting = |key: &str| {
+        files
+            .page()
+            .unwrap()
+            .values
+            .into_iter()
+            .find(|row| row.key == key)
+            .unwrap()
+    };
+
+    assert_eq!(setting("dictation.enabled").value, "true");
+    assert!(!setting("dictation.language").in_file);
+    files
+        .change(user("dictation.language", json!("sv")))
+        .unwrap();
+    assert!(setting("dictation.language").in_file);
+    assert_eq!(setting("dictation.language").value, r#""sv""#);
+    files
+        .change(user("dictation.enabled", json!(false)))
+        .unwrap();
+    assert_eq!(setting("dictation.enabled").value, "false");
+}
