@@ -32,15 +32,15 @@ export function useDictationSource(api: Api, names: string[], settled: boolean):
   const [language, setLanguage] = useState<Source["language"] | null>(null);
   const latest = useRef(names);
   useLayoutEffect(() => { latest.current = names; });
-  const alwaysTiny = useRef(false);
+  const kbWhisper = useRef(false);
   const { dictation: tiny, speech: whisper } = api;
-  const speech = useMemo(() => tiny && chatSpeech(tiny, whisper, () => alwaysTiny.current, () => latest.current), [tiny, whisper]);
+  const speech = useMemo(() => tiny && chatSpeech(tiny, whisper, () => kbWhisper.current, () => latest.current), [tiny, whisper]);
   useEffect(() => {
     if (!speech || !settled) return;
     let current = true;
     api.settingsPage().then(({ values }) => {
       if (!current) return;
-      alwaysTiny.current = values.find(setting => setting.key === "dictation.alwaysTinyAsr")?.value === "true";
+      kbWhisper.current = values.find(setting => setting.key === "dictation.kbWhisper")?.value === "true";
       const enabled = values.find(setting => setting.key === "dictation.enabled");
       const choice = values.find(setting => setting.key === "dictation.language");
       if (enabled?.value !== "true") setLanguage(null);

@@ -14,6 +14,6 @@ enabled: boolean,
  */
 language: DictationLanguage, 
 /**
- * Swedish goes to TinyASR too. Otherwise Referat's KB-Whisper reads it where it is installed.
+ * Swedish goes to KB-Whisper where Referat has installed it. Otherwise TinyASR reads it.
  */
-alwaysTinyAsr: boolean, };
+kbWhisper: boolean, };

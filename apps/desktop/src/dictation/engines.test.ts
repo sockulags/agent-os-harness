@@ -9,12 +9,11 @@ const engine = (streaming: boolean, installed = true) => ({
   streaming, available: vi.fn(async () => installed), onHidden: () => () => undefined,
   start: vi.fn<SpeechApi["start"]>(async () => undefined), audio: vi.fn(async () => undefined), stop: vi.fn(async () => undefined),
 });
-const settle = () => new Promise(done => setTimeout(done));
 
-it("sends Swedish to KB-Whisper where it is installed, and everything else to TinyASR", async () => {
+it("sends Swedish to KB-Whisper when chosen and installed, and everything else to TinyASR", async () => {
   const [tiny, whisper] = [engine(true), engine(false)];
-  let always = false;
-  const speech = chatSpeech(tiny, whisper, () => always, () => ["my-store"]);
+  let chosen = true;
+  const speech = chatSpeech(tiny, whisper, () => chosen, () => ["my-store"]);
   const tell = vi.fn();
   await speech.start("sv", ["GitHub"], tell);
   expect(whisper.start).toHaveBeenCalledExactlyOnceWith("sv", ["GitHub", "my-store"], tell);
@@ -24,11 +23,11 @@ it("sends Swedish to KB-Whisper where it is installed, and everything else to Ti
   await speech.start("en", ["GitHub"], tell);
   expect(tiny.start).toHaveBeenLastCalledWith("en", ["GitHub"], tell);
   expect(speech.streaming).toBe(true);
-  always = true;
+  chosen = false;
   await speech.start("sv", [], tell);
   expect(tiny.start).toHaveBeenLastCalledWith("sv", [], tell);
   expect(whisper.start).toHaveBeenCalledOnce();
-  await chatSpeech(tiny, engine(false, false), () => false, () => []).start("sv", ["A"], tell);
+  await chatSpeech(tiny, engine(false, false), () => true, () => []).start("sv", ["A"], tell);
   expect(tiny.start).toHaveBeenLastCalledWith("sv", ["A"], tell);
 });
 
@@ -41,8 +40,10 @@ async function dictating(streaming: boolean) {
   const mic = new Listening<number>({ keepsUnfinished: true, begin: ear.begin, isCurrent: ear.isCurrent, isCommand: ear.isCommand, hearing: ear.hearing, hear: ear.hear },
     speech, async (_sound, onLost) => { lose = onLost; return () => undefined; });
   await mic.start("sv", []);
+  // A streaming engine opens the microphone when it is ready.
+  const opened = streaming && new Promise<void>(done => { mic.subscribe(done); });
   tell({ kind: "ready" });
-  await settle();
+  await opened;
   if (!streaming) tell({ kind: "voice", on: true });
   return { ear, mic, tell: (event: SpeechEvent) => tell(event), lose: () => lose(), shown: () => shown };
 }

@@ -9,8 +9,8 @@ pub struct DictationSettings {
     pub enabled: bool,
     /// The language the user speaks. The model hears the wrong words when it has to guess.
     pub language: DictationLanguage,
-    /// Swedish goes to TinyASR too. Otherwise Referat's KB-Whisper reads it where it is installed.
-    pub always_tiny_asr: bool,
+    /// Swedish goes to KB-Whisper where Referat has installed it. Otherwise TinyASR reads it.
+    pub kb_whisper: bool,
 }
 
 impl Default for DictationSettings {
@@ -18,7 +18,7 @@ impl Default for DictationSettings {
         Self {
             enabled: true,
             language: DictationLanguage::default(),
-            always_tiny_asr: false,
+            kb_whisper: false,
         }
     }
 }

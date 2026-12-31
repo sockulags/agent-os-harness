@@ -7,7 +7,7 @@ export const GROUPS = {
     keys: {
       "dictation.enabled": ["Microphone in the message field", "Press Ctrl+D to dictate. The sound stays on your computer. TinyASR downloads about 35–41 MB the first time you use a language. Use the book next to the microphone to add project words."],
       "dictation.language": ["Language you speak", ""],
-      "dictation.alwaysTinyAsr": ["Always use TinyASR", "When off, KB-Whisper writes Swedish if Referat has installed it. It hears more words right but needs more memory."],
+      "dictation.kbWhisper": ["Use KB-Whisper for Swedish", "It hears more words right but is much larger. Install the dictation component in Referat first. Until then TinyASR writes Swedish."],
     },
   },
   threads: {
