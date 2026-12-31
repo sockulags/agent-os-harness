@@ -18,7 +18,7 @@ it("sends raw audio only after ready and before stop, tagged with the recording"
   const audio = new Int16Array([0, 40, -100]).buffer;
   await api.start("sv", ["Squad"], listener);
   const { id, onEvent } = request(0);
-  expect(call).toHaveBeenCalledWith("dictation_start", { id, language: "sv", words: ["Squad"], onEvent });
+  expect(call).toHaveBeenCalledWith("dictation_start", { id, language: "sv", engine: "tinyAsr", words: ["Squad"], onEvent });
   await api.audio(audio);
   expect(call).toHaveBeenCalledOnce();
   onEvent.onmessage({ kind: "ready" });

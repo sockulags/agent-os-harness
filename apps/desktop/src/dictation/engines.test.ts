@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import type { SwedishEngine } from "@/contracts/SwedishEngine";
 import type { SpeechEvent } from "@/contracts/SpeechEvent";
 import { DictatedText } from "@/pages/dictatedText";
 import { Listening, type SpeechApi } from "@/pages/listening";
@@ -10,9 +11,9 @@ const engine = (streaming: boolean, installed = true) => ({
   start: vi.fn<SpeechApi["start"]>(async () => undefined), audio: vi.fn(async () => undefined), stop: vi.fn(async () => undefined),
 });
 
-it("sends Swedish to KB-Whisper when chosen and installed, and everything else to TinyASR", async () => {
+it("sends Swedish to the chosen engine, and English to TinyASR", async () => {
   const [tiny, whisper] = [engine(true), engine(false)];
-  let chosen = true;
+  let chosen: SwedishEngine = "referat";
   const speech = chatSpeech(tiny, whisper, () => chosen, () => ["my-store"]);
   const tell = vi.fn();
   await speech.start("sv", ["GitHub"], tell);
@@ -21,14 +22,14 @@ it("sends Swedish to KB-Whisper when chosen and installed, and everything else t
   await speech.stop();
   expect(whisper.stop).toHaveBeenCalledOnce();
   await speech.start("en", ["GitHub"], tell);
-  expect(tiny.start).toHaveBeenLastCalledWith("en", ["GitHub"], tell);
+  expect(tiny.start).toHaveBeenLastCalledWith("en", ["GitHub"], tell, "tinyAsr");
   expect(speech.streaming).toBe(true);
-  chosen = false;
+  chosen = "kbWhisperSmall";
   await speech.start("sv", [], tell);
-  expect(tiny.start).toHaveBeenLastCalledWith("sv", [], tell);
+  expect(tiny.start).toHaveBeenLastCalledWith("sv", [], tell, "kbWhisperSmall");
   expect(whisper.start).toHaveBeenCalledOnce();
-  await chatSpeech(tiny, engine(false, false), () => true, () => []).start("sv", ["A"], tell);
-  expect(tiny.start).toHaveBeenLastCalledWith("sv", ["A"], tell);
+  await chatSpeech(tiny, engine(false, false), () => "referat", () => []).start("sv", ["A"], tell);
+  expect(tiny.start).toHaveBeenLastCalledWith("sv", ["A"], tell, "tinyAsr");
 });
 
 async function dictating(streaming: boolean) {

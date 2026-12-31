@@ -12,6 +12,12 @@ whole-word corrections are applied locally in the composer, after recognition. S
 input queue. Every accepted packet runs before `Session::finish` and the last text event precedes
 the stopped event. Hands-free has its own engine.
 
+With KB-Whisper small, `phrases.rs` keeps the sound while TinyASR shows the words. When a sentence
+is followed by a pause, or on Stop, KB-Whisper reads that sound and its text replaces TinyASR's.
+If it hears nothing, TinyASR's words stay, and silence is never read. `replay` runs it with
+`KB_WHISPER=1` and the model file in the same folder. whisper.cpp is built from source, which needs
+CMake and libclang. The build targets AVX2, and older processors are told to use TinyASR.
+
 ## Compare against the live demo
 
 Use a checkout of [TinyASR](https://github.com/dkaraush/tinyasr) at the revision pinned in

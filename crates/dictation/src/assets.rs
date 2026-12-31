@@ -9,24 +9,42 @@ use std::path::Path;
 use tinyasr::{Files, Models};
 
 const BASE: &str = "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/";
+// Made from KBLab/kb-whisper-small with whisper.cpp's q4_k. KBLab publishes no file this small.
+const KB_BASE: &str =
+    "https://github.com/sockulags/agent-os-harness/releases/download/kb-whisper-small-q4k-1/";
 const LIMIT: u64 = 48 * 1024 * 1024;
+const KB_LIMIT: u64 = 160 * 1024 * 1024;
 const CACHE_ERROR: &str = "Could not save the speech model. Check the available disk space.";
-const INVALID: &str = "Could not verify the TinyASR model. Download it again.";
+const INVALID: &str = "Could not verify the speech model. Download it again.";
 
 struct Asset {
+    base: &'static str,
+    limit: u64,
     name: &'static str,
     sha256: &'static str,
 }
 
 const SV: Asset = Asset {
+    base: BASE,
+    limit: LIMIT,
     name: "nl-sv-no-da-is-af.tzf.gz",
     sha256: "f3953e13b986071c11fc333ae6d9ca973fc0a67e9364fb5203e4ac7082e8d234",
 };
 const EN: Asset = Asset {
+    base: BASE,
+    limit: LIMIT,
     name: "en-ru-uk.tzf.gz",
     sha256: "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
 };
+const KB_SMALL: Asset = Asset {
+    base: KB_BASE,
+    limit: KB_LIMIT,
+    name: "kb-whisper-small-q4_k.bin",
+    sha256: "4524a75fcade468d863b0e78d79d9c79c5054369f0a73af3d8a9ad16c891f0b9",
+};
 const VAD: Asset = Asset {
+    base: BASE,
+    limit: LIMIT,
     name: "silero_vad.onnx.gz",
     sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
 };
@@ -40,16 +58,17 @@ impl Asset {
         digest == self.sha256
     }
 
-    fn unpack(&self, root: &Path, fetch: &super::Fetch) -> Result<Vec<u8>, String> {
+    /// The verified file, downloaded when it is missing or damaged.
+    fn file(&self, root: &Path, fetch: &super::Fetch) -> Result<Vec<u8>, String> {
         let path = root.join(self.name);
         let mut bytes = Vec::new();
         if let Ok(file) = std::fs::File::open(&path) {
-            file.take(LIMIT)
+            file.take(self.limit)
                 .read_to_end(&mut bytes)
                 .map_err(|_| CACHE_ERROR)?;
         }
         if !self.valid(&bytes) {
-            bytes = fetch(&format!("{BASE}{}", self.name))?;
+            bytes = fetch(&format!("{}{}", self.base, self.name), self.limit)?;
             if !self.valid(&bytes) {
                 return Err(INVALID.into());
             }
@@ -58,9 +77,14 @@ impl Asset {
             tmp.write_all(&bytes).map_err(|_| CACHE_ERROR)?;
             tmp.persist(&path).map_err(|_| CACHE_ERROR)?;
         }
+        Ok(bytes)
+    }
+
+    fn unpack(&self, root: &Path, fetch: &super::Fetch) -> Result<Vec<u8>, String> {
+        let bytes = self.file(root, fetch)?;
         let mut raw = Vec::new();
         GzDecoder::new(bytes.as_slice())
-            .take(LIMIT)
+            .take(self.limit)
             .read_to_end(&mut raw)
             .map_err(|_| INVALID)?;
         Ok(raw)
@@ -87,6 +111,10 @@ pub fn load(
     Ok(models)
 }
 
+pub fn kb_whisper(root: &Path, fetch: &super::Fetch) -> Result<Vec<u8>, String> {
+    KB_SMALL.file(root, fetch)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,7 +124,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let file = root.path().join(SV.name);
         std::fs::write(&file, b"damaged").unwrap();
-        let result = SV.unpack(root.path(), &|url| {
+        let result = SV.unpack(root.path(), &|url, _| {
             assert_eq!(url, format!("{BASE}{}", SV.name));
             Ok(b"truncated".to_vec())
         });

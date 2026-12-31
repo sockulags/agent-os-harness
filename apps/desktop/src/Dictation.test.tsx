@@ -48,7 +48,7 @@ it("writes speech at the caret and paints words that may still change", async ()
   fireEvent.change(composer, { target: { value: "Hej" } });
   fireEvent.click(await screen.findByRole("button", { name: "Dictate" }));
   await tell({ kind: "ready" }, { kind: "partial", text: "kan du" });
-  expect(speech.start).toHaveBeenCalledWith("en", [], expect.anything());
+  expect(speech.start).toHaveBeenCalledWith("en", [], expect.anything(), "tinyAsr");
   expect(composer.value).toBe("Hej kan du");
   expect(composer.selectionStart).toBe(10);
   expect([...document.querySelectorAll(".spoken-word")].map(word => word.textContent)).toEqual(["kan ", "du"]);
@@ -126,7 +126,7 @@ it("waits for a first choice, saves it once and waits for TinyASR before opening
   fireEvent.click(screen.getByRole("button", { name: "Svenska" }));
   await act(async () => undefined);
   expect(calls.changeSetting).toHaveBeenCalledExactlyOnceWith("dictation.language", '"sv"', expect.any(String));
-  expect(speech.start).toHaveBeenCalledWith("sv", [], expect.anything());
+  expect(speech.start).toHaveBeenCalledWith("sv", [], expect.anything(), "tinyAsr");
   expect(openMicrophone).not.toHaveBeenCalled();
   await tell({ kind: "ready" }, { kind: "partial", text: "Titta" });
   expect(openMicrophone).toHaveBeenCalledOnce();
@@ -161,7 +161,7 @@ it("biases this project, corrects only spoken words and keeps edits to a live ph
   fireEvent.change(composer, { target: { value: "git hub" } });
   fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
   await tell({ kind: "ready" }, { kind: "partial", text: "gifab" });
-  expect(speech.start).toHaveBeenCalledWith("en", ["GitHub", "TinyASR", "Squad", "my-store"], expect.anything());
+  expect(speech.start).toHaveBeenCalledWith("en", ["GitHub", "TinyASR", "Squad", "my-store"], expect.anything(), "tinyAsr");
   expect(composer.value).toBe("git hub GitHub");
   await tell({ kind: "partial", text: "git hub is great" });
   expect(composer.value).toBe("git hub GitHub is great");

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { IconMicrophone, IconX } from "@tabler/icons-react";
 
+import type { SwedishEngine } from "@/contracts/SwedishEngine";
 import type { DictationLanguage } from "@/contracts/DictationLanguage";
 import { LanguagePicker, ProjectWords } from "@/dictation/Options";
 import { chatSpeech } from "@/dictation/engines";
@@ -32,15 +33,15 @@ export function useDictationSource(api: Api, names: string[], settled: boolean):
   const [language, setLanguage] = useState<Source["language"] | null>(null);
   const latest = useRef(names);
   useLayoutEffect(() => { latest.current = names; });
-  const kbWhisper = useRef(false);
+  const swedish = useRef<SwedishEngine>("tinyAsr");
   const { dictation: tiny, speech: whisper } = api;
-  const speech = useMemo(() => tiny && chatSpeech(tiny, whisper, () => kbWhisper.current, () => latest.current), [tiny, whisper]);
+  const speech = useMemo(() => tiny && chatSpeech(tiny, whisper, () => swedish.current, () => latest.current), [tiny, whisper]);
   useEffect(() => {
     if (!speech || !settled) return;
     let current = true;
     api.settingsPage().then(({ values }) => {
       if (!current) return;
-      kbWhisper.current = values.find(setting => setting.key === "dictation.kbWhisper")?.value === "true";
+      swedish.current = SWEDISH[values.find(setting => setting.key === "dictation.swedish")?.value ?? ""] ?? "tinyAsr";
       const enabled = values.find(setting => setting.key === "dictation.enabled");
       const choice = values.find(setting => setting.key === "dictation.language");
       if (enabled?.value !== "true") setLanguage(null);
@@ -57,6 +58,9 @@ export function useDictationSource(api: Api, names: string[], settled: boolean):
     },
   } : null, [api, speech, language]);
 }
+
+/** The setting comes as JSON. */
+const SWEDISH: Record<string, SwedishEngine> = { '"kbWhisperSmall"': "kbWhisperSmall", '"referat"': "referat" };
 
 const OFF = { on: false, phase: "off", error: "" } as const;
 const none = () => () => undefined;
@@ -245,7 +249,7 @@ export function DictateButton({ dictation }: { dictation: Dictation }) {
       <IconMicrophone className={cn("relative", busy && "motion-safe:animate-pulse")} />
     </Button>
     {busy && <span role="status" className="pointer-events-none absolute right-0 bottom-full z-20 mb-2 rounded-xl bg-popover px-3 py-2 text-xs text-popover-foreground shadow-sm ring-1 ring-foreground/10">
-      {phase === "loading" ? early ? "Loading KB-Whisper… You can start talking." : "Preparing TinyASR… Wait for the microphone." : "Writing the last words…"}
+      {phase === "loading" ? early ? "Loading KB-Whisper… You can start talking." : "Preparing dictation… The first time it downloads a speech model." : "Writing the last words…"}
     </span>}
     {error && (
       <div role="alert" className="absolute right-0 bottom-full z-20 mb-2 flex max-w-full items-start gap-2 rounded-xl bg-popover py-2 pr-2 pl-3 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10">

@@ -2,7 +2,7 @@
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use harness_contracts::{DictationLanguage, SpeechEvent};
+use harness_contracts::{DictationLanguage, SpeechEvent, SwedishEngine};
 use harness_dictation::Dictation;
 use tauri::{Manager, State, ipc::Channel};
 
@@ -19,29 +19,35 @@ impl Microphone {
     }
 }
 
-// Only the model loader can request a download. It supplies one of three
+// Only the model loader can request a download. It supplies one of four
 // pinned URLs, verifies SHA-256 and caches the result outside the project.
-fn fetch(url: &str) -> Result<Vec<u8>, String> {
+fn fetch(url: &str, limit: u64) -> Result<Vec<u8>, String> {
     #[expect(deprecated)]
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     tauri::async_runtime::block_on(async {
         let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(120))
+            // GitHub sends a release file from another address.
+            .https_only(true)
+            .redirect(reqwest::redirect::Policy::limited(3))
+            // A large model may take long, as long as something arrives.
+            .connect_timeout(Duration::from_secs(20))
+            .read_timeout(Duration::from_secs(30))
             .build()?;
         let mut response = client.get(url).send().await?.error_for_status()?;
         let mut bytes = vec![];
         while let Some(chunk) = response.chunk().await? {
-            if bytes.len() + chunk.len() > 48 * 1024 * 1024 {
+            if (bytes.len() + chunk.len()) as u64 > limit {
                 break;
             }
             bytes.extend_from_slice(&chunk);
         }
         Ok::<_, reqwest::Error>(bytes)
     })
-    .map_err(|_| "Could not download TinyASR. Check your internet connection and try again.".into())
+    .map_err(|_| {
+        "Could not download the speech model. Check your internet connection and try again.".into()
+    })
 }
 
 #[tauri::command]
@@ -50,6 +56,7 @@ pub fn dictation_start(
     mic: State<'_, Microphone>,
     id: String,
     language: DictationLanguage,
+    engine: SwedishEngine,
     words: Vec<String>,
     on_event: Channel<SpeechEvent>,
 ) -> Result<(), String> {
@@ -63,6 +70,7 @@ pub fn dictation_start(
     mic.engine()?.start(
         id,
         language,
+        engine == SwedishEngine::KbWhisperSmall,
         words,
         Arc::new(move |event| {
             let _ = on_event.send(event);

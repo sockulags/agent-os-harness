@@ -3,8 +3,8 @@
 
 use harness_contracts::settings_form::{SettingControl, SettingField, SettingOption};
 use harness_contracts::{
-    CapabilityMatrix, DictationLanguage, FollowUp, ModelOption, ProviderDefinition, Role, Trust,
-    WindowMaterial,
+    CapabilityMatrix, DictationLanguage, FollowUp, ModelOption, ProviderDefinition, Role,
+    SwedishEngine, Trust, WindowMaterial,
 };
 use serde::Serialize;
 
@@ -51,6 +51,18 @@ impl Known<'_> {
             ["threads", "defaultTrust"] => values(&Trust::ALL),
             ["threads", "followUp"] => values(&FollowUp::ALL),
             ["dictation", "language"] => values(&DictationLanguage::ALL),
+            ["dictation", "swedish"] => SettingControl::Choice {
+                options: SwedishEngine::ALL
+                    .iter()
+                    .filter_map(|(engine, name)| {
+                        Some(SettingOption {
+                            value: serde_json::to_value(engine).ok()?.as_str()?.to_owned(),
+                            name: Some((*name).to_owned()),
+                        })
+                    })
+                    .collect(),
+                optional: false,
+            },
             ["window", "material"] => values(&WindowMaterial::ALL),
             ["roles", "allowedProviders"] => SettingControl::Many {
                 options: self.provider_options(),

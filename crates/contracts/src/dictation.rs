@@ -9,8 +9,8 @@ pub struct DictationSettings {
     pub enabled: bool,
     /// The language the user speaks. The model hears the wrong words when it has to guess.
     pub language: DictationLanguage,
-    /// Swedish goes to KB-Whisper where Referat has installed it. Otherwise TinyASR reads it.
-    pub kb_whisper: bool,
+    /// What writes Swedish. TinyASR always writes English.
+    pub swedish: SwedishEngine,
 }
 
 impl Default for DictationSettings {
@@ -18,7 +18,7 @@ impl Default for DictationSettings {
         Self {
             enabled: true,
             language: DictationLanguage::default(),
-            kb_whisper: false,
+            swedish: SwedishEngine::default(),
         }
     }
 }
@@ -34,4 +34,24 @@ pub enum DictationLanguage {
 
 impl DictationLanguage {
     pub const ALL: [DictationLanguage; 2] = [DictationLanguage::Sv, DictationLanguage::En];
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum SwedishEngine {
+    #[default]
+    TinyAsr,
+    /// Squad downloads the model. TinyASR shows the words until a phrase is over.
+    KbWhisperSmall,
+    /// The engine Referat installs, which uses the graphics card where it can.
+    Referat,
+}
+
+impl SwedishEngine {
+    pub const ALL: [(SwedishEngine, &'static str); 3] = [
+        (SwedishEngine::TinyAsr, "TinyASR"),
+        (SwedishEngine::KbWhisperSmall, "KB-Whisper small"),
+        (SwedishEngine::Referat, "KB-Whisper from Referat"),
+    ];
 }

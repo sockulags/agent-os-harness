@@ -1,8 +1,12 @@
 //! On-device chat dictation. A single worker owns the loaded model and its CPU
 //! pool. Only the provisional and finalized words cross back into the window.
 mod assets;
+mod kb_whisper;
+mod phrases;
 use harness_contracts::{DictationLanguage, SpeechEvent};
-use std::path::PathBuf;
+use kb_whisper::KbWhisper;
+use phrases::Phrases;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 use tinyasr::{Event, Models, Options, Session, Word};
@@ -11,7 +15,8 @@ use tinyasr::{Event, Models, Options, Session, Word};
 const FIRST_SOUND: Duration = Duration::from_secs(120);
 const NEXT_SOUND: Duration = Duration::from_secs(15);
 
-type Fetch = dyn Fn(&str) -> Result<Vec<u8>, String> + Send;
+/// Gets a file of at most so many bytes.
+type Fetch = dyn Fn(&str, u64) -> Result<Vec<u8>, String> + Send;
 type Report = Arc<dyn Fn(SpeechEvent) + Send + Sync>;
 
 pub fn threads() -> usize {
@@ -29,6 +34,7 @@ type Active = Arc<Mutex<Option<Recording>>>;
 struct Request {
     id: String,
     language: DictationLanguage,
+    kb_whisper: bool,
     terms: Vec<String>,
     audio: mpsc::Receiver<Vec<u8>>,
     report: Report,
@@ -42,7 +48,7 @@ pub struct Dictation {
 impl Dictation {
     pub fn new(
         root: PathBuf,
-        fetch: impl Fn(&str) -> Result<Vec<u8>, String> + Send + 'static,
+        fetch: impl Fn(&str, u64) -> Result<Vec<u8>, String> + Send + 'static,
     ) -> Result<Self, String> {
         let active = Active::default();
         let current = active.clone();
@@ -55,9 +61,7 @@ impl Dictation {
                     if !owns(&current, &request.id) {
                         continue;
                     }
-                    let result = transcribe(&request, &current, &mut warm, || {
-                        assets::load(&root, request.language, &fetch)
-                    });
+                    let result = transcribe(&request, &current, &mut warm, &root, &fetch);
                     let mut slot = current.lock().unwrap();
                     if slot.as_ref().is_some_and(|s| s.id == request.id) {
                         *slot = None;
@@ -82,6 +86,7 @@ impl Dictation {
         &self,
         id: String,
         language: DictationLanguage,
+        kb_whisper: bool,
         terms: Vec<String>,
         report: Report,
     ) -> Result<(), String> {
@@ -97,6 +102,7 @@ impl Dictation {
             .try_send(Request {
                 id: id.clone(),
                 language,
+                kb_whisper: kb_whisper && language == DictationLanguage::Sv,
                 terms,
                 audio,
                 report: report.clone(),
@@ -140,7 +146,12 @@ fn owns(active: &Active, id: &str) -> bool {
     active.lock().unwrap().as_ref().is_some_and(|s| s.id == id)
 }
 
-type Warm = Option<(DictationLanguage, Models)>;
+struct Loaded {
+    language: DictationLanguage,
+    tiny: Models,
+    kb: Option<KbWhisper>,
+}
+type Warm = Option<Loaded>;
 
 fn next(rx: &mpsc::Receiver<Request>, warm: &mut Warm) -> Result<Request, mpsc::RecvError> {
     if warm.is_some() {
@@ -156,20 +167,39 @@ fn transcribe(
     request: &Request,
     active: &Active,
     warm: &mut Warm,
-    load: impl FnOnce() -> Result<Models, String>,
+    root: &Path,
+    fetch: &Fetch,
 ) -> Result<Option<SpeechEvent>, String> {
     if warm
         .as_ref()
-        .is_none_or(|(lang, _)| *lang != request.language)
+        .is_none_or(|loaded| loaded.language != request.language)
     {
         *warm = None;
-        *warm = Some((request.language, load()?));
+        *warm = Some(Loaded {
+            language: request.language,
+            tiny: assets::load(root, request.language, fetch)?,
+            kb: None,
+        });
+    }
+    let loaded = warm.as_mut().unwrap();
+    if !request.kb_whisper {
+        loaded.kb = None;
+    } else if loaded.kb.is_none() {
+        loaded.kb = Some(KbWhisper::load(&assets::kb_whisper(root, fetch)?)?);
     }
     let lang = match request.language {
         DictationLanguage::Sv => "sv",
         DictationLanguage::En => "en",
     };
-    let terms = request.terms.iter().map(String::as_str).collect::<Vec<_>>();
+    // With KB-Whisper, TinyASR only shows the words until the phrase is over.
+    let mut phrases = loaded.kb.as_mut().map(|kb| {
+        let prompt = request.terms.join(", ");
+        Phrases::new(move |sound: &[f32]| kb.read(sound, &prompt))
+    });
+    let terms = match phrases {
+        Some(_) => vec![],
+        None => request.terms.iter().map(String::as_str).collect::<Vec<_>>(),
+    };
     // As in the original demo, pace live passes by their measured CPU time.
     // TinyASR uses the context graph only for beam search.
     let origin = Instant::now();
@@ -178,10 +208,10 @@ fn transcribe(
         beam: if terms.is_empty() { 1 } else { 4 },
         // Keep interim revisions greedy. Search more alternatives only at
         // a sentence boundary or on Stop when there is a project dictionary.
-        low_cpu: !terms.is_empty(),
+        low_cpu: !terms.is_empty() || phrases.is_some(),
         ..Default::default()
     };
-    let mut session = Session::new(&warm.as_ref().unwrap().1, lang, options)?;
+    let mut session = Session::new(&loaded.tiny, lang, options)?;
     session.set_context_phrases(&terms, 1.3);
     {
         let mut slot = active.lock().unwrap();
@@ -200,7 +230,12 @@ fn transcribe(
                 for (out, bytes) in samples.iter_mut().zip(pcm.chunks_exact(2)) {
                     *out = f32::from(i16::from_le_bytes([bytes[0], bytes[1]])) / 32768.0;
                 }
-                forward(session.push(&samples[..pcm.len() / 2]), &request.report);
+                let sound = &samples[..pcm.len() / 2];
+                let events = session.push(sound);
+                match &mut phrases {
+                    Some(phrases) => phrases.push(sound, events, &request.report),
+                    None => forward(events, &request.report),
+                }
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
             Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -210,11 +245,15 @@ fn transcribe(
             }
         }
     }
-    forward(session.finish(), &request.report);
+    let events = session.finish();
+    match &mut phrases {
+        Some(phrases) => phrases.finish(events, &request.report),
+        None => forward(events, &request.report),
+    }
     Ok(Some(SpeechEvent::Stopped))
 }
 
-fn line(words: impl Iterator<Item = Word>) -> String {
+fn line<'a>(words: impl IntoIterator<Item = &'a Word>) -> String {
     let mut text = String::new();
     for word in words {
         if !text.is_empty() && !word.join {
@@ -229,11 +268,9 @@ fn forward(events: Vec<Event>, report: &Report) {
     for event in events {
         match event {
             Event::Partial { open, tail } => report(SpeechEvent::Partial {
-                text: line(open.into_iter().chain(tail)),
+                text: line(open.iter().chain(&tail)),
             }),
-            Event::Commit(words) => report(SpeechEvent::Sentence {
-                text: line(words.into_iter()),
-            }),
+            Event::Commit(words) => report(SpeechEvent::Sentence { text: line(&words) }),
             _ => {}
         }
     }
@@ -254,7 +291,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (loading, entered) = mpsc::channel();
         let (release, wait) = mpsc::channel();
-        let worker = Dictation::new(root.path().to_owned(), move |_| {
+        let worker = Dictation::new(root.path().to_owned(), move |_, _| {
             loading.send(()).unwrap();
             wait.recv().unwrap();
             Err("Offline".into())
@@ -262,17 +299,23 @@ mod tests {
         .unwrap();
         let (first, events) = listener();
         worker
-            .start("first".into(), Sv, vec![], first.clone())
+            .start("first".into(), Sv, false, vec![], first.clone())
             .unwrap();
         entered.recv().unwrap();
         assert!(worker.audio("first", &[1, 0]).is_err());
-        assert!(worker.start("second".into(), En, vec![], first).is_err());
+        assert!(
+            worker
+                .start("second".into(), En, false, vec![], first)
+                .is_err()
+        );
         worker.stop("other");
         assert!(events.try_recv().is_err());
         worker.stop("first");
         assert_eq!(events.recv().unwrap(), SpeechEvent::Stopped);
         let (second, next) = listener();
-        worker.start("second".into(), En, vec![], second).unwrap();
+        worker
+            .start("second".into(), En, false, vec![], second)
+            .unwrap();
         worker.stop("first");
         release.send(()).unwrap();
         entered.recv().unwrap();

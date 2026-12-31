@@ -10,7 +10,7 @@ export function tinySpeech(onHidden: SpeechApi["onHidden"]): SpeechApi {
     streaming: true,
     onHidden,
     available: async () => true,
-    async start(language, words, tell) {
+    async start(language, words, tell, engine = "tinyAsr") {
       if (recording) throw new Error("Another message is already using dictation.");
       const id = crypto.randomUUID();
       const onEvent = new Channel<SpeechEvent>();
@@ -23,7 +23,7 @@ export function tinySpeech(onHidden: SpeechApi["onHidden"]): SpeechApi {
       recording = id;
       ready = false;
       try {
-        await invoke<void>("dictation_start", { id, language, words, onEvent });
+        await invoke<void>("dictation_start", { id, language, engine, words, onEvent });
       } catch (failure) {
         if (recording === id) recording = null;
         throw failure;

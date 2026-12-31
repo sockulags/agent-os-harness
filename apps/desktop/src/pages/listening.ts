@@ -1,12 +1,13 @@
 import { message } from "@/lib/utils";
 import { MICROPHONE_TAKEN, microphoneTaken } from "./microphoneLock";
+import type { SwedishEngine } from "@/contracts/SwedishEngine";
 import type { SpeechEvent } from "@/contracts/SpeechEvent";
 
 export interface SpeechApi {
   /** Streaming engines are ready before capture and finalize their own sentences. */
   streaming?: boolean;
   available(): Promise<boolean>;
-  start(language: string, words: string[], onEvent: (event: SpeechEvent) => void): Promise<void>;
+  start(language: string, words: string[], onEvent: (event: SpeechEvent) => void, engine?: SwedishEngine): Promise<void>;
   audio(pcm: ArrayBuffer): Promise<void>;
   stop(): Promise<void>;
   /** The window was closed to the tray. */

@@ -5,3 +5,10 @@ Squad uses the native Rust library at the revision above.
 
 Silero VAD is licensed under MIT (Silero-LICENSE).
 https://github.com/snakers4/silero-vad
+
+KB-Whisper small by the National Library of Sweden (KBLab), compressed to 4 bits.
+https://huggingface.co/KBLab/kb-whisper-small
+Licensed under Apache 2.0 (TinyASR-LICENSE has the text).
+
+whisper.cpp by Georgi Gerganov and contributors is licensed under MIT (whisper.cpp-LICENSE).
+https://github.com/ggml-org/whisper.cpp

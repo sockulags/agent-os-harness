@@ -223,8 +223,15 @@ write `GitHub = git hub, gitt hab`. The words after the equals sign are replaced
 words in dictated text. Names and corrections work in both languages and stay on this device.
 The project's threads share a list. A standalone folder has its own list, also used by its worktrees.
 
-TinyASR writes both languages. KB-Whisper is larger and hears Swedish better. To use it, install the
-dictation component in Referat and turn on **Use KB-Whisper for Swedish** in the settings. If the microphone or the engine is lost, the words on screen stay.
+TinyASR writes both languages. KB-Whisper is larger and gets more Swedish words right. Choose it under
+**Engine for Swedish** in the settings:
+
+- **KB-Whisper small** downloads 145 MB the first time and runs on the processor. TinyASR shows the
+  words as you talk, and KB-Whisper writes the final text after each pause.
+- **KB-Whisper from Referat** uses the engine Referat has installed, on the graphics card where it
+  can. Without it, TinyASR writes Swedish.
+
+If the microphone or the engine is lost, the words on screen stay.
 
 TinyASR downloads the selected language model and voice detector from GitHub on first use
 (about 35–41 MB). Once cached, they work offline. Audio stays on the computer. This works

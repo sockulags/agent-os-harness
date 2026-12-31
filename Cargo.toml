@@ -20,3 +20,9 @@ opt-level = 3
 
 [profile.release.package.tinyasr]
 opt-level = 3
+
+[profile.dev.package.whisper-rs-sys]
+opt-level = 3
+
+[profile.release.package.whisper-rs-sys]
+opt-level = 3

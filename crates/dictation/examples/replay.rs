@@ -1,6 +1,7 @@
 //! Replay 16 kHz mono signed little-endian 16-bit PCM through the desktop worker.
 //! cargo run --release -p harness-dictation --example replay -- MODELS sv FILE.pcm ...
 //! MODELS contains the verified .gz files. DICTATION_WORDS is a comma-separated
+//! KB_WHISPER=1 lets KB-Whisper small write Swedish.
 //! list, e.g. "Squad,my-store". No transcript substitutions are made here.
 use harness_contracts::{DictationLanguage, SpeechEvent};
 use harness_dictation::Dictation;
@@ -23,7 +24,8 @@ fn main() {
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
         .collect::<Vec<_>>();
-    let engine = Dictation::new(root.into(), |url| Err(format!("Missing {url}"))).unwrap();
+    let kb = std::env::var_os("KB_WHISPER").is_some();
+    let engine = Dictation::new(root.into(), |url, _| Err(format!("Missing {url}"))).unwrap();
     for (i, path) in args.enumerate() {
         let bytes = std::fs::read(&path).unwrap();
         let clip = Path::new(&path).file_stem().unwrap().to_string_lossy();
@@ -32,7 +34,7 @@ fn main() {
         let id = i.to_string();
         let loading = Instant::now();
         engine
-            .start(id.clone(), language, terms.clone(), report)
+            .start(id.clone(), language, kb, terms.clone(), report)
             .unwrap();
         let (start, ready) = rx.recv().unwrap();
         assert_eq!(ready, SpeechEvent::Ready);
@@ -65,7 +67,7 @@ fn main() {
                     println!(
                         "{}",
                         json!({
-                            "engine":"squad","clip":clip,"threads":harness_dictation::threads(),
+                            "engine":if kb {"kb-whisper"} else {"squad"},"clip":clip,"threads":harness_dictation::threads(),
                             "terms":terms, "load":ms(start-loading), "ms":ms(elapsed),
                             "first":first.map(|at|ms(at-start)), "stop":ms(now-stop), "total":ms(now-start),
                             "updates":updates, "maxLag":ms(max_lag), "text":words.join(" ")
