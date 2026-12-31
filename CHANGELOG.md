@@ -5,6 +5,8 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+## 0.25.0 · 2026-12-31
+
 - Mention something new in a project's thread, and its agent hands it over instead of taking it on. The
   project's agent gives it to a new thread, or to the one that owns such work, with your own words. The
   thread shows where it went, and you never have to leave it or say it twice.
