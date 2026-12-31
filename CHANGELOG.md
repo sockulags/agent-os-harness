@@ -5,6 +5,8 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## Unreleased
 
+## 0.26.0-beta.1 · 2026-12-31
+
 - Dictate directly in chat with the microphone or `Ctrl+D`. Choose Swedish or English the first time and change it later under **Settings → General → Dictation**. Text in italics updates as you speak. Open the book beside the microphone to teach Squad project names and correct common mishearings. TinyASR runs locally after a one-time download per language.
 
 ## 0.25.0 · 2026-12-31

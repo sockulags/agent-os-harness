@@ -42,9 +42,13 @@ export function vocabulary(scope: WordScope | null) {
     terms.add(name);
     for (const variant of all) spelling.set(variant.toLowerCase(), name);
   }
-  terms.add("Squad");
-  const project = clean(scope?.name ?? "");
-  if (project && project.length <= 80) terms.add(project);
+  // An empty dictionary keeps the demo's greedy decoder. With user terms
+  // the context graph also gets the project name and the app name.
+  if (terms.size) {
+    terms.add("Squad");
+    const project = clean(scope?.name ?? "");
+    if (project && project.length <= 80) terms.add(project);
+  }
   const variants = [...spelling.keys()].sort((a, b) => b.length - a.length)
     .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll(" ", "\\s+"));
   const pattern = variants.length ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])(?:${variants.join("|")})(?![\\p{L}\\p{M}\\p{N}_])`, "giu") : null;

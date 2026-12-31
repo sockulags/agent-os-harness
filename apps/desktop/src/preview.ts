@@ -24,7 +24,6 @@ import { sampleBackup } from "./fixtures/sample-backup";
 import { sampleStorage } from "./fixtures/sample-storage";
 import { sampleUsage } from "./fixtures/sample-usage";
 import { sampleTokens } from "./fixtures/sample-tokens";
-import { tinySpeech } from "./dictation/speech";
 import { sampleSpeech } from "./fixtures/sample-speech";
 
 const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
@@ -101,7 +100,7 @@ export const previewApi: Api = {
   ...sampleAutomations,
   ...sampleProjects,
   speech: sampleSpeech,
-  dictation: new URLSearchParams(location.search).get("dictate") === "live" ? tinySpeech(sampleSpeech.onHidden) : sampleSpeech,
+  dictation: sampleSpeech,
   appHealth: async () => ({
     problems: new URLSearchParams(window.location.search).has("broken") ? ["Threads are unavailable: could not start the MCP server: the address is in use"] : [],
     diagnostics: "Squad preview",

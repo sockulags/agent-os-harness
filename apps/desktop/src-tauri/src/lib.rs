@@ -8,6 +8,7 @@ mod automations;
 mod background;
 mod backup;
 mod dialogs;
+mod dictation;
 mod hands_free;
 mod health;
 mod media;
@@ -263,6 +264,7 @@ pub fn run() {
         .manage(audience::Audience::default())
         .manage(harness_core::addons::hands_free::Conversation::default())
         .manage(harness_core::speech::Speech::default())
+        .manage(dictation::Microphone::default())
         .on_window_event(viewer::cleanup)
         .on_window_event(audience::cleanup)
         .invoke_handler(viewer::restrict(tauri::generate_handler![
@@ -285,6 +287,9 @@ pub fn run() {
             speech::listen_start,
             speech::listen_audio,
             speech::listen_stop,
+            dictation::dictation_start,
+            dictation::dictation_audio,
+            dictation::dictation_stop,
             project_git::git_project,
             project_git::open::folder_pulls,
             project_git::open::project_pulls,

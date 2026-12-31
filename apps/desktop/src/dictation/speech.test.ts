@@ -1,75 +1,62 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import type { SpeechEvent } from "@/contracts/SpeechEvent";
 import { tinySpeech } from "./speech";
 
-const workers: FakeWorker[] = [];
-class FakeWorker {
-  constructor() { workers.push(this); }
-  onmessage?: (event: { data: SpeechEvent }) => void;
-  send(data: SpeechEvent) { this.onmessage?.({ data }); }
-  postMessage = vi.fn();
-  terminate = vi.fn();
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
+
+const call = vi.mocked(invoke);
+beforeEach(() => { call.mockReset(); });
+
+function request(index: number) {
+  return call.mock.calls[index]![1] as { id: string; onEvent: { onmessage(e: SpeechEvent): void } };
 }
 
-function setup() {
-  vi.useFakeTimers();
-  vi.stubGlobal("Worker", FakeWorker);
+it("sends raw audio only after ready and before stop, tagged with the recording", async () => {
   const api = tinySpeech(() => () => undefined);
   const listener = vi.fn();
-  return { api, listener };
-}
-afterEach(() => {
-  workers.length = 0;
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
+  const audio = new Int16Array([0, 40, -100]).buffer;
+  await api.start("sv", ["Squad"], listener);
+  const { id, onEvent } = request(0);
+  expect(call).toHaveBeenCalledWith("dictation_start", { id, language: "sv", words: ["Squad"], onEvent });
+  await api.audio(audio);
+  expect(call).toHaveBeenCalledOnce();
+  onEvent.onmessage({ kind: "ready" });
+  await api.audio(audio);
+  expect(call).toHaveBeenLastCalledWith("dictation_audio", new Uint8Array(audio), { headers: { recording: id } });
+  await api.stop();
+  await api.audio(audio);
+  expect(call).toHaveBeenLastCalledWith("dictation_stop", { id });
+  onEvent.onmessage({ kind: "sentence", text: "Sista ordet." });
+  onEvent.onmessage({ kind: "stopped" });
+  expect(listener.mock.calls.flat()).toEqual([{ kind: "ready" }, { kind: "sentence", text: "Sista ordet." }, { kind: "stopped" }]);
 });
 
-it("cancels a download and ignores late replies while another thread starts", async () => {
-  const { api, listener } = setup();
+it("keeps a cancelled download's late replies out of the next recording", async () => {
+  const api = tinySpeech(() => () => undefined);
+  const listener = vi.fn();
   await api.start("en", [], listener);
+  const first = request(0);
+  await expect(api.start("sv", [], listener)).rejects.toThrow("already");
   await api.stop();
-  expect(workers[0]!.terminate).toHaveBeenCalledOnce();
+  first.onEvent.onmessage({ kind: "stopped" });
+  await api.start("sv", [], listener);
+  const second = request(2);
+  expect(second.id).not.toEqual(first.id);
+  first.onEvent.onmessage({ kind: "ready" });
+  first.onEvent.onmessage({ kind: "stopped" });
   expect(listener).toHaveBeenCalledExactlyOnceWith({ kind: "stopped" });
-  await api.start("sv", ["Squad"], listener);
-  workers[0]!.send({ kind: "ready" });
-  expect(listener).toHaveBeenCalledOnce();
-  workers[1]!.send({ kind: "ready" });
+  second.onEvent.onmessage({ kind: "ready" });
   expect(listener).toHaveBeenCalledTimes(2);
 });
 
-it("transfers audio only while ready, reuses the loaded model and discards it on a language switch or idle", async () => {
-  const { api, listener } = setup();
-  const audio = new ArrayBuffer(16);
-  await api.start("sv", ["Old"], listener);
-  const first = workers[0]!;
-  await api.audio(audio);
-  expect(first.postMessage).toHaveBeenCalledOnce();
-  first.send({ kind: "ready" });
-  await api.audio(audio);
-  expect(first.postMessage).toHaveBeenLastCalledWith(audio, [audio]);
-  await api.stop();
-  expect(first.postMessage).toHaveBeenLastCalledWith("stop");
-  first.send({ kind: "stopped" });
-  await api.start("sv", ["New"], listener);
-  expect(first.postMessage).toHaveBeenLastCalledWith({ language: "sv", words: ["New"] });
-  first.send({ kind: "ready" });
-  await api.stop();
-  first.send({ kind: "stopped" });
+it("can start over after a rejected command or a failed model download", async () => {
+  const api = tinySpeech(() => () => undefined);
+  const listener = vi.fn();
+  call.mockRejectedValueOnce(new Error("Busy"));
+  await expect(api.start("sv", [], listener)).rejects.toThrow("Busy");
+  await api.start("sv", [], listener);
+  request(1).onEvent.onmessage({ kind: "failed", message: "Bad model" });
   await api.start("en", [], listener);
-  expect(first.terminate).toHaveBeenCalledOnce();
-  const second = workers[1]!;
-  second.send({ kind: "ready" });
-  await api.stop();
-  second.send({ kind: "stopped" });
-  vi.advanceTimersByTime(60_000);
-  expect(second.terminate).toHaveBeenCalledOnce();
-});
-
-it("can start over after a corrupt model without reusing the failed worker", async () => {
-  const { api, listener } = setup();
-  await api.start("sv", [], listener);
-  workers[0]!.send({ kind: "failed", message: "Bad model" });
-  await api.start("sv", [], listener);
-  expect(workers).toHaveLength(2);
-  expect(workers[0]!.terminate).toHaveBeenCalledOnce();
+  expect(call).toHaveBeenCalledTimes(3);
 });

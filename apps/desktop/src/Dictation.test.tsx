@@ -48,7 +48,7 @@ it("writes speech at the caret and paints words that may still change", async ()
   fireEvent.change(composer, { target: { value: "Hej" } });
   fireEvent.click(await screen.findByRole("button", { name: "Dictate" }));
   await tell({ kind: "ready" }, { kind: "partial", text: "kan du" });
-  expect(speech.start).toHaveBeenCalledWith("en", expect.arrayContaining(["Squad"]), expect.anything());
+  expect(speech.start).toHaveBeenCalledWith("en", [], expect.anything());
   expect(composer.value).toBe("Hej kan du");
   expect(composer.selectionStart).toBe(10);
   expect([...document.querySelectorAll(".spoken-word")].map(word => word.textContent)).toEqual(["kan ", "du"]);
@@ -126,7 +126,7 @@ it("waits for a first choice, saves it once and waits for TinyASR before opening
   fireEvent.click(screen.getByRole("button", { name: "Svenska" }));
   await act(async () => undefined);
   expect(calls.changeSetting).toHaveBeenCalledExactlyOnceWith("dictation.language", '"sv"', expect.any(String));
-  expect(speech.start).toHaveBeenCalledWith("sv", ["Squad", "my-store"], expect.anything());
+  expect(speech.start).toHaveBeenCalledWith("sv", [], expect.anything());
   expect(openMicrophone).not.toHaveBeenCalled();
   await tell({ kind: "ready" }, { kind: "partial", text: "Titta" });
   expect(openMicrophone).toHaveBeenCalledOnce();

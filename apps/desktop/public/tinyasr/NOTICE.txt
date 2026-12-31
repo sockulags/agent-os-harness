@@ -1,8 +1,7 @@
 TinyASR by Dmytro Karaush and contributors
 https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84
 Code and recognition models are licensed under Apache 2.0 (TinyASR-LICENSE).
-Squad modified the WebAssembly session context export to accept explicit
-phrases. The build script is in apps/desktop/build-tinyasr.sh.
+Squad uses the native Rust library at the revision above.
 
 Silero VAD is licensed under MIT (Silero-LICENSE).
 https://github.com/snakers4/silero-vad
