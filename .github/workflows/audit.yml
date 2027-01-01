@@ -30,7 +30,7 @@ jobs:
         with:
           toolchain: 1.97.0
       - run: pnpm --dir apps/desktop audit
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2
         with:
           tool: cargo-audit@0.23.0
         if: always()
